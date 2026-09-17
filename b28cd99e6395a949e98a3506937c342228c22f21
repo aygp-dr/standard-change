@@ -1,0 +1,23 @@
+Timeline
+- 2026-09-17: the owner's nomenclature decision -- only release:start,
+  release:end, release:skip are the base, non-negotiated primitives;
+  release:hold and release:schedule are secondary/optional layers.
+- Checked scheduler.sh's actual poll list before writing any claim about
+  it: only release:skip and release:start were polled
+  (change/scheduler.sh:25,28); release:end existed only as a label on the
+  forge with no watcher and as the /release-end skill's direct
+  change/abort.sh call. Wired the third poll to match, rather than
+  document a symmetry that did not exist.
+- label-owners.tsv had a dead `release` row left over from the 2026-09-15
+  port (experiments/025): the label was deleted from the forge but the
+  row survived a whole-file sed pass anchored on non-alphanumeric
+  boundaries that a line-leading bare word did not match. Removed.
+
+Reproduction
+  grep -n 'gh pr list.*--label' change/scheduler.sh
+    -> release:end, release:skip, release:start, deploy:staging (four
+       polls, was three)
+  gh label list --repo aygp-dr/standard-change --json name -q '.[].name' | grep -x release
+    -> no match (confirms the dead row described a label that does not
+       exist)
+  cell: macOS 24.1.0, the mini
