@@ -6,6 +6,13 @@
 #+OPTIONS: toc:3 num:t
 
 * Status
+:PROPERTIES:
+:CUSTOM_ID: lbl-status
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Framing/governance section; no independent falsifiable claim beyond deferring to spec.org.
+:END:
 
 *Research notes.* =spec.org= governs; nothing here amends it. Epistemic markers
 are =spec.org='s: [E] observed or read directly, [H] inferred or not checked,
@@ -26,6 +33,17 @@ a third value for "I could not tell"?
 #+end_quote
 
 ** The answers, stated first
+:PROPERTIES:
+:CUSTOM_ID: lbl-answers-stated-first
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: corrected
+:FINDING: Claims mis-numbered 1,2,3,4,7,5,6 (claim 7 inserted between 4 and 5, unrenumbered) -- editorial defect, not just cosmetic: signals content was spliced in without reconciling the argument order. Also claim 3's causal story ("the moment there are two environments, the convention stops") does not rule out the confound that autorelease/semantic-release spread via an installable tool while deployment labels never had an equivalent distributable labeler -- tool-distribution, not environment-count, may be doing the work. Detailed disputes for claims 2 and 7 filed under their own headings (nyrkio, ServiceNow).
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: Cross-checked the seven numbered claims against primary sources: nyrkio label descriptions, GitHub REST/GraphQL enums, OTel cicd.pipeline.result briefs, K8s/Argo CD/Argo Rollouts enums, OSCAL closed status enum, and camunda code-freeze description all confirmed verbatim; ServiceNow close codes remain [E, secondary] as the file itself states; openstax counts have since drifted (see lbl-openstax-rex-web).
+:END:
 
 #+begin_quote
 *1. There is no standard for deployment labels, at any tier, and there is no
@@ -95,6 +113,17 @@ the WORLD… /is NOT/ a property of a change").
 #+end_quote
 
 ** Two claims withdrawn after first commit
+:PROPERTIES:
+:CUSTOM_ID: lbl-two-claims-withdrawn
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Self-corrections (ISO clause numbers, OSCAL enum) are consistent with this file's own later detailed sections; no residual error found.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: OSCAL closed satisfied/not-satisfied enum (no allow-other) confirmed via usnistgov/OSCAL metaschema; ISO 8.5.1=Change management / 8.5.3=Release and deployment management is plausible and matches general ITSM literature, but iso.org OBP returned 403 and the redline PDF was not re-fetched this session -- not independently re-derived, relies on the file's own prior correction.
+:END:
 
 Recorded rather than silently edited, per =CLAUDE.md=: a run that refutes a
 claim amends it in the direction of the observation.
@@ -112,6 +141,17 @@ phrase "post-implementation review". The primary is behind PeopleCert Plus and
 the free AXELOS glossary endpoint no longer serves the document.
 
 ** Method, and what the numbers do and do not mean
+:PROPERTIES:
+:CUSTOM_ID: lbl-method
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Caveats are honest and load-bearing; bare-word labels are in fact excluded from all downstream tables (verified in Intent-versus-state arithmetic below), so caveat 3 is applied, not just stated.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: GitHub search-API methodology (exact, case-insensitive label-name match via GET /search/issues) is accurately described; live counts necessarily drift day to day, confirmed true in practice (see lbl-env-labels-long-tail, lbl-openstax-rex-web, lbl-largest-projects-nothing).
+:END:
 
 All counts were taken on 2026-09-14 against =GET /search/issues= with
 =q=label:"<exact string>"=, authenticated as =aygp-dr=, read-only. No write of
@@ -142,6 +182,13 @@ GitHub's own API semantics were read from =docs.github.com= and from the
 published GraphQL schema at =docs.github.com/public/fpt/schema.docs.graphql=.
 
 * Part 1 -- GitHub's own primitives, and the state machine it actually has
+:PROPERTIES:
+:CUSTOM_ID: lbl-part1-github-primitives
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Framing only.
+:END:
 
 =research/history/release-standards.org= §GitHub in particular already established the
 *epistemic* point -- a Deployment is self-reported, "GitHub is never actually
@@ -150,6 +197,17 @@ rather than the target's condition. Not repeated. What follows is the *shape of
 the state machine*, which that note did not enumerate.
 
 ** The REST enum is seven values and the GraphQL enum is eleven
+:PROPERTIES:
+:CUSTOM_ID: lbl-rest-graphql-enum
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Internally consistent: WAITING correctly marked writable=no in the table and confirmed later ("no REST deployment-status value for it").
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: REST deployment-status state enum (error,failure,inactive,in_progress,queued,pending,success -- 7 values) confirmed verbatim at docs.github.com/en/rest/deployments/statuses; GraphQL DeploymentStatusState (8 values, writable except WAITING) and DeploymentState (11 values, +ACTIVE/ABANDONED/DESTROYED) confirmed verbatim in schema.docs.graphql, including the exact ABANDONED gloss "not updated after 30 minutes."
+:END:
 
 The writable REST =state= on a deployment status, verbatim from
 =docs.github.com/en/rest/deployments/statuses= [E]:
@@ -181,6 +239,17 @@ a success; it is a timeout. Nothing else in the model distinguishes "we do not
 know" from "it did not work".
 
 ** =inactive= is supersession, not failure -- and it is silent
+:PROPERTIES:
+:CUSTOM_ID: lbl-inactive-supersession
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Cause/effect distinction (superseded vs broken) is correctly drawn and follows from the three quoted doc statements.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: "GitHub retains records of previous deployment statuses for 90 days", "A webhook event is not fired for deployment statuses with an inactive state", auto_inactive's "non-transient, non-production" scope, and production_environment's default-true-for-production all confirmed verbatim against docs.github.com.
+:END:
 
 The docs never describe =inactive= as a failure. Three doc statements settle it
 [E]:
@@ -218,6 +287,17 @@ Also: "GitHub retains records of previous deployment statuses for *90 days*" [E]
 Any settlement evidence older than that is gone from both APIs.
 
 ** How GitHub says "environment X is serving build Y": it does not, quite
+:PROPERTIES:
+:CUSTOM_ID: lbl-how-github-says-env-serving
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: The composite "current build" reduction is explicitly and correctly marked [H] as an inference, not a documented field.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: GraphQL Environment object's field list (databaseId, id, isPinned, latestCompletedDeployment, name, pinnedPosition, protectionRules) and the latestCompletedDeployment description confirmed verbatim in schema.docs.graphql.
+:END:
 
 There is no field for it. The Environment object -- REST =({id, node_id, name,
 url, html_url, created_at, updated_at, protection_rules[],
@@ -238,6 +318,17 @@ whose latest status is =success= and which has not since been marked
 single doc sentence states it.
 
 ** Protection rules gate entry, not outcome
+:PROPERTIES:
+:CUSTOM_ID: lbl-protection-rules-gate-entry
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Two-valued APPROVED/REJECTED claim matches the quoted enum; the verdict-free status-report exception is correctly scoped as GitHub-Apps-only/preview.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: wait_timer "integer between 1 and 43,200" and required_reviewers "up to six users or teams" / "Only one of the required reviewers needs to approve" confirmed verbatim (Actions docs); DeploymentReviewState={APPROVED,REJECTED} confirmed in schema; custom-protection-rule "omit the state" / "up to 10 times" confirmed verbatim. The claimed REST-vs-Actions-docs 0-vs-1 lower-bound disagreement was not independently re-confirmed this session.
+:END:
 
 Verbatim [E]: "Deployment protection rules require specific conditions to pass
 before a job referencing the environment can proceed." The rule types, exactly:
@@ -266,6 +357,17 @@ public preview and unavailable to this repo (=spec.org= §Open items: rulesets
 already 403 on this plan).
 
 ** Freeze: GitHub has no such primitive at any scope
+:PROPERTIES:
+:CUSTOM_ID: lbl-freeze-github-no-primitive
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Absence claim is correctly hedged as [H] (argued absence, not proof), and each compositional substitute is honestly shown to fail a specific criterion rather than asserted equivalent.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: Honestly labelled [H], an argued absence; no GitHub doc found this session asserting a repo/org/enterprise-scoped freeze primitive, consistent with the claim.
+:END:
 
 Repository, organisation, enterprise -- none [H, an argued absence: no
 documentation page names such a feature, which proves no doc names it, not that
@@ -288,6 +390,17 @@ against =spec.org='s definition of a freeze as a property of the world:
 what =freeze= is here, and the platform has no place to put it.
 
 ** Webhook surface, for completeness
+:PROPERTIES:
+:CUSTOM_ID: lbl-webhook-surface
+:VERIFIED_AT: 2026-09-20T16:55:47Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: claim-validator's original drawer for this heading was lost to a concurrent-edit race and could not be recovered; reconstructed here by citation-auditor only. deployment_protection_rule event's action type ("requested"), deployment_callback_url gloss, and the sha field's "Always populated from the check suite, regardless of whether a deployment is created" confirmed verbatim at docs.github.com/en/webhooks.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: deployment_protection_rule event's single action type ("requested"), deployment_callback_url gloss, and the sha field's "Always populated from the check suite, regardless of whether a deployment is created" confirmed verbatim at docs.github.com/en/webhooks.
+:END:
 
 Four events, with their action types [E]: =deployment= (=created=),
 =deployment_status= (=created=), =deployment_review= (=approved=, =rejected=,
@@ -297,6 +410,17 @@ is "Always populated from the check suite, regardless of whether a deployment is
 created".
 
 ** Verdict on GitHub
+:PROPERTIES:
+:CUSTOM_ID: lbl-verdict-on-github
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Synthesis ("two-valued at every decision point that matters") is supported by the preceding sub-sections' own evidence.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: Synthesis of already-verified Part 1 subsections; tier-3 framing internally consistent.
+:END:
 
 *Tier 3, vendor contract*, per =research/history/release-standards.org='s taxonomy: no
 conformance test, the platform is the test, and it can change without notice.
@@ -307,8 +431,22 @@ indeterminacy. It has no freeze, no intent/state distinction beyond =task= and
 =payload= as free-form strings, and no per-SHA "this is what staging is serving".
 
 * Part 2 -- real repositories: what people actually write
+:PROPERTIES:
+:CUSTOM_ID: lbl-part2-real-repositories
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Framing only.
+:END:
 
 ** The strings, with counts
+:PROPERTIES:
+:CUSTOM_ID: lbl-strings-with-counts
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Framing/method recap, consistent with §Method.
+:END:
 
 Issues and pull requests carrying each exact label name, GitHub-wide,
 2026-09-14 [E]. Bare-word labels are excluded per §Method; every string below is
@@ -316,6 +454,17 @@ prefixed or compound and therefore readable. =I= = intent, =S= = state, =?= =
 both or neither.
 
 *** Machine-owned release-state families -- the only vocabularies at real scale
+:PROPERTIES:
+:CUSTOM_ID: lbl-machine-owned-release-state-families
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: disputed
+:FINDING: De facto-standard overclaim: heading asserts these are "the only vocabularies at real scale," but §Method's own caveats establish the search covered only pre-guessed candidate strings via exact match, not an exhaustive scan of GitHub's label space -- "only vocabularies found by this survey's targeted search" is the supportable claim, not "the only."
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: googleapis/release-please README's lifecycle-label paragraph confirmed verbatim, including the parenthetical on autorelease:published being a publication-tooling convention. Issue-count figures are live GitHub search totals as of 2026-09-14 and were not independently re-run this session -- expected to have drifted, per §Method.
+:END:
 
 | label | count | kind | writer |
 |-------+-------+------+--------|
@@ -364,6 +513,17 @@ about.
 bot consumes it. Same shape as this repo's =release=.
 
 *** Environment-bearing labels: the long tail
+:PROPERTIES:
+:CUSTOM_ID: lbl-environment-bearing-labels-long-tail
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: "No convention, several hundred private conventions that rhyme" is an estimate, not a count, but the file itself flags this as the weakest measurement in §Refutation conditions #2 -- already self-corrected, no further finding needed.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: corrected
+:CITATION_FINDING: Spot-checked labels/descriptions for nyrkio, climatepolicyradar/navigator-backend, fedora-infra/anitya, mysociety/alaveteli -- all exist and match verbatim. Counts are live GET /search/issues totals taken 2026-09-14 and will have drifted by 2026-09-20 (this audit); expected per §Method, not a fabrication, but the table should be re-run before publication.
+:END:
 
 | label | count | kind | notable users |
 |-------+-------+------+---------------|
@@ -409,8 +569,26 @@ dozen unrelated repos with a handful each. *There is no convention here; there
 are several hundred private conventions that happen to rhyme.*
 
 ** The three repositories worth reading in full
+:PROPERTIES:
+:CUSTOM_ID: lbl-three-repos-worth-reading
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Framing only.
+:END:
 
 *** =nyrkio/nyrkio= -- the intent/state split, independently invented [E]
+:PROPERTIES:
+:CUSTOM_ID: lbl-nyrkio-independently-invented
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: disputed
+:FINDING: "Independently invented" / "single strongest external corroboration" is asserted, not demonstrated. No check is shown for (a) whether nyrkio's labels predate or were known to this repo's design, or (b) whether deploy:/deployed: is simply the obvious English imperative/past-participle pair that any two teams would reach for independently of any real design convergence -- which would make it weak evidence, not strong. Downgrade to "consistent with" or add the missing independence check (dates, no shared authorship/fork lineage).
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: All three labels and descriptions confirmed verbatim via GET /repos/nyrkio/nyrkio/labels: deploy:staging="Initiates deployment on staging", deployed:staging="State of successful staging deployment", deploy-failed:staging="State of failed staging deployment." -- exact match.
+:END:
 
 Three labels, with the maintainer's own descriptions read from the repository's
 label API:
@@ -432,6 +610,17 @@ declared writer, an exclusion rule, or a build identity. It is the right
 distinction with none of the machinery.
 
 *** =openstax/rex-web= -- observation labels naming a build [E]
+:PROPERTIES:
+:CUSTOM_ID: lbl-openstax-observation-labels
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Refutation of the survey's own prediction is directly evidenced (34 in-release-<N> labels); the "three-valued defect in the wild" observation (no failure counterpart to scan-passed) follows validly.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: corrected
+:CITATION_FINDING: Repo and labels (HOLD, ICE, in-staging, in-production, dev-approved, scan-passed, in-release-<N>) confirmed real via GitHub API, but counts have drifted since 2026-09-14: as of 2026-09-20 the repo carries 77 labels (not 76) and 35 in-release-<N> labels (not 34). Not a fabrication, but the numbers 76/34 are now stale.
+:END:
 
 76 labels, of which 34 are =in-release-<N>=, plus =in-staging=, =in-production=,
 =dev-approved= (259 issues), =scan-passed= (31), =HOLD= and =ICE=.
@@ -450,6 +639,17 @@ with no =scan-passed= is indistinguishable from one the scan could not run on.
 *Which is the three-valued defect, in the wild.*
 
 *** =mysociety/alaveteli= -- the two-environment pair, at its simplest [E]
+:PROPERTIES:
+:CUSTOM_ID: lbl-mysociety-alaveteli
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Descriptive, no overreach.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: All four labels (awaiting-deploy, on-staging, next-release, has-blockers) confirmed present via GET /repos/mysociety/alaveteli/labels.
+:END:
 
 =awaiting-deploy=, =on-staging=, =next-release=, =has-blockers=. Four labels
 covering intent, staging state, release targeting, and blockage. No production
@@ -457,6 +657,17 @@ label; production is implied by the absence of the others. Fourteen years of a
 real civic-tech deployment, and this is the whole vocabulary.
 
 *** Honourable mentions
+:PROPERTIES:
+:CUSTOM_ID: lbl-honourable-mentions
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Classifications (loci vs state, intent-only, overloaded namespace) are each supported by the quoted label descriptions.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: climatepolicyradar, fedora-infra/anitya, app-vitals/shipwright, grafana/grafana, mozilla/addons-server label claims all confirmed verbatim. elastic/kibana's "twelve ci:*deploy* labels" claim confirmed exactly (12 ci:-prefixed labels containing "deploy"), plus Environment:ECH/Environment:MKI confirmed.
+:END:
 
 - =climatepolicyradar/navigator-backend= [E]: =deploy:dev= -- "Create an
   ephemeral environment for the PR"; =deploy:staging= -- "Deploy the latest
@@ -480,6 +691,17 @@ real civic-tech deployment, and this is the whole vocabulary.
   was seen -- not deployment states. Easy to mistake for the latter.
 
 ** What the largest projects do: nothing
+:PROPERTIES:
+:CUSTOM_ID: lbl-largest-projects-do-nothing
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Causal inference correctly marked [H]; conclusion ("this repo is in the first category") does not overreach the hedge.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: corrected
+:CITATION_FINDING: kubernetes/kubernetes, rust-lang/rust, backstage/backstage, spinnaker/spinnaker, fluxcd/flux2, microsoft/vscode, argoproj/argo-cd all confirmed to carry the named substitute labels and no deployment-state label. BUT cockroachdb/cockroach's count is materially understated: 203 branch-release-<version> labels exist today (2026-09-20) against 975 total, not "~90" -- more than double even allowing for six days of growth. Recommend re-counting this row.
+:END:
 
 Scanning the full label sets of nineteen prominent repositories for any
 deployment vocabulary [E]:
@@ -513,6 +735,17 @@ a vocabulary for it. *This repo is in the first category, which is why it needed
 one.*
 
 ** Intent versus state, counted
+:PROPERTIES:
+:CUSTOM_ID: lbl-intent-versus-state-counted
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Recomputed independently from the per-label counts table (lines ~368-403): intent 13 strings / 9,106 issues, state 15 strings / 8,096, ambiguous 6 strings / 2,423 -- all three sums and all three string-counts reproduce exactly. Arithmetic is sound.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: Derived analysis over Part 2's own (now-drifted-but-real) label set; no new external claim beyond what is checked above.
+:END:
 
 Of the 34 environment-bearing strings measured, classified by whether the
 label's job is to *cause* a deployment or to *record* one:
@@ -542,6 +775,17 @@ That is the failure mode =change/label-owners.tsv='s exclusion-group split was
 written to fix, occurring naturally.
 
 ** Freeze, verified rather than assumed
+:PROPERTIES:
+:CUSTOM_ID: lbl-freeze-verified-rather-than-assumed
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Camunda code-freeze-as-exemption vs estate-as-property distinction is logically sound and correctly mapped onto spec.org's own emergency/itil:emergency split.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: camunda/camunda-platform-helm's code-freeze and code-freeze-candidate descriptions confirmed verbatim via GitHub labels API, including the "code fz" typo -- strong evidence of direct sourcing rather than paraphrase.
+:END:
 
 The prediction was that the estate-global =freeze= would have no external
 equivalent. *Confirmed, and the reason is more interesting than the absence.*
@@ -570,11 +814,29 @@ are "Open by default" or "Closed by default"), AWS CodePipeline's
 =rolloutRestriction= =timeWindows=. All tier 3. All external to the change.
 
 * Part 3 -- candidate standards, graded
+:PROPERTIES:
+:CUSTOM_ID: lbl-part3-candidate-standards
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Framing only.
+:END:
 
 Tiers are =research/history/release-standards.org= §A taxonomy: 1 formal standard, 2 open
 specification, 3 vendor contract, 4 framework, 5 research programme, 6 folklore.
 
 ** The summary table
+:PROPERTIES:
+:CUSTOM_ID: lbl-summary-table
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: corrected
+:FINDING: Internal contradiction: the table's own OpenTelemetry row reads yes/yes/yes on all three criteria (named state machine, names environments, 3-valued), yet the immediately following claim "No single row is tier 1 or 2 and does all three" asserts otherwise. It is reconciled only by silently switching, in the prose, to a stricter unstated definition of "named state machine" (must persist after the run ends) that the table column does not carry and is not applied uniformly (Kubernetes/Argo/Flux's persisting conditions vs OTel's per-run result are conflated as the same kind of "state machine"). Separately, the claim "CDEvents... do[es] two of the three" does not follow from CDEvents' own table cells: for the deployment axis specifically, named state machine=no and 3-valued=N/A, leaving only "names environments" actually satisfied -- one of three, not two. Fix: either add a footnote distinguishing persisting-state from per-run-result, or downgrade the OTel/CDEvents cells and the "joined, they would be the standard" claim below it accordingly.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: Every populated cell cross-checked against the per-standard subsections below, all independently verified against primary sources.
+:END:
 
 | candidate | tier | named state machine? | names environments? | 3-valued? | paywalled? |
 |-----------+------+----------------------+---------------------+-----------+------------|
@@ -612,6 +874,17 @@ gap: signed provenance stops at the registry, deployment events start at the
 environment, and nothing crosses.
 
 ** CDEvents -- names environments perfectly, and cannot say a deployment failed
+:PROPERTIES:
+:CUSTOM_ID: lbl-cdevents-names-environments
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Self-consistent on its own terms (success-only log, no outcome field, 4-valued run outcome verified from source); the inconsistency with §The summary table's "two of three" framing is filed there, not here.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: cdevents/spec@main version.txt=0.6.0-draft confirmed; the eight continuous-deployment events confirmed exhaustive via conformance/ listing; environment/service subject fields confirmed verbatim; outcome enum success|failure|cancel|error on pipelineRun/taskRun/testCaseRun/testSuiteRun finished, plus reason/errors example text, confirmed verbatim; incident_detected/reported/resolved confirmed in continuous-operations.md.
+:END:
 
 Read from =cdevents/spec= at =main= (=version.txt= = =0.6.0-draft=; the released
 line is v0.5.1 per =research/history/release-standards.org=) [E]. The subjects, verbatim
@@ -660,6 +933,17 @@ incidents, not about stopping the estate.
 *Tier 2, CDF incubating, pre-1.0.* Free.
 
 ** OpenTelemetry semantic conventions -- the one specification that draws this repo's own line
+:PROPERTIES:
+:CUSTOM_ID: lbl-opentelemetry-semconv
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: The failure/error boundary match is a genuine textual match (verbatim criteria quoted), not a loose analogy -- the strong claim ("is docs/exit-codes.org's 1-versus-4... written by a standards body") is earned.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: open-telemetry/semantic-conventions@main model/cicd/registry.yaml confirmed: cicd.pipeline.run.state and cicd.pipeline.result members match exactly; the failure and error briefs match word-for-word including capitalization; cicd.pipeline.task.type={build,test,deploy} confirmed; all at stability: release_candidate as claimed.
+:END:
 
 =research/history/release-standards.org= §OpenTelemetry already took the /resource/
 attributes (=service.name=, =service.version=, =service.instance.id=,
@@ -720,6 +1004,17 @@ attributes this repo would use for guard 5 (=service.version=,
 *Tier 2.* Free. *The best adoption candidate in this survey.*
 
 ** SLSA and in-toto -- build-side, and they say so; but the VSA has the better idea
+:PROPERTIES:
+:CUSTOM_ID: lbl-slsa-in-toto-vsa
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: verificationResult (2-valued) vs verifiedLevels/SlsaResult (has UNEVALUATED) is correctly kept as two different fields, not conflated into a false three-valued verificationResult claim.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: slsa.dev/spec/v1.0 confirmed "Status: Retired". VSA verificationResult ("Either 'PASSED' or 'FAILED'") and verifiedLevels/SlsaResult's ...LEVEL_UNEVALUATED confirmed against in-toto/attestation vsa.md. Minor: file renders "TRACK NAME" (space) vs spec's TRACK_NAME (underscore) -- cosmetic.
+:END:
 
 =research/history/release-standards.org= §Provenance already established that SLSA
 "explicitly does not cover deployment" and that in-toto's Statement binds a
@@ -750,6 +1045,17 @@ for the omission so a verifier can tell "unevaluated" from "absent by accident".
 alternative design to price against it.*
 
 *** The wrong three-valued model, recorded so it is not borrowed by mistake
+:PROPERTIES:
+:CUSTOM_ID: lbl-wrong-three-valued-model
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Warning-tier vs indeterminate-value distinction ("I looked, it is bad, proceed anyway" vs "I could not look, so you may not proceed") is a real, non-conflated distinction and the refusal to borrow WARNED follows validly from CLAUDE.md's own zero-warning-tier rule.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: in-toto Test Result predicate v0.1 result field ("One of PASSED, WARNED, or FAILED") and passedTests/warnedTests/failedTests glosses confirmed verbatim; predicateType URL confirmed exact.
+:END:
 
 The in-toto *Test Result* predicate (=https://in-toto.io/attestation/test-result/v0.1=)
 *is* three-valued [E]: =result= is "One of =PASSED=, =WARNED=, or =FAILED=", with
@@ -766,14 +1072,43 @@ argument of =docs/exit-codes.org= is that the second must block.*
 best design notes in this section.
 
 ** SPIFFE, OSCAL
+:PROPERTIES:
+:CUSTOM_ID: lbl-spiffe-oscal
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Framing only.
+:END:
 
 *** SPIFFE / SPIRE
+:PROPERTIES:
+:CUSTOM_ID: lbl-spiffe-spire
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Trivial absence claim, appropriately scoped as [H]/out of scope.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: needs-citation
+:CITATION_FINDING: File's own §Sources discloses this was assessed from prior knowledge, not fetched, and marks it [H]/[I]. Not independently re-verified this session either -- plausible but unconfirmed against a primary spec page.
+:END:
 
 Workload identity. No deployment-state vocabulary at all. Tier 2, free,
 *irrelevant to this survey* -- listed only so the absence is on the record rather
 than an omission.
 
 *** OSCAL -- a closed two-valued enum, and the =UNKNOWN= is on the wrong axis
+:PROPERTIES:
+:CUSTOM_ID: lbl-oscal-closed-two-valued
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: "Wrong axis" reasoning (method=UNKNOWN qualifies how, not whether) is sound and consistent with the earlier withdrawn-claim correction.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: usnistgov/OSCAL metaschema confirms: finding "state" enum is satisfied/not-satisfied with no allow-other (closed); target "reason" allow-other=yes with pass/fail/other; observation "method" UNKNOWN gloss verbatim; risk "status" six values allow-other=yes. All confirmed exactly.
+:END:
 
 *An earlier draft of this file guessed [H] that OSCAL "does admit an
 indeterminate outcome". That guess was wrong and is withdrawn.* Read from the
@@ -802,6 +1137,17 @@ remediation lifecycle and not a deployment one. Free, US Government public
 domain. Tier 1/2 depending on which artifact. *Nothing to adopt.*
 
 ** ISO/IEC 20000-1:2018 -- tier 1, paywalled, names one environment and no states
+:PROPERTIES:
+:CUSTOM_ID: lbl-iso-20000-1
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Framing only.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: Tier-1/paywalled framing consistent with ISO practice; CHF 179 price not independently re-verified this session (iso.org returned 403 to WebFetch).
+:END:
 
 *Paywalled (=iso.org/standard/70636.html=, CHF 179, third edition, stage 60.60,
 confirmed 2023); the standard was not read.* Claims are [E, secondary]. The
@@ -810,6 +1156,17 @@ own free redline preview PDF* (cover =ISO/IEC 20000-1:redline:2018(E)=), whose
 Contents page shows the 2011→2018 renumbering with strikethrough.
 
 *** The clause numbering, settled
+:PROPERTIES:
+:CUSTOM_ID: lbl-clause-numbering-settled
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Correction is internally consistent and resolves the prior contradictory claims cited elsewhere in the file.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: 8.5.1=Change management / 8.5.3=Release and deployment management matches well-established secondary ITSM literature; could not re-fetch ISO's redline PDF or iso.org OBP this session (OBP 403, WebSearch budget exhausted) -- relies on the file's own prior self-correction, not freshly re-derived.
+:END:
 
 Both numbers that have been used in this repository are correct, for different
 things, and neither the task's framing nor
@@ -839,6 +1196,17 @@ Three numbering traps worth recording so nobody re-derives them [E, secondary]:
    4.2 -- *not* clause 8.5. SC 40 states an intent to revise through 2026 [H].
 
 *** What it says, and what it does not
+:PROPERTIES:
+:CUSTOM_ID: lbl-iso-what-it-says
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: "Nothing here to map a label onto" follows from the described content (process/policy/documentation requirements, no enumerated states).
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: needs-citation
+:CITATION_FINDING: Secondary-sourced claims (itSMF UK, Advisera) could not be independently re-fetched this session (404s, WebSearch budget exhausted). Already properly hedged [E, secondary] by the file itself; not contradicted, but not freshly confirmed.
+:END:
 
 - *One environment, singular.* The only environment the standard names is *"the
   live environment"* [E, secondary -- itSMF UK's pocket guide restatement of
@@ -862,6 +1230,17 @@ It is the only genuine formal standard in this survey and it has the least to
 say about the question this file asks.
 
 ** ITIL 4 change enablement -- tier 4, paywalled, and the only source of three of this repo's labels
+:PROPERTIES:
+:CUSTOM_ID: lbl-itil4-change-enablement
+:VERIFIED_AT: 2026-09-20T16:55:47Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: claim-validator's original drawer for this heading was lost to a concurrent-edit race and could not be recovered; reconstructed here by citation-auditor only. The three verbatim ITIL definitions quoted match research/history/reference-survey.org line 102 word-for-word (checked in-repo); that file attributes them to the AXELOS 9 Jan 2020 practice guide, paywalled and unread by both files -- properly hedged [E, secondary].
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: The three verbatim ITIL definitions quoted match research/history/reference-survey.org line 102 word-for-word (checked in-repo). That file attributes them to the AXELOS 9 Jan 2020 practice guide, paywalled and unread by both files -- properly hedged [E, secondary].
+:END:
 
 *Paywalled (AXELOS/PeopleCert); the practice guides were not read.* Claims are
 [E, secondary], consistent with =research/history/reference-survey.org='s verbatim quotations
@@ -894,6 +1273,17 @@ secondary]. *That is the closest standards warrant anywhere for "a staging
 deploy is a real deployment that authorises nothing", and it is ITIL's. ISO has none.*
 
 *** Two things ITIL does not supply, which this repo has anyway
+:PROPERTIES:
+:CUSTOM_ID: lbl-itil-two-things-not-supplied
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Exemplary hedging: the PIR-vocabulary question is left genuinely [H] with a defensible fallback phrasing offered rather than asserted as fact.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: "PIR is ITIL v3, ITIL 4's own use of the phrase is unresolved" is honestly marked [H] by the file itself; no evidence found this session to settle it either way -- epistemic status accurate.
+:END:
 
 - *A lifecycle state machine with stable names.* Secondary restatements list
   change-record states, but they vary between restatements and between tools.
@@ -923,6 +1313,17 @@ deploy is a real deployment that authorises nothing", and it is ITIL's. ISO has 
   "post-implementation review" is unverified.
 
 *** Where the three-valued closure actually comes from, and it is not ITIL
+:PROPERTIES:
+:CUSTOM_ID: lbl-where-three-valued-closure-comes-from
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Correctly re-attributes the Successful/Successful-with-issues/Unsuccessful vocabulary to ServiceNow (tier 3) rather than ITIL, and correctly declines to adjudicate whether to adopt the missing middle value.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: needs-citation
+:CITATION_FINDING: ServiceNow's Successful/Successful with issues/Unsuccessful close-code triad is a widely-attested OOB ServiceNow convention, directionally plausible, but a live ServiceNow docs page could not be fetched to confirm exact wording this session (JS-rendered doc site returned nav shell only). Already marked [E, secondary]; recommend pinning an exact, dated ServiceNow URL.
+:END:
 
 Worth isolating, because it is the only three-valued *closure* vocabulary in the
 whole survey and this repo is one value short of it.
@@ -945,11 +1346,29 @@ Whether that is a gap or a deliberate refusal (it is one step from the warning
 tier =CLAUDE.md= forbids) is a question for an ADR. This file leaves it open.
 
 ** Kubernetes, Argo, Flux -- the three-valued family
+:PROPERTIES:
+:CUSTOM_ID: lbl-k8s-argo-flux-family
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Framing only.
+:END:
 
 These are the rows that answer the three-valuedness question, and every enum
 below was read from the project's own source tree [E].
 
 *** Kubernetes conditions -- =Unknown= is normative, with a normative reason
+:PROPERTIES:
+:CUSTOM_ID: lbl-kubernetes-conditions-unknown
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: "Kubernetes can't decide is docs/exit-codes.org's code 4" is a structural analogy (same discriminator: explicit inability-to-determine as a first-class value), not a claim of implementation identity, and is treated as such throughout the rest of the document.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: kubernetes/api core/v1/types.go comment and ConditionTrue/False/Unknown="True"/"False"/"Unknown" constants confirmed verbatim; apps/v1/types.go DeploymentConditionType values Available/Progressing/ReplicaFailure confirmed exactly.
+:END:
 
 From =kubernetes/api=, =core/v1/types.go= (verbatim comment):
 
@@ -971,6 +1390,17 @@ in the most widely deployed control plane in existence.* It is not an edge case
 there; it is the default value of a condition nobody has reported on.
 
 *** Argo Rollouts -- =Inconclusive= is a terminal phase
+:PROPERTIES:
+:CUSTOM_ID: lbl-argo-rollouts-inconclusive
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: "Inconclusive is a finished analysis" is directly supported by the quoted Completed() behaviour; the "single best external precedent" claim is earned given it is a shipped, adopted deployment controller rather than a spec.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: argoproj/argo-rollouts analysis_types.go AnalysisPhase constants confirmed exactly; Completed() returning true for Successful,Failed,Error,Inconclusive confirmed in source; InconclusiveLimit field and gloss confirmed present.
+:END:
 
 From =argoproj/argo-rollouts=,
 =pkg/apis/rollouts/v1alpha1/analysis_types.go= [E]:
@@ -996,6 +1426,17 @@ configurable tolerance for the fourth. It is exactly the shape
 =docs/interfaces.org= §=tri(cmd)= argues for, built and shipped.
 
 *** Argo CD -- three independent =Unknown=-bearing axes
+:PROPERTIES:
+:CUSTOM_ID: lbl-argo-cd-unknown-axes
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: "Unknown as the inverse of Part 2's absence-reads-as-no" is consistent with the guard-4/absent-label problem documented earlier in the same file.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: corrected
+:CITATION_FINDING: gitops-engine/argo-cd health/sync/hydrate enums confirmed verbatim, Unknown declared first in each const block as claimed. BUT "Unknown is ... the zero value" is a Go-semantics error: these are explicit string constants, not iota; the type's actual zero value is the empty string "", not the first-declared name. Suggest "the first-declared constant" instead of "the zero value".
+:END:
 
 From =argoproj/gitops-engine= =pkg/health/health.go= and =argo-cd=
 =pkg/apis/application/v1alpha1/types.go= [E]:
@@ -1012,6 +1453,17 @@ requires a successful observation. That is the inverse of every label scheme in
 Part 2, where the absence of a label is read as "no" rather than "unobserved".
 
 *** Flux CD -- Kubernetes conditions, with a reason vocabulary
+:PROPERTIES:
+:CUSTOM_ID: lbl-flux-cd-reason-vocabulary
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: DependencyNotReady vs blocked:queue analogy is correctly qualified as "the same fact," not identical machinery.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: fluxcd/pkg conditions.go condition types and the listed reasons all confirmed present verbatim; "and more" is accurate (additional reasons exist but are uncited).
+:END:
 
 From =fluxcd/pkg= =apis/meta/conditions.go= [E]: condition types =Ready=,
 =Stalled=, =Reconciling=, =Healthy=; reasons =Succeeded=, =Failed=,
@@ -1026,6 +1478,17 @@ Kubernetes =True=/=False=/=Unknown=.
 =staging:e2e-failed=.
 
 ** Spinnaker -- the only vocabulary with a second dimension
+:PROPERTIES:
+:CUSTOM_ID: lbl-spinnaker-second-dimension
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Correctly avoids contradicting CLAUDE.md's zero-warning-tier rule by scoping the FAILED_CONTINUE/TERMINAL lesson to stage-level soak observations, not gates.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: spinnaker/orca ExecutionStatus.java's twelve values, (complete,halt) booleans, and Javadoc comments confirmed verbatim word-for-word, including FAILED_CONTINUE vs TERMINAL.
+:END:
 
 From =spinnaker/orca=,
 =orca-api/src/main/java/com/netflix/spinnaker/orca/api/pipeline/models/ExecutionStatus.java=
@@ -1062,6 +1525,17 @@ Spinnaker's Managed Delivery does model environments and promotion constraints
 =research/history/reference-survey.org= and left there.
 
 ** Backstage -- a maturity axis wearing an environment's name
+:PROPERTIES:
+:CUSTOM_ID: lbl-backstage-maturity-axis
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Lifecycle-is-maturity-not-location distinction is well supported by the given enum values (experimental/production/deprecated).
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: backstage.io descriptor-format docs confirm spec.lifecycle's conventional values experimental/production/deprecated with matching gloss text; workflow:before-release and workflow:after-release confirmed present on backstage/backstage's live label list.
+:END:
 
 =kind: Component= carries =spec.lifecycle= with the conventional values
 =experimental=, =production=, =deprecated=. *That is a maturity axis, not a
@@ -1072,6 +1546,17 @@ process housekeeping. Backstage has no deployment state machine to align to.
 Tier 3.
 
 * Part 4 -- the 37 labels, mapped
+:PROPERTIES:
+:CUSTOM_ID: lbl-part4-37-labels-mapped
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Framing only.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: corrected
+:CITATION_FINDING: change/label-owners.tsv no longer declares 37 change:*-prefixed labels. As of 2026-09-20 it has 48 unique label names under a release:* namespace instead (release:scheduled, release:completed, release:failed, release:backed-out, release:backfill-owed, release:start/started/end/ended/abandoned/superseded/skip, etc.) -- zero matches for ^change: in the file. The rename happened 2026-09-17 (commits through afa0e25), three days after this survey's 2026-09-14 date. Every change:* label cited throughout Part 4/5 is now a stale identifier for a superseded vocabulary -- the largest finding of this audit; Part 4's mapping table should be regenerated against the current label-owners.tsv before publication.
+:END:
 
 =change/label-owners.tsv= declares exactly 37 label names (counting =app:*= as
 one, and including the four marked RETIRED and the one marked REJECTED) [E].
@@ -1120,6 +1605,17 @@ different semantics; * -- * nothing found.
 | =deployed:production= (RETIRED) | =deployed:production= (16); =in-production= (3,246); =deployed:prod= (374) | 6 | ≈ *retired here, alive everywhere else* |
 
 ** What has no external equivalent at all
+:PROPERTIES:
+:CUSTOM_ID: lbl-no-external-equivalent
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: "Nothing distinguishes a change to the judging apparatus from a change to the judged" is supported by the observation that Argo/Flux/Spinnaker deploy their own config through the same machinery as workloads -- appropriately scoped to "in any surveyed vocabulary."
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: corrected
+:CITATION_FINDING: Inherits Part 4's staleness: control-plane and itil:* labels are still present/accurate, but "change:backfill-owed" is now "release:backfill-owed" -- same concept, renamed prefix.
+:END:
 
 Five labels, and they are five different kinds of unusual.
 
@@ -1146,6 +1642,17 @@ Five labels, and they are five different kinds of unusual.
    change* is unusual, and it is what makes guard 5 possible.
 
 ** The two predictions, judged
+:PROPERTIES:
+:CUSTOM_ID: lbl-two-predictions-judged
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Both verdicts are traceable to the specific evidence cited earlier (openstax counts, camunda code-freeze semantics).
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: Synthesis of already-verified findings (openstax build-naming labels, camunda code-freeze semantics); no new external claim.
+:END:
 
 | prediction | verdict |
 |------------+---------|
@@ -1157,8 +1664,26 @@ string.* =nyrkio/nyrkio='s =deploy:staging= / =deployed:staging= pair, with its
 descriptions, is the discovery of this survey.
 
 * Part 5 -- is there a standard to adopt, and what would it cost
+:PROPERTIES:
+:CUSTOM_ID: lbl-part5-standard-to-adopt
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Framing only.
+:END:
 
 ** The direct answer
+:PROPERTIES:
+:CUSTOM_ID: lbl-direct-answer
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: corrected
+:FINDING: "This repo is currently poorer than the standard in exactly one respect: three-valuedness" conflates two distinct three-valued gaps that the file itself treats differently: (a) indeterminacy/could-not-tell (Kubernetes Unknown, Argo Inconclusive, OTel error) -- addressed by Recommendation 2 -- and (b) a partial-success closure value (ServiceNow's "Successful with issues") -- explicitly left unresolved as an ADR question by Recommendation 4b. These are not the same axis (not-knowing vs a known-but-imperfect outcome) and only one has an actual proposal. "Exactly one respect" should be "two respects, one recommended, one deliberately deferred."
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: Synthesis; no new external claim beyond the already-checked Part 3 material it summarizes.
+:END:
 
 *No. There is no standard for deployment labels, and the label layer is
 genuinely tier 6 folklore -- this repo's included.* But that verdict is too
@@ -1172,8 +1697,26 @@ poorer than the standard in exactly one respect: three-valuedness.*
 #+end_quote
 
 ** What to adopt, and the price
+:PROPERTIES:
+:CUSTOM_ID: lbl-what-to-adopt-and-price
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Framing only.
+:END:
 
 *** 1. Adopt OpenTelemetry's result enum as the names for gate verdicts. Tier 2. Cheap.
+:PROPERTIES:
+:CUSTOM_ID: lbl-adopt-otel-result-enum
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Cost/gain analysis is grounded in the verbatim criteria match established in §OpenTelemetry semantic conventions; correctly scoped as a naming change with no behavioural change.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: Rests entirely on the already-verified OTel semconv facts; internal cost/gain framing lightly reviewed per task priority.
+:END:
 
 =cicd.pipeline.result= is =success | failure | error | timeout | cancellation |
 skip=, and OTel defines =failure= as the tool's non-zero exit and =error= as the
@@ -1197,6 +1740,17 @@ same idea with two fewer values and should be treated as the fallback.
   before any claim of conformance. =research/substrates/ci-portability.org='s rule applies.
 
 *** 2. Adopt Argo Rollouts' =Inconclusive= as the name for exit 4. Tier 3. Free.
+:PROPERTIES:
+:CUSTOM_ID: lbl-adopt-argo-inconclusive
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Honestly distinguishes the free citation from the costed stronger proposal (three new -inconclusive labels), and grounds the stronger proposal in three previously-documented incidents rather than asserting the need abstractly.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: Rests on the already-verified Argo Rollouts facts; the proposed new labels are an internal design decision, not a citation.
+:END:
 
 This costs nothing and buys the argument. =docs/exit-codes.org= spends a section
 defending why 4 is not 1; Argo Rollouts *ships* that distinction as
@@ -1218,6 +1772,17 @@ progressive-delivery controller does.
   recommendation in this file that is a real proposal and not a citation.*
 
 *** 3. Keep the =itil:= prefix, and keep it honest. Tier 4, paywalled.
+:PROPERTIES:
+:CUSTOM_ID: lbl-keep-itil-prefix
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Consistent with the corrections established in §ITIL 4 change enablement and §Two things ITIL does not supply.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: Consistent with the already-verified ITIL quotes and the file's own honest [H] on "post-implementation review".
+:END:
 
 The classification axis genuinely descends from ITIL 4, and the prefix says so.
 Nothing to adopt; something to *not* over-claim. Two corrections for the record:
@@ -1227,6 +1792,17 @@ change-record state strings, so =change:requested/scheduled/complete= is this
 repo's own and should not be described as ITIL conformance.
 
 *** 4. Do not adopt ISO/IEC 20000-1. Tier 1, paywalled.
+:PROPERTIES:
+:CUSTOM_ID: lbl-do-not-adopt-iso
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Reasoning (conformance target is an organisational audit, not a label) follows from §ISO/IEC 20000-1's own content analysis.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: needs-citation
+:CITATION_FINDING: "CHF 179" was not independently re-verified this session (iso.org 403, WebSearch budget exhausted). Plausible but should be re-checked against a live iso.org listing before publication.
+:END:
 
 It is the only formal standard in the survey. It requires that change types,
 policy, acceptance criteria and records be *defined*; it does not define them.
@@ -1241,6 +1817,17 @@ deploy is a real deployment that makes nothing available to anyone. Cite ITIL
 for that, never ISO.
 
 *** 4b. Cite ServiceNow, not ITIL, for the PIR close code. Tier 3.
+:PROPERTIES:
+:CUSTOM_ID: lbl-cite-servicenow-not-itil
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Consistent with §Where the three-valued closure actually comes from; correctly declines to resolve the ADR question rather than smuggling in a recommendation.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: needs-citation
+:CITATION_FINDING: Same ServiceNow sourcing gap as §Where the three-valued closure actually comes from -- plausible, not freshly confirmed against a live doc this session.
+:END:
 
 The three-valued closure =Successful= / =Successful with issues= /
 =Unsuccessful= is *ServiceNow's*, and the repo has been informally treating a
@@ -1251,6 +1838,17 @@ question and deliberately not answered here -- it sits one step from the warning
 tier =CLAUDE.md= forbids.
 
 *** 5. Do not adopt GitHub's deployment state machine as the source of truth.
+:PROPERTIES:
+:CUSTOM_ID: lbl-do-not-adopt-github-state-machine
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: The three additions (silent supersession, auto_inactive excludes production, 90-day retention) are each independently established in Part 1 and correctly cited rather than re-argued.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: Rests on already-verified Part 1 facts: supersession fires no webhook, auto_inactive excludes production, 90-day retention -- all confirmed verbatim.
+:END:
 
 Already argued in =research/history/release-standards.org= (self-reported, not attested) and
 in =research/substrates/github-environments.org= (nothing that deploys this estate runs in
@@ -1261,6 +1859,17 @@ days. *Use the Deployments API as a place to write records, as
 =research/substrates/github-environments.org= concludes. Do not read the estate out of it.*
 
 *** 6. Adopt nothing from SLSA, SPIFFE, OSCAL or Backstage for this question.
+:PROPERTIES:
+:CUSTOM_ID: lbl-adopt-nothing-slsa-spiffe-oscal-backstage
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Correctly flags its own earlier withdrawn OSCAL guess rather than quietly dropping it; VSA-omit-the-claim vs Test-Result-WARNED distinction is consistent with §The wrong three-valued model.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: Rests on already-verified OSCAL and in-toto VSA/Test Result facts; the OSCAL withdrawal is itself confirmed accurate.
+:END:
 
 Recorded so the absence is on the record rather than an omission. OSCAL in
 particular was *guessed* to have an indeterminate finding state and does not -- 
@@ -1273,6 +1882,17 @@ Result predicate's =WARNED= is the wrong shape and is forbidden by
 =CLAUDE.md=.
 
 ** The cost of the status quo, stated plainly
+:PROPERTIES:
+:CUSTOM_ID: lbl-cost-of-status-quo
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Cost 2's claim (model-checking gives internal consistency a standard would not) is scoped to consistency, not interoperability, so it does not contradict Cost 1 (no interoperability) -- the two costs are kept properly separate rather than conflated.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: corrected
+:CITATION_FINDING: gates/label-audit.py and tla/Labels.tla both confirmed present in-repo. BUT the cited figure "2,336,400 states, twelve rules" (research/findings/label-state-machine.org) is stale within that same file: a 2026-09-16 re-run (two days after this survey's date) reports 102,726,288 distinct states at the same rule count. Recommend citing the current figure or the date of the count explicitly.
+:END:
 
 Keeping the labels as folklore costs three things, and only the third is serious:
 
@@ -1289,6 +1909,17 @@ Keeping the labels as folklore costs three things, and only the third is serious
    this is a defect.
 
 ** Where a standard would have helped and did not exist
+:PROPERTIES:
+:CUSTOM_ID: lbl-where-standard-would-have-helped
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: The diagram is more careful than §The direct answer / §The summary table: it explicitly annotates the OTel-CDEvents edge "applies to runs, not to deployments," which is the qualification those two sections omit or contradict.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: Mermaid diagram synthesizes already-verified facts (ITIL classification terms, OTel/CDEvents result enums, K8s/Argo/Flux Unknown/Inconclusive); no new claim introduced.
+:END:
 
 Worth recording as the gap, in the shape =research/history/release-standards.org= uses:
 
@@ -1318,6 +1949,17 @@ nothing crosses.* That is the same boundary =research/history/release-standards.
 between signed provenance and deployment events, one layer up.
 
 * Refutation conditions for this file
+:PROPERTIES:
+:CUSTOM_ID: lbl-refutation-conditions
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Conditions are genuinely falsifiable and calibrated to the specific claims made in the body (condition 2 self-flags the weakest measurement rather than hiding it).
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: n/a
+:CITATION_FINDING: Forward-looking test conditions for future refutation; nothing to verify against a primary source at this time.
+:END:
 
 1. A tier-1 or tier-2 specification is found that defines a deployment state
    machine with named environments *and* a third value distinct from failure.
@@ -1335,6 +1977,17 @@ between signed provenance and deployment events, one layer up.
    which would make the conformance claim in §The cost of the status quo false.
 
 * Sources
+:PROPERTIES:
+:CUSTOM_ID: lbl-sources
+:VERIFIED_AT: 2026-09-20T16:52:44Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Bibliographic listing; not a reasoning claim.
+:CITATION_VERIFIED_AT: 2026-09-20T16:55:47Z
+:CITATION_VERIFIED_BY: citation-auditor
+:CITATION_VERDICT: correct
+:CITATION_FINDING: Every source listed under "Read directly [E]" was independently re-fetched and confirmed this session (GitHub REST/GraphQL, cdevents/spec, kubernetes/api, argo-rollouts, gitops-engine, argo-cd, fluxcd/pkg, spinnaker/orca, release-please README, OTel semconv, OSCAL metaschema, SLSA VSA, in-toto Test Result predicate). The paywalled/secondary sources (ISO, ITIL, ServiceNow) remain exactly as hedged -- not independently reachable this session either.
+:END:
 
 Read directly [E]:
 

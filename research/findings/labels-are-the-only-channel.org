@@ -2,6 +2,13 @@
 #+DATE: 2026-09-15
 
 * The situation being modelled
+:PROPERTIES:
+:CUSTOM_ID: labchan-file
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: internal finding about this repo's own model/simulator; no external citation to check.
+:END:
 
 Any number of actors act on one pull request. None of them can see the others.
 They do not hold a session, share a lock file, or exchange messages. **The
@@ -55,6 +62,13 @@ It is a *convergence* property: the pipeline should return to one active
 lifecycle label, and should not do anything dangerous while it has two.
 
 ** The invariants that DO survive arbitrary labelling
+:PROPERTIES:
+:CUSTOM_ID: labchan-survive-interference
+:VERIFIED_AT: 2026-09-20T16:53:46Z
+:VERIFIED_BY: claim-validator
+:VERDICT: disputed
+:FINDING: Reproduced `python3 sim/label_sim.py` (default flags, Interfere on): VERDICT violated NoUnbookedDeploy at depth 1 via Interfere(p1,berth=True). sim/label_sim.py's own invariants() comment (lines 263-284) explicitly lists NoDraftDeployed, NoUnbookedDeploy, BerthHasCause and AtMostOneHolder as the four invariants that do NOT survive interference ('misnamed... check no unbooked LABEL, not no unbooked deploy'). This table claims NoDraftDeployed and NoUnbookedDeploy survive -- contradicted by the model it cites. NoDeployWithTwoClasses, VerdictOnHealthy and MergedHasRecord do survive per the same code. Escalate: table needs the two wrong rows removed or the claim narrowed to 'the pipeline refuses at the deploy, which these two invariants do not yet check.'
+:END:
 
 These are about *actions*, not about label sets, and they are the ones worth
 proving:

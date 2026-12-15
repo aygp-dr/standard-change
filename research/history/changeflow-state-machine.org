@@ -2,6 +2,17 @@
 #+DATE: 2026-09-13
 
 * What it is
+:PROPERTIES:
+:CUSTOM_ID: cfsm-what-it-is
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: gh api repos/dsp-dr/guile-changeflow src/web/gcf-server.scm confirms a /health route ("GET /health - Health check"); claim that guile-changeflow serves /health is exact. k8s /healthz is community convention (probes commonly default to /healthz), not a spec requirement -- claim's phrasing ('everything k8s-shaped expects') is a defensible generalisation, not a specific attribution.
+:VERIFIED_AT: 2026-09-20T16:57:52Z
+:VERIFIED_BY: claim-validator
+:VERDICT: disputed
+:FINDING: Scoped correctly to .idp/server.mjs, but the filename/section frame this as 'the changeflow state machine' without reconciling it against spec.org's OWN canonical state machine. spec.org S'Labels as state transitions' (L2291-2352) says explicitly 'They are the state machine' for THIS pipeline, built from change:requested/deploy:<env>/staging:passed/production:healthy/blocked:*/change:scheduled -- 5-9 label-shaped states, forge-native. That is a disjoint vocabulary from the CHG/idp.py machine described here (submitted/assessing/needs-info/approved/implementing/completed/failed/cancelled/rejected), and spec.org's own grep (line 1181) shows only one incidental CHG-id mention, no mapping between the two. Nothing in this note states whether idp.py's states are a refinement of, a duplicate of, or unrelated to the change:* label lifecycle spec.org actually gates on -- so there are now two unreconciled 'the state machine's for the same change.
+:END:
 
 =.idp/server.mjs=, SQLite-backed, gitignored. Started with =node .idp/server.mjs=,
 listens on =:9300=.
@@ -20,6 +31,13 @@ everything k8s-shaped expects =/healthz=. Nobody should have to guess which one
 this service chose.
 
 * The health check asks the database
+:PROPERTIES:
+:CUSTOM_ID: cfsm-health-check-database
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Design rationale for this repo's own /healthz handler; no external citation asserted.
+:END:
 
 =/healthz= runs =SELECT count(*) FROM change= and reports what came back.
 
@@ -31,6 +49,17 @@ working is the same shape. Degraded returns *503*, not 200-with-a-sad-field,
 because a caller that only reads status codes must not see a lie.
 
 * The divergence, recorded rather than resolved
+:PROPERTIES:
+:CUSTOM_ID: cfsm-divergence-recorded
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Fetched dsp-dr/guile-changeflow src/models/state-machine.scm directly: (implementing . (completed failed cancelled)) and (failed . (implementing cancelled)) match the 'guile-changeflow' column exactly. Fetched .claude/skills/_shared/idp.py TRANSITIONS: "implementing": {"completed","failed"} and "failed": {"assessing","cancelled"} match the 'our idp.py' column exactly. Both repo state and this repo's file confirmed byte-for-byte against the table.
+:VERIFIED_AT: 2026-09-20T16:57:52Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Table verified directly against source, not just cited. dsp-dr/guile-changeflow src/models/state-machine.scm L24-33: (implementing . (completed failed cancelled)), (failed . (implementing cancelled)) -- matches. .claude/skills/_shared/idp.py TRANSITIONS (L32-41): implementing -> {completed, failed} (no cancelled), failed -> {assessing, cancelled} -- matches. The stated divergence is real and exact, not an approximation.
+:END:
 
 The transitions are lifted verbatim from
 =dsp-dr/guile-changeflow src/models/state-machine.scm=, the prior art this
@@ -63,6 +92,17 @@ The service follows *guile*, because it is the cited source and a copy that
 silently edits its source is worse than either policy.
 
 * Which is right for this pipeline
+:PROPERTIES:
+:CUSTOM_ID: cfsm-which-is-right
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Internal policy reasoning citing this repo's own guard 4b and research/findings/changing-the-pipeline.org; no external source to verify.
+:VERIFIED_AT: 2026-09-20T16:57:52Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Properly hedged: states the position taken (assessing, following guard 4b / settle.sh re-check-at-reliance) while flagging it as unresolved, and gives a concrete, checkable trigger ('the first deployment that actually fails after approval') rather than asserting a conclusion the evidence doesn't support yet.
+:END:
 
 Unresolved, and it interacts with something already decided. =guard 4b= and
 =change/settle.sh= re-check at the moment of reliance, and
@@ -76,6 +116,13 @@ Until then both are written down and the disagreement is visible, which is
 better than the file quietly having an opinion.
 
 * Why gitignored
+:PROPERTIES:
+:CUSTOM_ID: cfsm-why-gitignored
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Internal operational history (ports.tsv, front.pid, targets/node/live) about this repo; no external citation.
+:END:
 
 Per-host state: which slots *this* machine granted, which checks *it* saw
 clear. Fifth instance of the rule today, after =ports.tsv=, =front.pid=,

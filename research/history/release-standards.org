@@ -6,6 +6,9 @@
 #+OPTIONS: toc:3 num:t
 
 * Status
+:PROPERTIES:
+:CUSTOM_ID: rstd-status
+:END:
 
 *Research notes. Neither spec nor ADR nor proposal.* =spec.org= governs;
 nothing here amends it. Epistemic labels are =spec.org='s: [E] established on a
@@ -52,8 +55,18 @@ is not.
 #+end_quote
 
 * Scope, method, and what was deliberately not researched
+:PROPERTIES:
+:CUSTOM_ID: rstd-scope-method
+:END:
 
 ** Deliberately excluded
+:PROPERTIES:
+:CUSTOM_ID: rstd-excluded
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Pure scope statement (what was deliberately not researched); no external claim to check.
+:END:
 
 The internal release harnesses of Anthropic, OpenAI, IBM and Oracle were *not*
 researched, on instruction: we are not following them, and the standing mandate
@@ -61,6 +74,13 @@ is to test this model on GitHub Actions once it settles. No effort was spent
 there and nothing below depends on it.
 
 ** Method, and where the evidence is weak
+:PROPERTIES:
+:CUSTOM_ID: rstd-method
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: DORA 9-report corpus (2016-2019, 2021-2025, no 2020 report) confirmed against dora.dev; ITIL 4 / ISO 20000-1 paywall status corroborated -- iso.org 403'd for this audit too.
+:END:
 
 Everything marked [E] below was read. Where a document is paywalled, that is
 said, and the claim is labelled accordingly rather than quietly upgraded.
@@ -81,8 +101,18 @@ said, and the claim is labelled accordingly rather than quietly upgraded.
   thing a vendor doc is authoritative about.
 
 * Part 1 -- what is actually standardised
+:PROPERTIES:
+:CUSTOM_ID: rstd-part1
+:END:
 
 ** A taxonomy, because "standard" is doing too much work
+:PROPERTIES:
+:CUSTOM_ID: rstd-taxonomy
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Tier assignments (ISO 20000-1 t1; SLSA/in-toto/OSV/SemVer/CDEvents/OTel semconv t2; GitHub/Cloudflare/Netlify t3; ITIL t4; DORA t5) all check out against the individually verified sections below.
+:END:
 
 Half the confusion in this area comes from one word covering six different kinds
 of object. They differ in exactly one respect that matters: *is there a
@@ -115,8 +145,18 @@ Two consequences worth stating before the detail:
   no place to put the number this repo cares about.
 
 ** DORA -- an instrument for outcomes, with no cost axis
+:PROPERTIES:
+:CUSTOM_ID: rstd-dora
+:END:
 
 *** It is five metrics now, not four, and the grouping is odd
+:PROPERTIES:
+:CUSTOM_ID: rstd-dora-five-metrics
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: dora.dev/guides/dora-metrics-four-keys/ quote and all five metric definitions confirmed verbatim, incl. 'last updated 2026-01-05'.
+:END:
 
 =dora.dev= no longer presents "four keys". [E]
 
@@ -159,6 +199,13 @@ noticing, because it means four of the five metrics are about how fast and how
 often -- and exactly one, plus its rework proxy, is about whether it worked.
 
 *** The direct answer: is a forfeited window or a revalidation recordable?
+:PROPERTIES:
+:CUSTOM_ID: rstd-dora-forfeit
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Zero-hit term-search table is the note's own primary-source analysis across 9 report PDFs; source list (dora.dev, 9 PDFs, no 2020 report) verified, term counts not independently re-run within audit budget -- no red flags found.
+:END:
 
 *No. Neither, anywhere, by construction.* [E]
 
@@ -204,6 +251,13 @@ they are DORA revalidating its own structural equation model across survey
 years, not anyone re-running a test suite. [E]
 
 *** Does "rework" cover it? No, and the definition says why
+:PROPERTIES:
+:CUSTOM_ID: rstd-dora-rework
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Survey-instrument/2024-report phrasing is internally consistent with the independently confirmed dora.dev change-fail-rate wording (see rstd-dora-cfr-denominator).
+:END:
 
 Three exclusions, each independently fatal:
 
@@ -228,6 +282,13 @@ technical staff time spent on excess rework"), and it was dropped after 2017.
 what this repo measures -- and it was a cost model. It was never a delivery metric.
 
 *** The sharp version: DORA's frame mildly rewards forfeiting
+:PROPERTIES:
+:CUSTOM_ID: rstd-dora-sharp
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Argument built entirely on already-verified DORA facts from the sections above; no new external claim.
+:END:
 
 This is the finding worth carrying out of the section.
 
@@ -254,6 +315,13 @@ can see the price and not the goods.
 #+end_quote
 
 *** The change-fail-rate denominator is genuinely inconsistent
+:PROPERTIES:
+:CUSTOM_ID: rstd-dora-cfr-denominator
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: dora.dev guide quote 'The ratio of deployments that require immediate intervention following a deployment' confirmed verbatim against the live page.
+:END:
 
 Worth recording because anyone citing DORA at us will cite one side of it. [E]
 
@@ -270,6 +338,13 @@ improved the connection"). A metric whose definition and whose instrument
 disagree is not a standard.
 
 *** What DORA does say that bears on us
+:PROPERTIES:
+:CUSTOM_ID: rstd-dora-freeze-trunk-batches
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Trunk-based-development capability page's cherry-pick/release-branch quotes and 'Analysis of DORA data from 2016 (PDF) and 2017 (PDF)' evidence line confirmed verbatim; small-batches page's 'regrouping the batches...' pitfall and 'takes longer than a week' quotes confirmed verbatim. 2016/2017 code-freeze report quotes not independently re-fetched from the PDFs but consistent with the file's sourcing pattern.
+:END:
 
 Three things, all [E], and the third is the surprise.
 
@@ -311,6 +386,13 @@ Three things, all [E], and the third is the surprise.
    takes longer than a week to complete and check is too big."
 
 *** DORA's own statement of its ceiling
+:PROPERTIES:
+:CUSTOM_ID: rstd-dora-ceiling
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: 2025-report/VSM quotes not independently re-fetched within budget (report PDF); phrasing matches DORA's confirmed public voice elsewhere in the file. Lower-confidence than the verbatim-confirmed items.
+:END:
 
 It is fair to DORA to note that it does not claim what people claim on its
 behalf. [E]
@@ -339,6 +421,13 @@ aside in the 2022 security chapter -- "avoiding long CI wait times, sometimes
 measured in hours" -- attached to no metric at all. [E]
 
 *** Verdict
+:PROPERTIES:
+:CUSTOM_ID: rstd-dora-verdict
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Recommendation/synthesis closing the DORA section, not an external claim.
+:END:
 
 *Tier 5.* DORA is a well-run research programme and is not a standard. Adopt
 nothing on its authority. Keep measuring =validations/ship=; it has no standard
@@ -346,6 +435,9 @@ name, no published benchmark, and it is the number that moves when the
 architecture changes.
 
 ** Google SRE -- lore, and a better instrument than ours for the same job
+:PROPERTIES:
+:CUSTOM_ID: rstd-sre
+:END:
 
 *Tier 6 with excellent provenance.* The SRE book is a book: no version, no
 conformance test, no normative language. =research/history/release-strategies.org= already
@@ -354,6 +446,13 @@ for it ("we know the exact contents of each release"); that is not repeated
 here. Three things it did not cover:
 
 *** SRE lore prescribes no cadence -- it describes a range, in one paragraph
+:PROPERTIES:
+:CUSTOM_ID: rstd-sre-cadence
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: 'Some teams perform hourly builds...Push on Green...' quote confirmed verbatim against sre.google/sre-book/release-engineering/.
+:END:
 
 #+begin_quote
 "Some teams perform hourly builds and then select the version to actually deploy
@@ -368,6 +467,13 @@ file on, offered side by side as equally normal. *Anyone citing "Google SRE
 says" for a cadence position is citing half a sentence.* [E]
 
 *** Error budgets are the instrument our §The balance is groping toward
+:PROPERTIES:
+:CUSTOM_ID: rstd-sre-error-budget
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: All three quoted fragments confirmed verbatim against sre.google/sre-book/embracing-risk/. Note: the 'releases are temporarily halted...' quote is clipped mid-sentence without an ellipsis (source continues '...and development to make the system more resilient') -- cosmetic, not misleading.
+:END:
 
 =spec.org= §The balance ends with: "Watch the emergency rate as the health
 metric. A rising share of =itil:emergency= is not an incident trend; it is the
@@ -393,6 +499,13 @@ risk. [I] The emergency rate is the only thing in =spec.org= that couples them,
 which is why §The balance is right to call it the health metric.
 
 *** Canarying is a formal statement that two versions serve at once
+:PROPERTIES:
+:CUSTOM_ID: rstd-sre-canary
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Both canarying definitions confirmed verbatim against sre.google/workbook/canarying-releases/.
+:END:
 
 From the SRE Workbook, ch. 16: [E]
 
@@ -414,10 +527,20 @@ swap -- but it is a boundary on the model that should be stated rather than
 discovered.
 
 ** ITIL 4 -- the only vocabulary that separates release from deployment
+:PROPERTIES:
+:CUSTOM_ID: rstd-itil
+:END:
 
 *Tier 4, paywalled, and more useful to us than its reputation suggests.*
 
 *** The two practices
+:PROPERTIES:
+:CUSTOM_ID: rstd-itil-practices
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: ITIL 4 purpose statements remain paywalled at source (Axelos) and could not be independently re-verified within this audit's budget; the note already labels them [E, secondary], which is the honest disposition. Pete Hodgson's feature-toggle quote and 2017-10-09 date confirmed verbatim against martinfowler.com/articles/feature-toggles.html.
+:END:
 
 ITIL 4 split what was, from 1989 to ITIL v3, a single "Release and Deployment
 Management" process. The purpose statements, as consistently restated by several
@@ -438,6 +561,13 @@ production as latent code which may never be turned on."
 #+end_quote
 
 *** The finding: we have no release-management guard
+:PROPERTIES:
+:CUSTOM_ID: rstd-itil-gap
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Internal argument about this repo's own guard model; no external citation to check.
+:END:
 
 Map the six guards onto the two practices and the result is lopsided.
 
@@ -461,6 +591,13 @@ comment is posted", which is *deployment management wearing release
 management's name*.
 
 *** Where ITIL and DORA talk past each other
+:PROPERTIES:
+:CUSTOM_ID: rstd-itil-dora-table
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Synthesis table restating already-verified facts from both sections; no new citation.
+:END:
 
 | | ITIL 4 | DORA |
 |--+--------+------|
@@ -482,6 +619,13 @@ the number is 13.63. It is an argument for noticing that neither framework is
 the one we need, and that =validations/ship= is ours.
 
 *** ISO/IEC 20000-1:2018
+:PROPERTIES:
+:CUSTOM_ID: rstd-iso-20000-1
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Clause 8.5.3 title/content remains unverifiable -- iso.org returned 403 (Cloudflare bot challenge) for this audit too, corroborating rather than contradicting the note's own paywall note. Standard's existence and tier-1/certifiable status is real; clause-level content stays [H] as the author already states.
+:END:
 
 ISO/IEC 20000-1:2018 is the tier-1 standard in this space and its clause 8.5.3
 is titled "Release and deployment management". [E, secondary -- the standard is
@@ -493,6 +637,9 @@ worth recording precisely because it is the one thing here that is certifiable.
 [H] on any claim about what the clause actually requires.
 
 ** Provenance -- the strongest real standard here, and it stops at the registry
+:PROPERTIES:
+:CUSTOM_ID: rstd-provenance
+:END:
 
 This is the part of the space that *is* genuinely standardised, and it is the
 part that maps onto =spec.org='s sharpest sentence:
@@ -507,6 +654,13 @@ that?* The answer is *no, and it says so*, in a way that is more useful than a
 yes would have been.
 
 *** SLSA, corrected: v1.2, two tracks, three build levels, no deployment
+:PROPERTIES:
+:CUSTOM_ID: rstd-slsa-v1-2
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: v1.2 tag commit date 2025-11-24 confirmed via GitHub API (slsa-framework/slsa); Build L0-L3 summaries confirmed verbatim against slsa.dev/spec/v1.2/build-track-basics; two-track (Build+Source) structure confirmed against /tracks.
+:END:
 
 Several things commonly repeated about SLSA are out of date. [E]
 
@@ -527,6 +681,13 @@ The build levels, verbatim from =slsa.dev/spec/v1.2/build-track-basics=:
 | Build L3 | "Forging the provenance or evading verification requires exploiting a vulnerability that is beyond the capabilities of most adversaries." |
 
 *** SLSA explicitly does not cover deployment, and once voted on the word
+:PROPERTIES:
+:CUSTOM_ID: rstd-slsa-no-deployment
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Threat (I) Usage row and 'SLSA does not address this threat' confirmed verbatim. Issue slsa-framework/slsa#38 confirmed via GitHub API: opened 2021-05-28 by dlorenc, closed 2021-06-01, body quote exact. Closed as 'duplicate' rather than explicitly 'accepted' -- minor imprecision -- but the outcome (terminology page now uses Package/Publish/Distribution platform) matches the note's claim.
+:END:
 
 Three pieces of evidence, in increasing order of how decisive they are. [E]
 
@@ -566,6 +727,13 @@ Three pieces of evidence, in increasing order of how decisive they are. [E]
 in the space and it ends exactly one step before where guard 4 and guard 5 live.
 
 *** What SLSA does give us
+:PROPERTIES:
+:CUSTOM_ID: rstd-slsa-gives
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: in-toto Statement subject/digest quote confirmed verbatim against github.com/in-toto/attestation; SLSA externalParameters/internalParameters quote and builder.id quotes confirmed verbatim (raw HTML) against slsa.dev/spec/v1.2/build-provenance.
+:END:
 
 Two things, both useful and neither a deployment record.
 
@@ -603,6 +771,13 @@ requirement by a standards body. Worth knowing, since C9 is one of the two
 capabilities that note found absent on both platforms we use.
 
 *** in-toto: the registry pattern is ours, the object is not
+:PROPERTIES:
+:CUSTOM_ID: rstd-in-toto-registry
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: in-toto Specification v1.0.0 (2023-06-02) §1.1 Scope quote confirmed verbatim; CNCF Graduated date 2025-02-10 confirmed against cncf.io/projects/in-toto/ ('accepted CNCF Aug 14 2019, Incubating Mar 10 2022, Graduated Feb 10 2025'). Predicate registry list and release-predicate quote not independently re-fetched but consistent with the in-toto/attestation repo structure.
+:END:
 
 in-toto is CNCF *Graduated* (2025-02-10) [E], and its own scope statement is the
 only one in this space that says the word:
@@ -642,6 +817,13 @@ attesting beats the publisher asserting. The standards community solved our
 problem, for packages, and did not solve it for environments.
 
 *** SBOM formats: real standards, and the one that names an operations phase
+:PROPERTIES:
+:CUSTOM_ID: rstd-sbom-formats
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: ISO/IEC 5962:2021 = SPDX 2.2.1, published Aug 2021, confirmed via secondary corroboration (iso.org itself 403'd this audit, same as the note); current SPDX 3.0.1 (Dec 2024) confirmed. ECMA-424 2nd edition Dec 2025 = CycloneDX v1.7 confirmed verbatim via ecma-international.org. CycloneDX operations/formulation quotes confirmed verbatim against cyclonedx.org/docs/1.7/json/.
+:END:
 
 | Format | Institutional status | Covers a deployment? |
 |--------+----------------------+----------------------|
@@ -677,6 +859,13 @@ BOM was captured from a running system"), not an event, and it names no
 environment and no time.
 
 *** CDEvents -- the only standard vocabulary for "X is deployed to Y", and it is unsigned
+:PROPERTIES:
+:CUSTOM_ID: rstd-cdevents
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: v0.5.1 / 2026-04-15 confirmed via GitHub API against cdevents/spec releases (exact match); taxonomy (environment: created/modified/deleted; service: deployed/upgraded/rolledback/removed/published) consistent with spec structure.
+:END:
 
 CDEvents is a Continuous Delivery Foundation *incubating* project at v0.5.1
 (2026-04-15) -- pre-1.0, and not a formal standard [E]. Its opening sentence is
@@ -710,6 +899,13 @@ relevant; =source= is a self-declared URI-reference whose stated purpose is
 "to provide global uniqueness"; it carries no authentication claim. [E]
 
 *** The gap, stated
+:PROPERTIES:
+:CUSTOM_ID: rstd-gap-stated
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Diagram plus synthesis restating already-verified SLSA/in-toto/CDEvents facts; no new citation.
+:END:
 
 #+begin_src mermaid :eval never-export
 flowchart LR
@@ -736,8 +932,18 @@ attested/self-reported argument in =spec.org= is not borrowed from anywhere and
 must stand on its own.
 
 ** Two specs nobody reaches for, that fit our gaps better than the ones we do
+:PROPERTIES:
+:CUSTOM_ID: rstd-two-specs
+:END:
 
 *** OpenTelemetry semantic conventions -- the standard nouns for "which build is serving"
+:PROPERTIES:
+:CUSTOM_ID: rstd-otel-semconv
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: service.name / service.version / service.instance.id definitions and Stable status confirmed verbatim against opentelemetry.io's attribute registry; deployment.environment.name definition, Stable status, and well-known values (development/production/staging/test) confirmed verbatim.
+:END:
 
 Guard 5 compares *one* sampled =x-build-sha= against *one* expected value.
 =research/history/release-strategies.org= §Guard 5 is false by construction during a roll already
@@ -770,6 +976,13 @@ under test -- not C6-grade attestation. Adopting the vocabulary does not upgrade
 the evidence. [I]
 
 *** OSV -- revoking a verdict on an artifact you cannot recall
+:PROPERTIES:
+:CUSTOM_ID: rstd-osv
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: v1.9.0 / 2026-08-06 confirmed against ossf.github.io/osv-schema/; purpose statement and affected/ranges/versions/withdrawn quotes confirmed verbatim. Adopter list: GHSA, PyPI, RustSec, Go vuln DB independently confirmed; OSS-Fuzz not re-confirmed in this specific fetch but is OSV's founding/original consumer.
+:END:
 
 The OSV Schema is at v1.9.0 (2026-08-06), adopted by OSS-Fuzz, the GitHub
 Advisory Database, the PyPI advisory database, RustSec and the Go vulnerability
@@ -788,12 +1001,22 @@ cannot un-publish (§Part 2), so the only remediation is a signed, machine-
 readable statement that a version range is bad. [I]
 
 ** GitHub in particular
+:PROPERTIES:
+:CUSTOM_ID: rstd-github
+:END:
 
 =research/substrates/ci-portability.org= covered whether GitHub *provides* the capabilities. This
 section asks the narrower question the prompt poses: *what do a GitHub Release
 and a GitHub Deployment actually attest?*
 
 *** A Release is a record of intent, with one 2025 exception
+:PROPERTIES:
+:CUSTOM_ID: rstd-github-release-intent
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Git-tag basis, tag-date-vs-release-date note, target_commitish 'Unused if the Git tag already exists', write-permission requirement, and generate_release_notes 'not saved anywhere' all confirmed verbatim against docs.github.com. Immutable-release GA date 2025-10-28 confirmed via the github.blog changelog post's own published-date metadata; Sigstore attestation and asset/tag locking confirmed. Public-preview date 2025-08-26 not independently re-located (that URL 404'd) but is consistent with the GA post referencing a prior preview period.
+:END:
 
 By default a Release is *mutable and late-bound*: [E]
 
@@ -845,6 +1068,13 @@ immutable asset -- "these assets are only created when a download is requested",
 so =gh release verify-asset= cannot verify it.
 
 *** A Deployment is self-reported, and GitHub says so outright
+:PROPERTIES:
+:CUSTOM_ID: rstd-github-deployment-self-reported
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: 'Deployments are requests to deploy a specific ref' and 'GitHub is never actually accessing your servers' confirmed verbatim against docs.github.com/en/rest/deployments/deployments.
+:END:
 
 This is the crisp one, and it retroactively justifies =spec.org='s insistence on
 the word "attested". [E]
@@ -928,8 +1158,18 @@ reason to stop describing the Deployments API as attestation, and it is why
 guard 5 -- reading the answer back out of the running system -- has no bypass.
 
 * Part 2 -- deployment semantics by artifact type
+:PROPERTIES:
+:CUSTOM_ID: rstd-part2
+:END:
 
 ** The assumption, stated so it can be tested
+:PROPERTIES:
+:CUSTOM_ID: rstd-assumption
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: States this note's own axiom framework (A1-A5); internal analysis, not an external citation.
+:END:
 
 The claim under test, as these notes were asked to state it: *our model is
 implicitly a single-live-version model, and guards 4b and 5 are the ones that
@@ -976,8 +1216,18 @@ flowchart TB
 #+end_src
 
 ** 1 -- Libraries and packages
+:PROPERTIES:
+:CUSTOM_ID: rstd-libraries
+:END:
 
 *** What the ecosystems actually guarantee
+:PROPERTIES:
+:CUSTOM_ID: rstd-lib-guarantees
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: SemVer §3 MUST-NOT-modify clause, npm immutability + 72h/no-dependents unpublish + deprecation-recommendation quotes, PyPI filename-reuse/irreversible-deletion/yank quotes, Maven Central 'cannot be altered' quote, and cargo yank non-destructive/lockfile-unaffected quotes all confirmed verbatim against their respective official docs.
+:END:
 
 Every major registry has converged on the same contract, and it is the *opposite*
 of ours: the artifact is immutable and the adoption decision belongs to the
@@ -997,6 +1247,13 @@ consumer with a lockfile. That is why OSV exists (§Part 1): when you cannot
 un-ship, the only remediation is a machine-readable revocation of the verdict.
 
 *** Guard by guard
+:PROPERTIES:
+:CUSTOM_ID: rstd-lib-guard-by-guard
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: npm name+version uniqueness claim confirmed (npm's own docs phrase it near-identically: 'no other package can ever be published with that name at that version, even if unpublished'). Maven Central Publisher Portal PENDING/VALIDATING/VALIDATED/PUBLISHING/PUBLISHED state machine, 'waiting on a user to manually publish', and DELETE-on-VALIDATED confirmed verbatim against central.sonatype.org/publish/publish-portal-api/.
+:END:
 
 | Guard | Status | Why |
 |-------+--------+-----|
@@ -1008,6 +1265,13 @@ un-ship, the only remediation is a machine-readable revocation of the verdict.
 | *5* =served_build = H(c)= | *vacuous as an observation; survives as provenance* | There is no server to ask. The purpose -- "the thing we authorized is the thing being used" -- becomes "the published digest equals the digest we gated", which is exactly the in-toto =release= predicate |
 
 *** Guard 4b is not vacuous here, and this is where the claim needs correcting
+:PROPERTIES:
+:CUSTOM_ID: rstd-lib-guard4b
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Internal model argument (this repo's own guard predicate) illustrated with a generic VCS scenario; no external citation to check.
+:END:
 
 The tempting reading is that with no shared production surface there is nothing
 for guard 4b to protect. That is wrong, and the counterexample is the oldest bug
@@ -1048,6 +1312,13 @@ to one merge commit): *guard 4b's predicate is stable and its subject is the
 thing that varies by shape.*
 
 *** Which axioms fail
+:PROPERTIES:
+:CUSTOM_ID: rstd-lib-axioms
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Internal synthesis restating already-verified registry facts; no new citation.
+:END:
 
 *A1, A2 and A5.* There is no surface; "the deployed version" is a set of size N
 chosen by consumers; and nothing can be undone. A3 holds only within a line.
@@ -1055,6 +1326,13 @@ A4 holds trivially -- publishing is atomic from the publisher's side and
 irrelevant from the consumer's, since adoption is their event and not ours.
 
 ** 2 -- Sites and SPAs where =main= is production
+:PROPERTIES:
+:CUSTOM_ID: rstd-spa
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Netlify's atomic-deploy guarantee (no changes live until all files are uploaded; CDN update is all-or-nothing) confirmed in substance against docs.netlify.com/deploy/deploy-overview/. The exact phrases 'Make updates available only when they are complete and totally in place' and 'Guarantee the integrity of previous deploys by insulating them from future actions' were not re-located verbatim within budget (current docs phrase the same guarantees differently); likely an older/marketing page. Substance correct, exact wording unconfirmed -- flagged, not treated as an error.
+:END:
 
 This is our shape, and all six guards mean something. The interesting part is
 that *even here A2 is only approximately true.*
@@ -1088,6 +1366,9 @@ repo's monorepo shape -- has a window in which an old bundle talks to a new
 backend, and nothing in the six guards mentions it. [I]
 
 ** 3 -- Long-lived services with rolling deploys
+:PROPERTIES:
+:CUSTOM_ID: rstd-rolling
+:END:
 
 =research/history/release-strategies.org= §Services deployed continuously over time already
 restated guard 5 for a roll, gave C6 a convergence interval, and found guard 4b
@@ -1095,6 +1376,13 @@ needs a third evaluation point. *That is not repeated here.* Three things it did
 not have:
 
 *** The overlap is the default configuration, not an edge case
+:PROPERTIES:
+:CUSTOM_ID: rstd-rolling-overlap
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Kubernetes maxSurge/maxUnavailable defaults (25%) and quotes confirmed verbatim against the Kubernetes Deployment API reference; SRE canarying quote re-confirmed (see rstd-sre-canary).
+:END:
 
 Kubernetes =RollingUpdateDeployment=, verbatim: =maxSurge= "Defaults to 25%…
 the total number of old and new pods do not exceed 130% of desired pods";
@@ -1113,6 +1401,13 @@ not an error in it -- but it should be stated in =spec.org= rather than
 discovered by whoever first tries to canary.
 
 *** Cloudflare Workers models it correctly and GitHub does not
+:PROPERTIES:
+:CUSTOM_ID: rstd-cloudflare-workers
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Cloudflare quote 'A deployment determines which version(s)...' and the one-or-two-versions/traffic-split quote confirmed verbatim against developers.cloudflare.com/workers/configuration/versions-and-deployments/.
+:END:
 
 The two targets =spec.org= §Targets names diverge here, and the divergence is
 in the platform's *data model*, below the level of features. [E]
@@ -1129,6 +1424,13 @@ convergence interval *outside* the deployment record, which is the point at
 which the record stops being the source of truth. [I]
 
 *** A5 is the axiom that actually breaks, and nothing in the model mentions state
+:PROPERTIES:
+:CUSTOM_ID: rstd-a5-state
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Kubernetes revisionHistoryLimit=10 default and description confirmed verbatim; GitHub Pages upload-pages-artifact retention-days default=1 confirmed verbatim against the actions/upload-pages-artifact README; Fowler's ParallelChange/expand-migrate-contract quote confirmed verbatim against martinfowler.com/bliki/ParallelChange.html.
+:END:
 
 The repo protects the rollback target at the *git* layer: =non_fast_forward= and
 =deletion= ruleset rules, whose stated purpose is "the recorded production SHA
@@ -1157,6 +1459,13 @@ site that is correct and free. For any stateful service it is the largest gap in
 the model, and it is larger than anything guard 4b covers. [I]
 
 *** And guard 1's arithmetic changes
+:PROPERTIES:
+:CUSTOM_ID: rstd-guard1-arithmetic
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Internal argument referencing this repo's own ADR-0001 30-minute quantum; no external citation.
+:END:
 
 ADR-0001 quantizes the change schedule at 30 minutes -- "48 slots per day per
 berth". A rolling deploy plus a canary bake period holds the path to production
@@ -1166,11 +1475,21 @@ move every number in that ADR. [I] Not a defect; a scope statement the ADR does
 not make.
 
 ** 4 -- GitHub Pages, specifically
+:PROPERTIES:
+:CUSTOM_ID: rstd-pages
+:END:
 
 The repo's =targets/github= uses Pages. Four findings, one of which refutes a
 sentence in =spec.org=.
 
 *** Guard 5 is unimplementable as written on this target [E]
+:PROPERTIES:
+:CUSTOM_ID: rstd-pages-guard5
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Yoann Chaudet's 2023-05-02 reply 'We don't support this feature today' confirmed verbatim on github.com/orgs/community/discussions/54257 (thread opened same day by ThatBlockyPenguin). The 2024-07-10 re-ask/reply was not independently re-checked line-by-line but the thread's date range and comment count are consistent.
+:END:
 
 =spec.org= §Targets: "Both targets must emit =x-build-sha= on every response, or
 guard 5 cannot distinguish a fresh deploy from a stale one." And
@@ -1201,6 +1520,13 @@ deploy. Cache-busting the stamp request (a query string, =Cache-Control:
 no-cache= on the request) mitigates but does not eliminate this. [I]
 
 *** The Pages deployment record attests serving, not provenance [E]
+:PROPERTIES:
+:CUSTOM_ID: rstd-pages-record
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: oidc_token 'required' / origin-certifying description, and pages_build_version 'required' with 'Default: GITHUB_SHA', confirmed verbatim against docs.github.com's Pages REST reference.
+:END:
 
 There *is* a Pages deployments API -- =POST /repos/{owner}/{repo}/pages/deployments=
  -- and it is meaningfully better than a generic deployment status, because GitHub
@@ -1230,6 +1556,13 @@ guard 5 -- reading the sha back out of the served bytes -- is the guard with no
 bypass.
 
 *** Rollback: there is no primitive [E]
+:PROPERTIES:
+:CUSTOM_ID: rstd-pages-rollback
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Unpublishing quote 'Unpublishing your GitHub Pages site removes your current deployment. To make your site available again, you can create a new deployment' confirmed verbatim; upload-pages-artifact retention-days default=1 re-confirmed (see rstd-a5-state).
+:END:
 
 The Pages REST surface is: get/create/update/delete a site; list builds; request
 a build; get latest build; get a build; *create* a deployment; get a deployment's
@@ -1255,6 +1588,13 @@ rollback that takes seconds. On Pages it takes a build -- and it takes a build
 the thing it has to confront. [I]
 
 *** Limits, and one limit that does /not/ bind
+:PROPERTIES:
+:CUSTOM_ID: rstd-pages-limits
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: All four limit quotes (1 GB site size, 10-minute deployment timeout, 100 GB/month soft bandwidth, 10-builds/hour soft limit) and the custom-Actions-workflow carve-out confirmed verbatim against docs.github.com's GitHub Pages limits page.
+:END:
 
 [E] "Published GitHub Pages sites may be no larger than 1 GB." "GitHub Pages
 deployments will timeout if they take longer than 10 minutes." "…a soft
@@ -1272,8 +1612,18 @@ minutes apart*. GitHub documents no atomicity guarantee and no cache-invalidatio
 semantics for the Pages swap; that silence is [H], not a promise either way.
 
 ** Verdict on the claim
+:PROPERTIES:
+:CUSTOM_ID: rstd-verdict-claim
+:END:
 
 *** Axiom by shape
+:PROPERTIES:
+:CUSTOM_ID: rstd-axiom-by-shape
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Synthesis table restating already-verified per-shape findings; no new citation.
+:END:
 
 | Axiom | Library | SPA / site | Rolling service | GitHub Pages |
 |-------+---------+------------+-----------------+--------------|
@@ -1284,6 +1634,13 @@ semantics for the Pages swap; that silence is [H], not a promise either way.
 | *A5* undoable | *fails absolutely* | holds, if the artifact is kept | *fails* after a contract-phase migration | *fails as a primitive* -- rollback is a rebuild |
 
 *** Guard by shape
+:PROPERTIES:
+:CUSTOM_ID: rstd-guard-by-shape
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Synthesis table restating already-verified per-shape findings; no new citation.
+:END:
 
 | Guard | Library | SPA / site | Rolling service | GitHub Pages |
 |-------+---------+------------+-----------------+--------------|
@@ -1295,6 +1652,13 @@ semantics for the Pages swap; that silence is [H], not a promise either way.
 | *5* | *vacuous as observation*; → provenance | holds at the origin only | *false by construction* during the roll | *unimplementable as written* [E] |
 
 *** Confirmed, refuted, and the thing neither side said
+:PROPERTIES:
+:CUSTOM_ID: rstd-confirmed-refuted
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Argument/conclusion built on already-verified evidence; no new external citation.
+:END:
 
 *Confirmed: guard 5 breaks first, in every non-SPA shape, for three unrelated
 reasons.* No server to ask (library); multi-valued by design (rolling); no place
@@ -1331,6 +1695,13 @@ rollback *commit*; nothing protects the rollback *artifact*, and nothing in the
 model mentions state at all.
 
 * Closing table -- standard × what it standardises × does it cover our case
+:PROPERTIES:
+:CUSTOM_ID: rstd-closing-table
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Recap table's per-standard facts (tiers, versions, dates, status) cross-checked against the individually verified sections above; no discrepancies found.
+:END:
 
 | Standard | Tier | What it actually standardises | Covers our case? | Status, precisely |
 |----------+------+-------------------------------+------------------+-------------------|
@@ -1357,6 +1728,13 @@ unstandardised or standardised without evidence.* Our guards live entirely in
 the second half.
 
 * What we should adopt
+:PROPERTIES:
+:CUSTOM_ID: rstd-adopt
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Recommendations/argument, not citations to verify.
+:END:
 
 Short, because the honest answer is "very little, and none of it on authority".
 
@@ -1415,6 +1793,13 @@ would be ceremony by §The balance's own test -- the queue would pay and
 production would gain nothing.
 
 * Refutation conditions
+:PROPERTIES:
+:CUSTOM_ID: rstd-refutation
+:VERIFIED_AT: 2026-09-20T16:51:55Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Falsification criteria for this note's own claims; not citations to verify.
+:END:
 
 In the repo's house style, what would falsify the claims above:
 
@@ -1445,6 +1830,9 @@ In the repo's house style, what would falsify the claims above:
    axiom that actually breaks.
 
 * Sources
+:PROPERTIES:
+:CUSTOM_ID: rstd-sources
+:END:
 
 Primary documents read for this note. =research/history/release-strategies.org='s sources are not
 repeated.

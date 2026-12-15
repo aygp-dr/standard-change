@@ -2,6 +2,13 @@
 #+DATE: 2026-09-13
 
 * Why write this
+:PROPERTIES:
+:CUSTOM_ID: testprob-file
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: internal catalogue of this repo's own testing failures; no external citation to check.
+:END:
 
 Everything in =research/findings/changing-the-pipeline.org= is about the pipeline being
 unfalsifiable. This is narrower and more practical: *the specific things that

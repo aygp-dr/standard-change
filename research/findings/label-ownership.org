@@ -2,6 +2,13 @@
 #+DATE: 2026-09-13
 
 * The failure this documents
+:PROPERTIES:
+:CUSTOM_ID: labown-file
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: internal empirical finding about this repo's own label-writer conflicts; no external citation to check.
+:END:
 
 On 2026-09-13, =production:healthy= on PR #9 was added and withdrawn four times
 in nine minutes:

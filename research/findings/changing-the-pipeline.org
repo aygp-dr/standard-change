@@ -2,6 +2,13 @@
 #+DATE: 2026-09-13
 
 * The claim
+:PROPERTIES:
+:CUSTOM_ID: chpipe-file
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: internal finding about this repo's own pipeline-change testing gap; no external citation to check.
+:END:
 
 This pipeline is *not complicated*. Six guards, eight shell scripts, four
 fixture apps, roughly fifteen hundred lines. It is smaller than the CI setup of

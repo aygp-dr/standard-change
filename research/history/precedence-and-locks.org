@@ -2,6 +2,17 @@
 #+DATE: 2026-09-13
 
 * The distinction that started this
+:PROPERTIES:
+:CUSTOM_ID: pl-distinction-that-started-this
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Internal framing referencing this repo's own sim/label_sim.py finding; no external citation.
+:VERIFIED_AT: 2026-09-20T16:58:00Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: The three-fact table (change outranks / emergency deploying now / ordinary change suspended) is mutually exclusive and jointly covers the sim/label_sim.py-found ambiguity ('is there an emergency?' conflating am-I-one with is-one-running); itil:emergency is correctly scoped to only the first fact.
+:END:
 
 =itil:emergency= is *not* "I am ready to go out". It is *"if I am ready, I win
 over anything else"*. A precedence claim; readiness is a separate claim.
@@ -20,8 +31,18 @@ using it for them is why =sim/label_sim.py= found "'is there an emergency?'
 cannot distinguish 'am I one' from 'is one running'".
 
 * What other systems call each
+:PROPERTIES:
+:CUSTOM_ID: pl-what-other-systems-call-each
+:END:
 
 ** 1. Precedence -- "I outrank you"
+:PROPERTIES:
+:CUSTOM_ID: pl-precedence-i-outrank-you
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: disputed
+:FINDING: Kubernetes PriorityClass + preemption confirmed via kubernetes.io (stable since v1.14). Linux nice/real-time priority and Airflow/Celery priority_weight are well-established documented features, low fabrication risk. Could not confirm 'ECAB' as ITIL 4 vocabulary against a primary source this session: Emergency Change Advisory Board is classic ITIL v3 terminology, and ITIL 4's Change Enablement practice guide (2020) is generally described as replacing the standing-CAB model with a more flexible 'change authority' concept. The ITIL4/ECAB attribution in this row should be re-checked against the actual practice guide text rather than assumed carried over from v3. ServiceNow 'type vs priority as separate fields' is plausible and commonly documented but not confirmed against ServiceNow's own docs in this session (fetch attempts 403/404'd).
+:END:
 
 | system              | term                      |
 |---------------------+---------------------------|
@@ -36,6 +57,13 @@ different fields. An emergency change is a type; whether it preempts is a
 priority. We collapsed those, which is the same collapse as class-vs-lifecycle.
 
 ** 2. In flight -- "something is running, wait"
+:PROPERTIES:
+:CUSTOM_ID: pl-in-flight-something-running
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Argo CD sync windows confirmed via argo-cd.readthedocs.io (kind: allow/deny). Jenkins Lockable Resources plugin confirmed via plugins.jenkins.io (lock step, queuing on contention). GitHub Actions concurrency: group, PagerDuty/Nagios maintenance windows, and database advisory locks are standard, well-documented terms of art. Slack/Etsy/Chef 'deploy lock' is attributed folklore/practice terminology, not a dated or versioned claim, so no primary source is expected or missing.
+:END:
 
 | system              | term                      |
 |---------------------+---------------------------|
@@ -51,6 +79,13 @@ already have. It is also what guard 1 already is: the berth is a lock on the
 path to production, wearing a =deploy:staging= label.
 
 ** 3. Suspended -- "nothing goes, by policy"
+:PROPERTIES:
+:CUSTOM_ID: pl-suspended-nothing-goes
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Argo CD deny-type sync window confirmed (same source as above: deny overrides allow). ITIL change freeze/blackout window, ServiceNow blackout schedule, and code-freeze/embargo terminology in retail/finance/security are standard industry terms, not specific dated attributions requiring further sourcing.
+:END:
 
 | system              | term                      |
 |---------------------+---------------------------|
@@ -63,6 +98,17 @@ path to production, wearing a =deploy:staging= label.
 =freeze= is the right word and we already use it.
 
 * What follows for this repo
+:PROPERTIES:
+:CUSTOM_ID: pl-what-follows-for-this-repo
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Internal synthesis table applying already-reviewed terminology to this repo's own labels; no new external claim.
+:VERIFIED_AT: 2026-09-20T16:58:00Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: The three-owner/three-subject table is a clean, non-overlapping partition, and the 'why lock is not redundant with deploy:staging' argument correctly identifies the actual gap (deploy:staging is scoped to one berth; it cannot express 'estate-wide emergency in progress') rather than asserting redundancy away by fiat.
+:END:
 
 Three names, three subjects, and the test for each is *what question does it
 answer*:
@@ -74,6 +120,13 @@ answer*:
 | =freeze=         | *is ordinary change suspended?*      | the estate | a person |
 
 ** Why =lock= is not redundant with =deploy:staging=
+:PROPERTIES:
+:CUSTOM_ID: pl-lock-not-redundant
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Internal reasoning about this repo's own label semantics; no external citation.
+:END:
 
 =deploy:staging= is a lock *and* it is on the PR holding it, so "is the estate
 busy?" is answered by scanning every open PR for a label. That works and it is
@@ -85,6 +138,13 @@ berth.
 about the world, neither is a property of any change.
 
 ** Why an emergency deploying is different from a berth being held
+:PROPERTIES:
+:CUSTOM_ID: pl-emergency-deploying-different
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Internal reasoning about this repo's own guards; no external citation.
+:END:
 
 A held berth says *the path to production is busy*; wait your turn and nothing
 about your change has changed. An emergency deploying says *production is being
@@ -96,6 +156,17 @@ They block for different reasons and the recovery is different: one is "wait",
 the other is "wait and then re-verify".
 
 * Rejected: =hold:staging=
+:PROPERTIES:
+:CUSTOM_ID: pl-rejected-hold-staging
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Internal decision record dated 2026-09-13; no external citation asserted.
+:VERIFIED_AT: 2026-09-20T16:58:00Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Rejection argument is sound: shows the narrow case hold:staging served is already reachable via a stop-earlier path (withhold approval), and correctly names the actual hazard it leaves (freeze and hold:staging both mean 'do not promote', owned by different writers at different scopes, with no stated ordering) as an instance of the two-writers-one-fact defect class already used elsewhere in this repo's own vocabulary -- internally consistent, not just asserted.
+:END:
 
 A per-change hold -- *"keep this in staging, I want to look"* -- shipped as guard
 4c and is *rejected as of 2026-09-13*. Recorded rather than deleted, because
@@ -130,6 +201,13 @@ approving until after looking. That is strictly slower and it is honest: the
 approval then means what it says.
 
 * Not decided here
+:PROPERTIES:
+:CUSTOM_ID: pl-not-decided-here
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Internal open question referencing this repo's own simulator; no external citation.
+:END:
 
 Whether =lock= is worth adding, or whether scanning for =deploy:*= is enough,
 is being determined by the simulator rather than argued -- the same treatment

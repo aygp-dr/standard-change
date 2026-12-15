@@ -55,6 +55,13 @@ a marker failing must not fail a deploy, but must not be swallowed either.
 =|| true= on a marker is how you get a timeline with holes nobody knows about.
 
 * shellcheck
+:PROPERTIES:
+:CUSTOM_ID: exitcodes-shellcheck
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: SC3012 confirmed via shellcheck.net/wiki/SC3012: test operators >,\>,<,\< are undefined in POSIX sh (not part of POSIX), matching the claim about lexicographic timestamp comparison. SC2154 (referenced but not assigned) is standard shellcheck usage. EX_TEMPFAIL=75 matches BSD sysexits.h.
+:END:
 
 =gates/shellcheck.sh= runs =shellcheck -s sh -S warning= over every shell gate
 and change script. Two of its findings were real:

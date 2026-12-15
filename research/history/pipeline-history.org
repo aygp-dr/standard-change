@@ -534,6 +534,7 @@ Each heading carries its drawer; see the :FINDING: for what changed.
 :VERIFIED_BY: citation-auditor
 :VERDICT: corrected
 :FINDING: in-toto spec v1.0 is 2023 (v0.9 2018), not 2019. ITIL 4 CE 2020-01-09, ISO 20000-1 3rd ed 2018-09-15, SLSA v1.0 2023-04-19, IEEE 828-2012 title exact all confirmed.
+:RECHECK_2026-09-20: citation-auditor spot-check -- "v0.9 2018" is the in-toto/specification repo's git tag date (tag v0.9 -> commit d416c1f, 2018-05-24T16:53:09Z, a formatting fix). The spec document's own text (in-toto/docs' in-toto-spec.md, version-history section) instead self-declares "April 11, 2017 -- version 0.9 of this document is released." research/history/reference-survey.org flags this pair as "probably different artifacts... unresolved" (line 16) -- confirmed: they are two different primary signals (document's self-reported release note vs. the specification repo's retroactive git tag), not a contradiction to resolve in favor of one. Keep "2018" as the citable git-tag date but do not present it as the only true v0.9 date.
 :END:
 
 - ITIL 4 Change Enablement practice guide (Axelos, 2020).

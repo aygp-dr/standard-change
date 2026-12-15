@@ -14,6 +14,13 @@ Kubernetes Lease, a Durable Object field), see =history/five-properties.org=
 the two tables are meant to be read together.
 
 * One word, several domains
+:PROPERTIES:
+:CUSTOM_ID: glossary-one-word
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: "lease" row cites Gray and Cheriton for the concept underlying Kubernetes Lease -- matches Gray & Cheriton, "Leases: An Efficient Fault-Tolerant Mechanism for Distributed File Cache Consistency", SOSP 1989. Name-only citation (no year/venue asserted in text), correctly attributed.
+:END:
 
 | term        | here                                                                  | in git and VCS                                    | in release engineering and platforms                                  | in ITIL and operations                              | settled where                          |
 |-------------+-----------------------------------------------------------------------+---------------------------------------------------+-----------------------------------------------------------------------+-----------------------------------------------------+----------------------------------------|

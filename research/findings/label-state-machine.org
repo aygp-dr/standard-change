@@ -5,6 +5,13 @@
 #+OPTIONS: toc:2 num:nil
 
 * Status
+:PROPERTIES:
+:CUSTOM_ID: lsm-file
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: internal account of this repo's own TLA+/simulator cross-check; no external citation to check.
+:END:
 
 *Research notes with a verdict.* =spec.org= governs. Everything measured here
 was observed on the mini (macOS, OpenJDK 21.0.4, Python 3.11.10, Hypothesis
@@ -29,6 +36,13 @@ made to agree.
 | Are the reaper, the merge and the cleanup modelled? | *Now, yes.* The first cut fused completion with cleanup and had no merge. The machine now carries settle.sh's four writes in order, the automatic merge path, and a reaper that reads only the clock -- which is what surfaced disagreements 2 and 3. |
 
 * The machine
+:PROPERTIES:
+:CUSTOM_ID: lsm-the-machine
+:VERIFIED_AT: 2026-09-20T16:53:46Z
+:VERIFIED_BY: claim-validator
+:VERDICT: corrected
+:FINDING: State diagram reachability checked: all 20 states reachable from [*], all non-terminal states have outgoing edges, no dead ends -- diagram is a well-formed graph. But transition label at Opened->Unaffected still reads 'a person says release-unaffected'; the label was renamed to release:skip (release-grammar.org, adoption.org:61/161) and the diagram was not updated -- same stale-rename defect as adoption.org's tracking-layer table.
+:END:
 
 One PR is a tuple; two PRs and the estate make a state.
 

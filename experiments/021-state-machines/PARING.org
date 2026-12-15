@@ -2,6 +2,13 @@
 #+DATE: 2026-09-14
 
 * The rule
+:PROPERTIES:
+:CUSTOM_ID: smparing-file
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: internal decision record about this repo's own label set; no external citation to check.
+:END:
 
 Expanded to 23 candidates first (=CANDIDATES.tsv=), because it is easier to
 delete a label whose purpose is written down than to notice a missing one. Then

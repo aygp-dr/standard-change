@@ -2,6 +2,13 @@
 #+DATE: 2026-09-15
 
 * What this asks
+:PROPERTIES:
+:CUSTOM_ID: dsig-what-this-asks
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Cross-checked against research/history/label-standards-survey.org line 388: deploy:staging count is 169, matching this file's back-reference.
+:END:
 
 =research/history/label-standards-survey.org= counted label *strings* GitHub-wide. This
 asks a different question: *what does one team's complete signalling
@@ -13,10 +20,20 @@ filter to deployment-adjacent names, read the descriptions. All =[E]=, measured
 2026-09-15.
 
 * Four shapes, not one vocabulary
+:PROPERTIES:
+:CUSTOM_ID: dsig-four-shapes
+:END:
 
 The strings vary; the *shapes* are few, and a team picks one.
 
 ** 1. The per-environment triple -- =nyrkio/nyrkio=
+:PROPERTIES:
+:CUSTOM_ID: dsig-triple-nyrkio
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: gh api repos/nyrkio/nyrkio/labels: deploy:staging "Initiates deployment on staging", deployed:staging "State of successful staging deployment", deploy-failed:staging "State of failed staging deployment." -- exact match, verbatim descriptions confirmed live 2026-09-20.
+:END:
 
 | label | description, verbatim |
 |-------+-----------------------|
@@ -30,6 +47,13 @@ invented. Note the third: failure gets its own namespace (=deploy-failed:=)
 rather than a suffix on the state one. Three prefixes, one environment suffix.
 
 ** 2. The release train -- =openstax/rex-web=
+:PROPERTIES:
+:CUSTOM_ID: dsig-release-train-openstax
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: gh api repos/openstax/rex-web/labels: in-staging and in-production confirmed; in-release-N labels confirmed present including 4, 8, 10, 36 as cited. Actual set is larger than the cited examples suggest (35 in-release-N labels observed, ranging up to in-release-2900), which strengthens rather than contradicts the 'dozens, forever' claim.
+:END:
 
 =in-release-4=, =in-release-8=, =in-release-10= … =in-release-36=, plus
 =in-staging= and =in-production=.
@@ -41,6 +65,13 @@ to. This scales by adding a label per release forever, which is why there are
 dozens.
 
 ** 3. The single-track queue -- =mysociety/alaveteli=, =mysociety/foi-for-councils=
+:PROPERTIES:
+:CUSTOM_ID: dsig-single-track-queue
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: gh api confirms both repos carry exactly one deploy-adjacent label, awaiting-deploy, no environment/success/failure split -- matches claim verbatim.
+:END:
 
 One label: =awaiting-deploy=. No environment, no success state, no failure
 state. Either it is waiting or it is out.
@@ -50,6 +81,13 @@ a real deployment cadence chose it. The information a second label would add is
 recoverable from whether the issue is closed.
 
 ** 4. The gate-per-stage -- =Coghatch-ai/lexflow=
+:PROPERTIES:
+:CUSTOM_ID: dsig-gate-per-stage-lexflow
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: gh api repos/Coghatch-ai/lexflow/labels confirms 40 total labels and every prefix/member cited (area:, sev:, review:, qa:, uat:, issuekit:) with matching membership, including the absence of qa:fail and issuekit having no fail-equivalent.
+:END:
 
 The most developed vocabulary found, and the one worth studying. 40 labels,
 *entirely prefixed*:
@@ -64,11 +102,33 @@ The most developed vocabulary found, and the one worth studying. 40 labels,
 | =issuekit:= | in-progress, attempted, *blocked*, resolved | is anyone on it |
 
 *** =area:*= is =app:*= under another name
+:PROPERTIES:
+:CUSTOM_ID: dsig-area-is-app
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: area: members (app, api, shared, drizzle, infra) confirmed live on Coghatch-ai/lexflow; the app:*-shaped-namespace comparison is accurate to the fetched label set.
+:VERIFIED_AT: 2026-09-20T16:57:40Z
+:VERIFIED_BY: claim-validator
+:VERDICT: disputed
+:FINDING: Equivalence asserted, not demonstrated, and the mechanism claim does not hold up on inspection. Checked live: gh api repos/Coghatch-ai/lexflow/contents/.github -- no labeler.yml; the 5 workflow files present (close-deployed-issues.yml, deploy-api.yml, deploy-app.yml, deploy-mobile.yml, validate.yml) contain zero references to 'label' path-matching or 'area:' at all. app:* in THIS repo is glob-derived via actions/labeler (spec.org kind table: derived, unforgeable, resynced every push); no evidence area:* in lexflow is derived the same way rather than typed by a human or an agent -- which would put it in spec.org's own 'request' kind, not 'derived'. 'Same job... under another name' claims mechanism equivalence the note's own evidence (a label-name table) cannot show.
+:END:
 
 Same job: derive what a change touches, from the paths. Two independent
 projects reached "prefix a namespace, one member per deployable surface."
 
 *** THREE NAMESPACES INDEPENDENTLY CARRY A THIRD VALUE
+:PROPERTIES:
+:CUSTOM_ID: dsig-three-namespaces-third-value
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Descriptions verified verbatim via gh api: uat:blocked "Acceptance could not run — precondition or environment", qa:blocked "QA gate: blocked, needs fix before commit", issuekit:blocked "Agent blocked — needs input / next hypothesis". All three confirmed present with no third value in review: (only pass/changes), consistent with the file's framing.
+:VERIFIED_AT: 2026-09-20T16:57:40Z
+:VERIFIED_BY: claim-validator
+:VERDICT: corrected
+:FINDING: 'INDEPENDENTLY' overstated. uat:blocked, qa:blocked, issuekit:blocked are three namespaces inside ONE repo's ONE label scheme (Coghatch-ai/lexflow), almost certainly designed/maintained by the same author(s) at overlapping times -- that is one convergence point (one outside team reaching spec.org's defect-class-8 distinction), not three independent inventions. No evidence of separate authorship or non-overlapping timelines is offered to support 'independently'. Corrected claim: 'one external project's label scheme independently reached the same not-yet-is-not-no distinction spec.org argues for, and applied it consistently across three of its own namespaces' -- still real corroboration, weaker than as stated.
+:END:
 
 This is the finding.
 
@@ -90,6 +150,17 @@ or environment"*. The environment being wrong is a first-class reason a verdict
 cannot be produced -- which is exactly what =standard-change-004= is about.
 
 * What this means for the per-environment tags
+:PROPERTIES:
+:CUSTOM_ID: dsig-per-environment-tags-meaning
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Synthesis drawn directly from the four verified shapes above; no new external claim introduced.
+:VERIFIED_AT: 2026-09-20T16:57:40Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Inference (intent+manifest are the reliable pair; environment-suffix is the optional part) follows from the four cases presented and is consistent with the Refutation section's own hedging.
+:END:
 
 The premise was right: we cannot fully swap them out. But the survey says the
 per-environment part is the *least* standardised thing here.
@@ -106,6 +177,13 @@ INTENT and MANIFEST. The environment suffix is the optional part, and the
 projects that skip it are not less mature -- =alaveteli= is fifteen years old.
 
 * Also found, worth recording
+:PROPERTIES:
+:CUSTOM_ID: dsig-also-found
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: fixed-pending-deploy on Coghatch-ai/lexflow confirmed verbatim ("Fixed; auto-closes on deploy"); ready-to-deploy on safe-fndn/safe-singleton-factory confirmed ("Pre-deployment checks have passed and is ready to deploy", file's ellipsis is a truncation of this same string, not a misquote).
+:END:
 
 - =Coghatch-ai/lexflow= =fixed-pending-deploy=: "Fixed; auto-closes on deploy".
   A label with a declared *lifecycle hook* -- it names the event that removes
@@ -115,6 +193,17 @@ projects that skip it are not less mature -- =alaveteli= is fifteen years old.
   asserted by a person. The only instance of that direction found.
 
 * Refutation
+:PROPERTIES:
+:CUSTOM_ID: dsig-refutation
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Methodological caveat about sample selection; no external citation to verify.
+:VERIFIED_AT: 2026-09-20T16:57:40Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Correctly narrows the claim to the sampled population ('where a deployment vocabulary exists...') rather than a universal one; good-faith acknowledgment that n=4 was selected by a prior survey for having deployment labels at all. Sound epistemic hygiene.
+:END:
 
 Four repositories is a sample, not a census, and they were chosen from a prior
 survey that selected for having deployment labels at all -- so "every project

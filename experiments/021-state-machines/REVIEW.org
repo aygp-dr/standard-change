@@ -5,6 +5,13 @@
 #+OPTIONS: toc:3 num:t
 
 * What this is
+:PROPERTIES:
+:CUSTOM_ID: smreview-file
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: internal review of this repo's own state-machine artefacts (spec.org, TLA+ modules, simulator); no external citation to check.
+:END:
 
 Five engineers are each building a state machine of this pipeline with the
 *pull request as the core primitive*. This document is the bar they are graded
@@ -38,6 +45,13 @@ label, no window, no PR, and made no write to the forge. TLC was run only on
 copies in a scratchpad; nothing in =tla/= was modified.
 
 ** A count correction, and it matters
+:PROPERTIES:
+:CUSTOM_ID: smreview-count-correction
+:VERIFIED_AT: 2026-09-20T16:53:46Z
+:VERIFIED_BY: claim-validator
+:VERDICT: disputed
+:FINDING: scenarios.org (current tree) does not stop at D18: headings run D1-D23, and D18 itself is duplicated -- two separate '** D18' headings exist (commits af62b71 and 6641337, both 2026-09-14: 'acceptance it did not update' and '100 PRs under two release policies'), followed by distinct D19-D23 added 2026-09-14/15. This section's own corrected count ('eighteen deployment sequences, D1-D18') is therefore both stale (missed D19-D23, added same day/next day) and, more importantly, papers over a real ID-collision defect in scenarios.org's own numbering that a rebuilder following this catalogue would trip on. Escalate to author: recount against current scenarios.org and fix the duplicate D18 heading.
+:END:
 
 The brief says "the 17 scenarios". =scenarios.org= carries *eighteen*
 deployment sequences, D1–D18 (=scenarios.org:70= .. =:669=), plus thirteen

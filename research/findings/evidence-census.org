@@ -31,6 +31,13 @@ disagreeing rule counts, each a true snapshot of a different day.
 | rebuilds                    | the spec                        | held-out defects                         | 3 rebuilds                                          | 000 refuted its own grading; 001 and 002 graded against spec 0.5 | =experiments/019=, the-method §6 |
 
 * How the label machine grew
+:PROPERTIES:
+:CUSTOM_ID: evidence-file
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: internal inventory of this repo's own label growth; no external citation to check.
+:END:
 
 From =git log -- tla/Labels.tla=, so that no future count is quoted without
 its date. Every number elsewhere in the paper is one of these rows.
