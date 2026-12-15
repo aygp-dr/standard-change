@@ -1,0 +1,11 @@
+Timeline
+2026-12-15 first cut had ScheduleAnswered ('a said schedule is always booked before Done'): TLC violated it in the POSITIVE run -- say schedule, then end, before the runner hears. A liveness wish written as safety. Replaced by ScheduledMeansBooked.
+
+Reproduction (nice 10, -workers 2, load ~15 on 10 cores)
+positive: No error has been found, 2271 distinct states
+AnswerGuard off -> NoAnswerWithoutVerb violated
+SkipGuard off -> SkippedNeverDeployed violated
+HoldGuard off -> NoPromoteUnderHold violated
+EndSettles off -> NoProductionAheadOfMain violated
+ScheduleBooks off -> ScheduledMeansBooked violated
+Not yet: sim/grammar_sim.py twin, check.sh wiring, label declarations, script wiring.
