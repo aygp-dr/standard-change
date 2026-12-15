@@ -21,7 +21,7 @@ pared by one question, asked in order:
 3. *Must it be visible at a glance on the PR list?* Then it is a label. This is
    a real criterion and it is the only one that is about humans scanning.
 4. *Otherwise it is MACHINE STATE, and machine state belongs in the deployment
-   record* — which already has six values and where this repo writes exactly
+   record* -- which already has six values and where this repo writes exactly
    one.
 
 * The finding that made this easy
@@ -30,8 +30,8 @@ GitHub's =deployment_status= enum is =queued=, =in_progress=, =success=,
 =failure=, =error=, =inactive=. This pipeline writes =success= and nothing else
 (=change/activate.sh=, =deploy_state=).
 
-Every label proposed for "the missing front half" — deploying, deployed,
-cutover, soaking — already has a home in that enum. And two of the hardest
+Every label proposed for "the missing front half" -- deploying, deployed,
+cutover, soaking -- already has a home in that enum. And two of the hardest
 unnamed states have an exact word waiting for them:
 
 - =inactive= is GitHub's name for *the idle colour holding a build nobody
@@ -50,7 +50,7 @@ So the missing vocabulary was never missing. It was unused.
 | =change:start= | a person sets it. The only thing a person must say |
 | =app:<group>= | guard 6 reads it; visible at a glance; derived from the diff |
 | =itil:<class>= | decides which rules apply; visible at a glance |
-| =deploy:<env>= | guard 1 reads it — *and it must actually be written* (D20) |
+| =deploy:<env>= | guard 1 reads it -- *and it must actually be written* (D20) |
 | =staging:uat= | a person sets it: for acceptance the human IS the instrument |
 | =berth:stale= | nothing else names a lease that outlived its holder, and it blocks everyone. Must be visible |
 | =freeze=, =emergency= | estate properties; a person declares them; everything reads them |
@@ -86,8 +86,8 @@ kinds of label* plus a deployment record that finally uses more than one sixth
 of its vocabulary.
 
 The reduction is not the point. The point is that the four roles measured in
-=spec.org= §The label grammar — estate 36.6%, gatekeeping 30.3%, audit 9.0%,
-override 5.6% — were 82% of the vocabulary's movement and almost none of it was
+=spec.org= §The label grammar -- estate 36.6%, gatekeeping 30.3%, audit 9.0%,
+override 5.6% -- were 82% of the vocabulary's movement and almost none of it was
 a decision anybody made. Audit moves to the record, where it does not go stale
 and does not need clearing on settle. Gatekeeping shrinks to the two facts a
 guard reads. What is left as labels is close to what a person actually looks at.
@@ -95,7 +95,7 @@ guard reads. What is left as labels is close to what a person actually looks at.
 * The one thing paring must not do
 
 =staging:e2e=, =staging:smoke= and =production:healthy= look like obvious
-candidates for the record, and they are — *the observation records already
+candidates for the record, and they are -- *the observation records already
 exist and are already the authority* (=change/evidence.sh=). Guard 4 reads the
 record, not the label.
 
