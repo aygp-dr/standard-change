@@ -28,24 +28,52 @@ if [ -n "$units" ]; then
   say "Refused: \`release:skip\` says the estate is untouched, and the labeller attached \`${units% }\` from the diff. Both cannot be true. A person removes the label that is wrong: withdraw \`release:skip\` and say \`release:start\`, or explain in the PR why the labeller is wrong and fix the labeller."
   echo "refused: unaffected with $units"; exit 3
 fi
-# gates/report.sh refuses unless the working tree it runs in is ALREADY at the
-# PR's head -- deliberately: "this script does not check anything out --
-# moving the caller's tree under them is worse." The caller here is the
-# scheduler's own long-running checkout, mid-edit more often than not, so
-# unaffected.sh keeps ITS OWN worktree, one per PR, and checks THAT out,
-# never the scheduler's. One shared worktree raced two PRs against each
-# other the first time this ran (2026-09-16); per-PR is the fix.
-WT="${SKIP_CHECK_WT:-worktrees/skip-check-$PR}"
-if [ ! -d "$WT" ]; then git worktree add -q "$WT" --detach >/dev/null 2>&1 || true; fi
-git fetch -q origin "$full_sha" 2>/dev/null || git fetch -q origin >/dev/null 2>&1
-if ! git -C "$WT" checkout -q --detach "$full_sha" 2>/dev/null; then
-  say "Not merged yet: could not check out \`$sha\` to run the gates on it."
-  echo "checkout of $full_sha failed"; exit 4
-fi
-# the non-deployment gates, on that head, in that worktree
-if ! ( cd "$WT" && GH_REPO="$R" ./gates/report.sh "$PR" ) >/dev/null 2>&1; then
-  say "Not merged yet: the gates are not green on \`$sha\`. \`release:skip\` waives the estate, never the gates."
-  echo "gates not green on $sha"; exit 4
+# Guard 2, read from the forge: the same four gates promote.yml requires, the
+# latest run of each, on THIS head. The skip path used to re-run the whole
+# suite here through gates/report.sh even when CI had already passed it on
+# the same SHA -- and the local suite includes the TLA+ model check, so a
+# README merge took 15+ minutes of every core on a shared box (#135,
+# 2026-12-15). release:start never paid that: promote.yml reads CI. Now
+# neither does release:skip. Same gates, same head, one place they ran.
+gates=$(gh api "repos/$R/commits/$full_sha/check-runs?per_page=100" \
+  --jq '[.check_runs[] | select(.name|test("^(gate-selftest|lint|test|e2e)$"))]
+        | group_by(.name) | map(max_by(.started_at)) | map({name, status, conclusion})' \
+  2>/dev/null || echo '[]')
+names=$(printf '%s' "$gates" | jq -r 'map(.name) | sort | join(" ")')
+if [ "$names" = "e2e gate-selftest lint test" ]; then
+  # Still running is "not yet", not "red", and says nothing: the label stays
+  # on and the next tick asks again. A comment every 20s is noise.
+  if [ "$(printf '%s' "$gates" | jq '[.[] | select(.status != "completed")] | length')" -gt 0 ]; then
+    echo "gates still running on $sha; next tick"; exit 4
+  fi
+  if [ "$(printf '%s' "$gates" | jq '[.[] | select(.conclusion != "success")] | length')" -gt 0 ]; then
+    say "Not merged yet: the gates are not green on \`$sha\` ($(printf '%s' "$gates" | jq -r '[.[] | select(.conclusion != "success") | .name] | join(", ")')). \`release:skip\` waives the estate, never the gates."
+    echo "gates not green on $sha"; exit 4
+  fi
+  gate_source="CI, on the forge"
+else
+  # NOTHING ON THE FORGE: CI did not run on this head (issue #34, GitHub
+  # stopped scheduling jobs). Only then are the gates run here.
+  #
+  # gates/report.sh refuses unless the working tree it runs in is ALREADY at
+  # the PR's head -- deliberately: "this script does not check anything out --
+  # moving the caller's tree under them is worse." The caller here is the
+  # scheduler's own long-running checkout, mid-edit more often than not, so
+  # unaffected.sh keeps ITS OWN worktree, one per PR, and checks THAT out,
+  # never the scheduler's. One shared worktree raced two PRs against each
+  # other the first time this ran (2026-09-16); per-PR is the fix.
+  WT="${SKIP_CHECK_WT:-worktrees/skip-check-$PR}"
+  if [ ! -d "$WT" ]; then git worktree add -q "$WT" --detach >/dev/null 2>&1 || true; fi
+  git fetch -q origin "$full_sha" 2>/dev/null || git fetch -q origin >/dev/null 2>&1
+  if ! git -C "$WT" checkout -q --detach "$full_sha" 2>/dev/null; then
+    say "Not merged yet: could not check out \`$sha\` to run the gates on it."
+    echo "checkout of $full_sha failed"; exit 4
+  fi
+  if ! ( cd "$WT" && GH_REPO="$R" ./gates/report.sh "$PR" ) >/dev/null 2>&1; then
+    say "Not merged yet: the gates are not green on \`$sha\`. \`release:skip\` waives the estate, never the gates."
+    echo "gates not green on $sha"; exit 4
+  fi
+  gate_source="run here, CI reported nothing"
 fi
 GH_TOKEN="$(gh auth token --user aygp-dr)" gh pr review "$PR" --repo "$R" --approve \
   --body "Approved by the second identity under its standing delegation: \`release:skip\`, no \`app:*\` from the labeller, gates green on \`$sha\`. No deployment is owed." >/dev/null 2>&1 || true
@@ -57,7 +85,7 @@ say "## Post-implementation review -- unaffected
 | build | \`$sha\` |
 | deployment | none, by declaration (\`release:skip\`) |
 | the labeller agreed | no \`app:*\` on the head |
-| gates | green on \`$sha\` |
+| gates | green on \`$sha\` ($gate_source) |
 | window, berth, observations | none: nothing to observe |
 
 The merge is the record. \`release:skip\` stays: it is the reason no deployment exists for this change."
