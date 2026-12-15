@@ -28,6 +28,27 @@ if [ -n "$units" ]; then
   say "Refused: \`release:skip\` says the estate is untouched, and the labeller attached \`${units% }\` from the diff. Both cannot be true. A person removes the label that is wrong: withdraw \`release:skip\` and say \`release:start\`, or explain in the PR why the labeller is wrong and fix the labeller."
   echo "refused: unaffected with $units"; exit 3
 fi
+# The labels are the labeller's finding, and the labeller can be absent: from
+# 2026-12-15 every run of it was a startup_failure (GitHub restricts
+# pull_request_target on public repos by default), so no PR carried app:* and
+# the check above passed every change. The diff is the evidence the labeller
+# reads; read it here too, with the labeller's own deployable surface. A
+# person who set app:* by hand under labeler:skip has said so on the PR, and
+# that declaration stands. Fail closed: no diff, no merge.
+case " $labels " in
+*" labeler:skip "*) ;;
+*)
+  if ! files=$(gh pr diff "$PR" --repo "$R" --name-only); then
+    echo "refused: could not read the diff of #$PR"; exit 3
+  fi
+  touched=$(printf '%s\n' "$files" | grep -E '^(apps|shared|external)/' | head -5 || true)
+  if [ -n "$touched" ]; then
+    # shellcheck disable=SC2016 # the backticks are Markdown, not a command
+    say "Refused: \`release:skip\` says the estate is untouched, and the diff touches the deployable surface: $(printf '%s' "$touched" | sed 's/.*/`&`/' | tr '\n' ' ')with no \`app:*\` label to say so. The labeller did not run or did not see it. Say \`release:start\` instead."
+    echo "refused: unaffected but the diff touches $(printf '%s' "$touched" | tr '\n' ' ')"; exit 3
+  fi
+  ;;
+esac
 # Guard 2, read from the forge: the same four gates promote.yml requires, the
 # latest run of each, on THIS head. The skip path used to re-run the whole
 # suite here through gates/report.sh even when CI had already passed it on
