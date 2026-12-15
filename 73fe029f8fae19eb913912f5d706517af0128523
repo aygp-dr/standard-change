@@ -1,0 +1,9 @@
+Timeline
+2026-12-15 L7 review of the README brief: 'Makefile:209 calls ./change/simulate.sh, which doesn't exist and has no git history.' Confirmed: ls -> No such file; git log --all -- change/simulate.sh -> empty.
+
+Reproduction
+gmake simulate app=pdp  -> touched apps/pdp/SIMULATED; oracle attaches: app:pdp itil:standard; exit 0
+gmake simulate app=main -> apps/core/SIMULATED; app:core itil:standard; exit 0
+gmake simulate app=nope -> refused: no deploy group apps/nope; exit 2
+gmake simulate          -> usage; exit 2
+gates/shellcheck.sh -> 0 findings in simulate.sh
