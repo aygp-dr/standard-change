@@ -1,0 +1,18 @@
+{
+  "windows": [
+    {
+      "id": "CHG-20261215T2330-154.1",
+      "pr": 154,
+      "groups": "pdp",
+      "env": "staging",
+      "start": "2026-12-15T23:30:00Z",
+      "end": "2026-12-16T00:00:00Z",
+      "sha": "5310097",
+      "url": "https://github.com/aygp-dr/standard-change/pull/154",
+      "booked_at": "2026-12-15T23:22:02Z",
+      "mode": "queued",
+      "result": null
+    }
+  ],
+  "freezes": []
+}
