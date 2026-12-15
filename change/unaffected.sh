@@ -75,8 +75,18 @@ else
   fi
   gate_source="run here, CI reported nothing"
 fi
-GH_TOKEN="$(gh auth token --user aygp-dr)" gh pr review "$PR" --repo "$R" --approve \
-  --body "Approved by the second identity under its standing delegation: \`release:skip\`, no \`app:*\` from the labeller, gates green on \`$sha\`. No deployment is owed." >/dev/null 2>&1 || true
+# The approval used to be `|| true` with its output thrown away, so a refusal
+# was invisible: #135 was opened BY aygp-dr, the forge refused aygp-dr
+# approving its own PR, and the change merged with no review and nothing on
+# the ticket saying so. It still does not block -- release:skip is a person's
+# intent and the gates are the check -- but the PIR now says what happened.
+if approve_err=$(GH_TOKEN="$(gh auth token --user aygp-dr)" gh pr review "$PR" --repo "$R" --approve \
+     --body "Approved by the second identity under its standing delegation: \`release:skip\`, no \`app:*\` from the labeller, gates green on \`$sha\`. No deployment is owed." 2>&1 >/dev/null); then
+  approval="aygp-dr, under its standing delegation"
+else
+  approval="NONE -- the second identity's approval was refused: $(printf '%s' "$approve_err" | grep -v -e '^hint:' -e '^  ' | head -1)"
+  echo "approval refused: $approve_err" >&2
+fi
 gh pr merge "$PR" --repo "$R" --squash --delete-branch >/dev/null
 say "## Post-implementation review -- unaffected
 
@@ -86,6 +96,7 @@ say "## Post-implementation review -- unaffected
 | deployment | none, by declaration (\`release:skip\`) |
 | the labeller agreed | no \`app:*\` on the head |
 | gates | green on \`$sha\` ($gate_source) |
+| approval | $approval |
 | window, berth, observations | none: nothing to observe |
 
 The merge is the record. \`release:skip\` stays: it is the reason no deployment exists for this change."

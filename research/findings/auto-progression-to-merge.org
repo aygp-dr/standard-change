@@ -50,9 +50,9 @@ Three checks, in order, each one capable of stopping everything after it:
    set, or the gate results it would have validated are void
    (promote.yml:32).
 
-2. */A person's =staging:hold= stops this, here./* Not earlier, not
+2. */A person's =release:hold= stops this, here./* Not earlier, not
    implicitly -- checked at the moment of promoting, nowhere else
-   (promote.yml:39-47). This is the *only* place =staging:hold= is ever
+   (promote.yml:39-47). This is the *only* place =release:hold= is ever
    checked in the whole pipeline.
 
 3. */All three staging observations, on this head./* =staging:e2e=,
@@ -65,34 +65,34 @@ If all three pass, the job lands =deploy:production= itself; nothing beyond
 that workflow makes the actual production deployment happen. That is a
 separate consumer of the label, out of scope for this note.
 
-** staging:hold, in full -- because nobody else writes this down
+** release:hold, in full -- because nobody else writes this down
 
-=staging:hold= is *exclusively a person's label.* Grep the whole =change/=
+=release:hold= is *exclusively a person's label.* Grep the whole =change/=
 tree and no script ever calls
-=gh pr edit ... --add-label staging:hold=. =change/driver.sh:88= says so in
-a comment: "the person's own words (=staging:hold=, =release:backfill-owed=)."
+=gh pr edit ... --add-label release:hold=. =change/driver.sh:88= says so in
+a comment: "the person's own words (=release:hold=, =release:backfill-owed=)."
 It exists at level 2 of the compliance ladder (=README.org=, "Levels of
 compliance": "=release:hold=, one person-owned pause" -- corrected
-2026-09-20 in the spec-sealing pass to read =staging:hold=, the label that
+2026-09-20 in the spec-sealing pass to read =release:hold=, the label that
 actually exists).
 
 *Clearing it is where the gap is.* No script ever *deliberately* removes
-=staging:hold= either. It appears in exactly two label-clearing sweeps:
+=release:hold= either. It appears in exactly two label-clearing sweeps:
 
 - =change/abort.sh:108= -- cleared along with every other working label when
   a change is aborted.
 - =change/queue.sh:60= -- cleared when a change is dequeued.
 
-Both are *incidental*: =staging:hold= is one name among a dozen being wiped
+Both are *incidental*: =release:hold= is one name among a dozen being wiped
 because the change record itself is closing, not because anyone decided the
 hold specifically should lift. There is no =change/unhold.sh=, no skill
 equivalent to =release-start='s, no command whose job is "a person now says
 proceed." The only way to lift a hold on a change that is *not* being
-aborted or dequeued is a bare =gh pr edit --remove-label staging:hold=,
+aborted or dequeued is a bare =gh pr edit --remove-label release:hold=,
 typed by hand, undocumented anywhere as the sanctioned way to do it. Compare
-=change/driver.sh=, which treats =staging:hold= as one of a small set of
+=change/driver.sh=, which treats =release:hold= as one of a small set of
 labels a person may hold *at all* (driver.sh:93, the case arm that leaves
-=release:start=, =staging:hold=, =release:backfill-owed=, =blocked:lock=,
+=release:start=, =release:hold=, =release:backfill-owed=, =blocked:lock=,
 =app:*=, =itil:*=, =control-plane= alone rather than treating them as the
 driver's own state) -- the write side is specified; the *un*-write side
 never was.
@@ -158,7 +158,7 @@ Order of operations, each one capable of stopping settlement outright:
 | step | what's asked | where | stops everything after it on failure |
 |---+---+---+---|
 | 1 | gates green on this exact head SHA | promote.yml | yes |
-| 2 | staging:hold absent | promote.yml | yes, exit 78 |
+| 2 | release:hold absent | promote.yml | yes, exit 78 |
 | 3 | staging:e2e, staging:smoke, staging:uat all on this head | promote.yml | yes (waits for the last one) |
 | -- | =deploy:production= lands; a separate consumer deploys | -- | -- |
 | 4 | production observed serving this head, asked now | settle.sh | yes |
@@ -197,9 +197,9 @@ bad=$(gh api "repos/$R/commits/$sha/check-runs?per_page=100" \
         --jq '[.check_runs[] | select(.conclusion != "success")] | length')
 [ "$bad" -eq 0 ] || { echo "gate(s) not green on $sha" >&2; exit 1; }
 
-# 2. staging:hold stops this here, and only here.
+# 2. release:hold stops this here, and only here.
 case " $labels " in
-  *" staging:hold "*) echo "staging:hold is on #$pr -- not proceeding" >&2; exit 78 ;;
+  *" release:hold "*) echo "release:hold is on #$pr -- not proceeding" >&2; exit 78 ;;
 esac
 
 # 3. all three staging observations, on this head (label presence only --
@@ -279,10 +279,10 @@ rather than inferred from the source:
 
 1. =release:start= alone, gates green, no staging evidence -- "not yet:
    staging:e2e not recorded," exit 0. Correctly does not proceed.
-2. All three staging labels added, plus =staging:hold= -- "staging:hold is
+2. All three staging labels added, plus =release:hold= -- "release:hold is
    on #1 -- not proceeding," *exit 78*, no =deploy:production=. The hold
    overrides everything else, exactly as designed.
-3. =staging:hold= removed by hand -- there being no other way, confirmed by
+3. =release:hold= removed by hand -- there being no other way, confirmed by
    trying to find one and finding none -- =gate1= immediately lands
    =deploy:production=.
 4. =gate2-settle.sh 1 <head-sha>= (the local head, standing in for a real

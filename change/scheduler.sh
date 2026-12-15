@@ -29,8 +29,28 @@ tick() {
   for pr in $(gh pr list --repo "$R" --state open --label release:end --json number -q 'sort_by(.number)|.[].number'); do
     log "release:end on #$pr"
     gh pr edit "$pr" --repo "$R" --remove-label release:end >/dev/null 2>&1 || true
-    ./change/abort.sh "$pr" "ended via release:end (no reason given on the label; run /release-end with one to say why)" \
-      || log "#$pr: abort.sh exit $?"
+    # A RELEASE PRODUCTION HAS COMPLETED IS SETTLED, NOT CLOSED. abort.sh never
+    # merges, so ending a change production is already serving left production
+    # AHEAD OF MAIN -- the next change branches from a tree missing what
+    # customers run, and deploying it reverts this one. production:healthy is
+    # an observation on the current head (labeller.yml withdraws it on push),
+    # and settle.sh re-measures what production serves NOW before it merges.
+    # If settle refuses, the change is NOT closed: production serves it, and
+    # closing it would write down the divergence as a decision. A person
+    # decides. (README §What each verb does, 2026-12-15; not yet a rule in
+    # tla/Labels.tla or sim/label_sim.py.)
+    if gh pr view "$pr" --repo "$R" --json labels -q '[.labels[].name]|join(" ")' 2>/dev/null \
+         | tr ' ' '\n' | grep -qx 'production:healthy'; then
+      log "#$pr: production:healthy on the head -- settling and merging, not closing"
+      src=0; ./change/settle.sh "$pr" || src=$?
+      if [ "$src" != 0 ]; then
+        log "#$pr: settle.sh exit $src -- production serves it, so it is left open for a person"
+        gh pr comment "$pr" --repo "$R" --body "Heard \`release:end\`. Production is serving this change (\`production:healthy\` on the head), so it was settled rather than closed -- and settle refused (exit $src, see its output on the host). It is **not** closed: closing it would leave production ahead of \`main\`. A person decides: fix what settle refused and say \`release:end\` again, or roll production back and run \`./change/abort.sh $pr \"<reason>\" --backed-out --to <sha>\`." >/dev/null 2>&1 || true
+      fi
+    else
+      ./change/abort.sh "$pr" "ended via release:end (no reason given on the label; run /release-end with one to say why)" \
+        || log "#$pr: abort.sh exit $?"
+    fi
   done
   # release:skip: nothing to release, no berth to wait for
   for pr in $(gh pr list --repo "$R" --state open --label release:skip --json number -q 'sort_by(.number)|.[].number'); do

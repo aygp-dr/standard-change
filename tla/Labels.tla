@@ -10,7 +10,7 @@
 (*   LIFECYCLE  release:started -> release:scheduled -> release:completed    *)
 (*   ACTION     deploy:staging (the berth), <env>:deployed, deploy:production *)
 (*   plus OBSERVATIONS on the head (<env>:healthy, e2e/smoke, uat),        *)
-(*   READINESS (draft), a person's staging:hold, the BOOKING that entitles *)
+(*   READINESS (draft), a person's release:hold, the BOOKING that entitles *)
 (*   a change to the berth, and the ESTATE (freeze, emergency), which is a  *)
 (*   property of the world and not of any PR.                              *)
 (*                                                                         *)
@@ -46,7 +46,7 @@ CONSTANTS PRs,
           ReapSparesInFlight,\* a lapsed window is not reaped while its change is deploying
           RecordOnMerge,     \* the path that merges also records (complete, PIR)
           EmergencyPreempts, \* a declared, ready emergency evicts a standard or normal holder
-          HoldGuard,         \* staging:hold (a person's intent) stops promotion, at the moment of promoting
+          HoldGuard,         \* release:hold (a person's intent) stops promotion, at the moment of promoting
           HealthyBeforeVerdict,\* an instrument measures staging only once staging:healthy is recorded
           LockResets,        \* refused at the lock: every marker goes, human intent included; the person re-states it
           MergeIsTheTombstone,\* a MERGED change does not keep release:ended -- the forge's MERGED is the record (the owner, 2026-09-15)
@@ -66,7 +66,7 @@ VARIABLES
     berth,        \* berth[p]: deploy:staging -- the berth claim guard 1 reads
     stgDeployed,  \* stgDeployed[p]: staging:deployed -- the deployer says the install finished
     stgHealthy,   \* stgHealthy[p]: staging:healthy -- guard 5's instrument on staging, THIS head
-    hold,         \* hold[p]: staging:hold -- a person says: not to production yet
+    hold,         \* hold[p]: release:hold -- a person says: not to production yet
     prodAct,      \* prodAct[p]: deploy:production -- the intent to deploy, landed by promote.yml
     prodDeployed, \* prodDeployed[p]: production:deployed -- the install finished
     verdict,      \* verdict[p] \in Verdicts: the staging instruments' last word (e2e, smoke)
@@ -88,7 +88,7 @@ VARIABLES
     estateEmg,    \* ESTATE: the emergency label on the estate issue
     badClaim,     \* history: a claim that a rule should have refused was made
     badClass,     \* history: a berth was claimed with an undefined class
-    badPromote,   \* history: deploy:production landed under a staging:hold
+    badPromote,   \* history: deploy:production landed under a release:hold
     badVerdict,   \* history: an instrument recorded a staging verdict before staging:healthy
     emgWaited,    \* history: a declared, ready emergency was kept out of staging by a holder
     refusedDirty, \* history: a change refused at the lock kept a marker
@@ -344,7 +344,7 @@ Activate(p) ==
 (* A change that asks for staging while another holds it is not queued and  *)
 (* not annotated: change/queue.sh clears EVERY marker it carries -- the     *)
 (* window, the lifecycle, the observations, and the human intent            *)
-(* (release:start / release:started / release / staging:hold) -- and says   *)
+(* (release:start / release:started / release / release:hold) -- and says   *)
 (* who holds the lock. The person re-states the intent when the lock is     *)
 (* free. "Since I have to": a refusal that leaves a queue label behind is a  *)
 (* print statement that later reads as a claim.                             *)
@@ -401,7 +401,7 @@ StagingHealthy(p) ==
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
                    badUnaffected>>
 
-\* staging:hold -- a person says "not to production yet"; only a person lifts it.
+\* release:hold -- a person says "not to production yet"; only a person lifts it.
 Hold(p) ==
     /\ Open(p)
     /\ hold' = [hold EXCEPT ![p] = ~@]
@@ -437,7 +437,7 @@ Accept(p) ==
 (***************************************************************************)
 (* promote.yml -- staging:smoke (a passing verdict) lands deploy:production; *)
 (* an approved emergency is the break-glass path. uat is recorded when a   *)
-(* person accepts and is no longer in the path. A person's staging:hold    *)
+(* person accepts and is no longer in the path. A person's release:hold    *)
 (* stops this, at the moment of promoting (HoldGuard).                      *)
 (***************************************************************************)
 Promote(p) ==
@@ -525,7 +525,7 @@ EmergencyWaits(e) ==
 (* cleared every other label: it drives nothing, it only says the clearing *)
 (* was settlement and not a refusal or a reaper. `cleaned` below IS        *)
 (* release:ended, and CleanIsClean is its invariant. A person writes neither; *)
-(* the person's words are release:start and staging:hold.                   *)
+(* the person's words are release:start and release:hold.                   *)
 (***************************************************************************)
 MergeOnHealthy(p) ==
     /\ Open(p) /\ healthy[p] /\ ~merged[p]
@@ -807,7 +807,7 @@ NoTombstoneOnMerged ==
 \* a declared, ready emergency is never kept out by a standard or normal holder [EmergencyPreempts]
 EmergencyNeverWaits == emgWaited = FALSE
 
-\* deploy:production never lands under a person's staging:hold   [HoldGuard]
+\* deploy:production never lands under a person's release:hold   [HoldGuard]
 NoPromoteUnderHold == badPromote = FALSE
 
 \* no instrument records a staging verdict before staging:healthy [HealthyBeforeVerdict]

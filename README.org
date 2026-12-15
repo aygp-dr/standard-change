@@ -78,7 +78,7 @@ stateDiagram-v2
     Promoted --> Live: install finished -> production:deployed, then guard 5 -> production:healthy
     Live --> Authorized: guard 4 reads the stack -- a reviewer APPROVED this head, gates green on it, every observation taken on it
     Authorized --> Complete: settle asks production what it is serving NOW -> release:completed
-    Live --> Complete: release:end after production converged -- settle, then merge (specified, unbuilt)
+    Live --> Complete: release:end after production converged -- settle, then merge
     Complete --> Merged: squash merge, branch deleted
     Merged --> Recorded: PIR posted, while the labels are still there to read
     Recorded --> Tidied: cleanup clears every transient label, release:completed included, berth released
@@ -309,15 +309,15 @@ in =research/findings/release-grammar.org=.
 |------------------+--------------------------+------------------------------------------------------------------------------------------------------------------------------------+-----------------------|
 | =release:start= | go                       | the driver claims the berth, deploys to staging, verifies, promotes to production automatically (unless =release:hold=), settles, and merges into =main= | *built*               |
 | =release:skip=  | nothing to deploy        | no staging, no berth, no window: it merges into =main= automatically once the gates are green on the head. Refused while the labeller has attached any =app:*= -- a change that touches the estate cannot skip it | *built* -- =change/unaffected.sh=, polled by =change/scheduler.sh= |
-| =release:end=   | stop this release now    | *if production has completed* -- =production:healthy= on the head and settle confirms production is serving it -- it settles and merges into =main=, exactly as the success path does. Otherwise it closes the change =failed= (or =backed-out=, with a rollback target), clears every marker, and does not merge | *half built* -- the close is =change/abort.sh=; the merge-when-complete branch is *specified, unbuilt* |
+| =release:end=   | stop this release now    | *if production has completed* -- =production:healthy= on the head and settle confirms production is serving it -- it settles and merges into =main=, exactly as the success path does. Otherwise it closes the change =failed= (or =backed-out=, with a rollback target), clears every marker, and does not merge. If settle refuses on a change production serves, it is left open for a person, never closed | *built* -- =change/scheduler.sh= routes to =change/settle.sh= or =change/abort.sh=; not yet a rule in =tla/Labels.tla= |
 
 Why =release:end= merges a completed deployment rather than closing it: once
 production is serving the head, closing without a merge leaves *production
 ahead of =main=* -- the next change branches from a tree that is missing what
-customers are already running, and deploying it reverts that change. Today
-the scheduler calls =abort.sh= unconditionally and =abort.sh= never merges, so
-a =release:end= said after production converged produces exactly that
-divergence.
+customers are already running, and deploying it reverts that change. Until
+2026-12-15 the scheduler called =abort.sh= unconditionally and =abort.sh=
+never merges, so a =release:end= said after production converged produced
+exactly that divergence.
 
 **** Levels of compliance
 
@@ -455,10 +455,9 @@ the negative run shows =deploy:production= landing under a hold when it is
 off.
 
 *Renamed from =staging:hold= on 2026-12-15* -- the words name the intent,
-never the environment (=research/findings/release-grammar.org=). The README
-leads the tree here: =promote.yml=, the =change/= scripts, the label
-declaration and the forge's label still spell it =staging:hold= until they
-follow.
+never the environment (=research/findings/release-grammar.org=) -- in the
+label declaration, =promote.yml=, the =change/= scripts, the models and on
+the forge.
 
 *** How to stop a change
 

@@ -3103,9 +3103,12 @@ script and workflow:
 
 A further, secondary-tier rename (=staging:hold= to =release:hold=,
 =release:schedule= to sit beside =release:scheduled=) is proposed in
-=research/findings/release-grammar.org= and =research/adoption.org= and is
-*not yet live* -- neither =release:hold= nor =release:schedule= (no trailing
-"d") exists in the live label schema. Do not write either.
+=research/findings/release-grammar.org= and =research/adoption.org=.
+*Amended 2026-12-15:* the hold half is live. =staging:hold= is renamed
+=release:hold= in the label declaration, =promote.yml=, the =change/=
+scripts, the models and on the forge (=gh label edit=, which keeps every
+attachment). =release:schedule= (no trailing "d") is still not live; do not
+write it.
 
 * Version
 

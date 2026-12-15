@@ -85,12 +85,12 @@ fi
 # label. A person saying start on such a ticket must not have to sweep it
 # first -- the markers are a previous release's, and the release that left them
 # owed a release:ended it never wrote. So start pays that debt: every marker of a
-# previous release goes, the person's own words (staging:hold, backfill-owed)
+# previous release goes, the person's own words (release:hold, backfill-owed)
 # stay, and the comment says what went so the sweep has an author (D21).
 swept=''
 for l in $labels; do
   case "$l" in
-    release:start|staging:hold|release:backfill-owed|blocked:lock|app:*|itil:*|control-plane) ;;
+    release:start|release:hold|release:backfill-owed|blocked:lock|app:*|itil:*|control-plane) ;;
     staging:*|deploy:*|production:*|blocked:*|berth:*|release|release:start|change:*)
       gh pr edit "$PR" --repo "$R" --remove-label "$l" >/dev/null 2>&1 && swept="$swept \`$l\`" ;;
   esac
