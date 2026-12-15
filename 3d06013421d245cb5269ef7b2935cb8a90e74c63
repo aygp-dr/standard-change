@@ -1,0 +1,7 @@
+Timeline
+2026-12-15 owner: Markdown by default for external readers. The org-only Mermaid check would have left README.md unlinted.
+
+Reproduction
+./gates/docs-lint.py            -> 118 org files, 16 md files, 0 findings
+./gates/docs-lint.py --selftest -> rejects the malformed fixtures (org 5, md 2 findings)
+./gates/docs-lint.py --tangle   -> spec.org: intent only, tangles nothing
