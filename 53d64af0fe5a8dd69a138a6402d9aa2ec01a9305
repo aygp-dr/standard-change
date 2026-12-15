@@ -1,0 +1,2 @@
+Timeline (2026-12-15): release.yml's first release:start (#146) failed in staging: 'mktemp: too few X's in template smoke' on ubuntu-latest, after the page checks passed. Both mktemp calls in smoke.sh used the BSD -t form.
+Reproduction: ./gates/smoke.sh --selftest -> 'smoke crawl: both directions confirmed'; ./change/ephemeral.sh staging -> healthy on b53e918 (macOS). Linux: the next release.yml run on #146.
