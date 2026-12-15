@@ -1,0 +1,12 @@
+Timeline
+2026-12-15 13:45Z scheduler.sh --once picked up release:skip on #135 (README only).
+unaffected.sh -> gates/report.sh -> gmake gate-selftest -> tla/check.sh: TLC
+Labels with -workers auto, ~5 cores, box load 45 on 10 cores. Still in TLC
+after 14 min; reniced to 10, then stopped. CI had passed all four gates on the
+same head in seconds (gate-selftest 13:42:48Z -> 13:42:55Z); CI's
+gate-selftest runs pbt-pipeline.py, not TLC.
+
+Reproduction
+gh api repos/aygp-dr/standard-change/commits/<head>/check-runs --jq '<promote.yml filter>'
+-> e2e=completed/success gate-selftest=completed/success lint=completed/success test=completed/success
+sh -n change/unaffected.sh -> ok; gates/shellcheck.sh -> 0 findings in unaffected.sh
