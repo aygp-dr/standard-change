@@ -190,9 +190,9 @@ word, and the merge follows the verification (GitHub flow's original order,
 never needs a word, because reaching it is the record. Everything else is
 written by the thing that knows the fact, and an observation is written
 only by the instrument that measured it (=findings/label-ownership.org=,
-experiments 014 and 023 F4). In this repository's tree on 2026-09-17 the
-hold is still spelled =staging:hold=; the rename to the table above is
-filed for the two operators to make together.
+experiments 014 and 023 F4). In this repository's tree the hold was
+spelled =staging:hold= until 2026-12-15, when it was renamed =release:hold=
+across the tree and on the forge.
 
 * Every decision, with its options and where each was watched
 
