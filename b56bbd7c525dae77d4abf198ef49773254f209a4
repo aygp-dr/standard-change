@@ -1,0 +1,2 @@
+Timeline: schedule.yml freeze job first interpolated inputs into run:; moved to env. release.yml skip job lost HEAD when env moved to claim outputs; restored. YAML parsed with ruby. Untested in Actions yet: schedule.yml cron/dispatch run only from main.
+Reproduction: shellcheck -S warning change/drain.sh clean; ruby -ryaml -e 'YAML.load_file(...)' for both workflows; jobs: release = skip end claim build staging production close failed; schedule = book freeze drain.
