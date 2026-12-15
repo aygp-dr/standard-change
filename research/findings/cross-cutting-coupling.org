@@ -47,6 +47,13 @@ property seen from different sides* -- a nav that cannot go stale is a nav that
 forces coordinated deployment.
 
 * 2. The app source is vendored by copy
+:PROPERTIES:
+:CUSTOM_ID: coupling-vendored-by-copy
+:VERIFIED_AT: 2026-09-20T16:53:46Z
+:VERIFIED_BY: claim-validator
+:VERDICT: corrected
+:FINDING: Table sums: differing lines 4+4+4+12=24 of 68+68+68+66=270 total => 246/270 = 91.1% identical, not 'roughly 94%'. 94% is the per-app figure for plp/pdp/mock only ((68-4)/68=94.1%); checkout is (66-12)/66=81.8%, which pulls the aggregate to ~91%. Restate as 'roughly 91% identical overall (94% for three of the four apps, 82% for checkout).'
+:END:
 
 | app      | lines differing from =core= |
 |----------+-----------------------------|
@@ -89,6 +96,13 @@ adapters agree by consuming a published artifact, not by reading the producer's
 live file.
 
 * Blast radius is not the same as path, and only path is gating
+:PROPERTIES:
+:CUSTOM_ID: coupling-blast-radius
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: ITIL "standard change" definition (low-risk, pre-approved, repeatable, known outcome) matches consensus ITSM secondary-source description of ITIL 4's change model. ITIL 4 primary text is paywalled and was not independently read here -- same secondary-source-only limitation the authors already disclose in substrates/conformance-ladder.org.
+:END:
 
 A shared UI package is *effectively a breaking change*: one edit can break five
 consumers at once. ITIL defines a standard change as low-risk, pre-approved,

@@ -10,6 +10,13 @@ naming scheme for this repository's own tags look like if it borrowed from
 them, including a repository with none of this repository's own history.
 
 * What enterprises call their tiers, and what each naming axis is actually doing
+:PROPERTIES:
+:CUSTOM_ID: compliance-tiers-survey
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: corrected
+:FINDING: Spot-verified correct: CMMI's 5 levels (Initial/Managed/Defined/Quantitatively Managed/Optimizing) and COBIT/ISO-33020's 6 (Incomplete/Performed/Managed/Established/Predictable/Optimizing); Six Sigma DPMO table (690000@1sigma/66800@3/233@5/3.4@6); GDPR's two fine tiers (EUR10M or 2% vs EUR20M or 4%, matching Art. 83(4)/(5)); ISO 27001:2022's 93 Annex A controls. One dated claim is wrong -- see compliance-eu-dora. Remainder (SOX/ITGC severity ladder, PCI-DSS/FedRAMP level counts, SOC2 Type I/II, HIPAA required/addressable, HITRUST e1/i1/r2 control counts) not independently re-verified here -- lightly sampled only, consistent with the file's own blanket [H] marking and this pass's breadth-over-exhaustiveness instruction.
+:END:
 
 Nine conventions, chosen because each names its tiers along a different axis.
 The axis matters more than the specific standard: it is what a repository
@@ -113,6 +120,13 @@ tags should carry the same distinction: a repository that has *added* a tag
 group is Type I on it; one with a grind's worth of runs behind it is Type II.
 
 ** The EU: named assurance levels exist, and one name collides with this repository's own [H]
+:PROPERTIES:
+:CUSTOM_ID: compliance-eu-dora
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: corrected
+:FINDING: Regulation (EU) 2022/2554 (DORA) entered into force 16 Jan 2023 (20 days after OJ publication 27 Dec 2022), not 2025 -- 2025-01-17 is its date of APPLICATION (when covered entities became bound), confirmed via EIOPA (eiopa.europa.eu/digital-operational-resilience-act-dora_en: "entered into application on 17 Jan 2025"). Text conflates the two EU legal-drafting terms in a section whose whole point is precise dating to disambiguate a name collision. Correct to: "...entered into force in 2023 and became applicable in 2025..." or simply "became applicable in 2025."
+:END:
 
 The EU does have named compliance levels, in more than one place, and one of
 them shares a word this repository's own research documents already use for

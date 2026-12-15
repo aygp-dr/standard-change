@@ -2,6 +2,13 @@
 #+DATE: 2026-09-13
 
 * Why this note exists
+:PROPERTIES:
+:CUSTOM_ID: concur-file
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: internal taxonomy of this repo's own concurrency failure modes; no external citation to check.
+:END:
 
 Four changes were put in flight at once on 2026-09-13 to see what the pipeline
 does under concurrency rather than to reason about it. The overlaps below are

@@ -195,6 +195,13 @@ standardised in one adjacent place -- =OSV= is revocable verdicts specified, for
 world in which rollback does not exist. Tier 2.
 
 ** Side rung S -- Serialized
+:PROPERTIES:
+:CUSTOM_ID: ladder-side-rung-s
+:VERIFIED_AT: 2026-09-20T16:53:46Z
+:VERIFIED_BY: claim-validator
+:VERDICT: corrected
+:FINDING: Numbers reproduced exactly: `python3 gates/simulate-gates.py` prints '100 1 2.2d 26.3h -> emergency 100.0%' under its unconditional soak table (30 min berth hold, matches text). But the citation '[E, gates/simulate-gates.py --soak]' is wrong as a command: the script's argparse has no --soak flag (`--soak` => 'unrecognized arguments'); print_soak() runs unconditionally as part of the plain invocation. Cite `python3 gates/simulate-gates.py` (no flag).
+:END:
 
 *Adds:* guard 1, an exclusive lease with an owner and a deadline, and a reaper.
 
@@ -220,6 +227,13 @@ when nothing else can tell you whether two changes compose." A reader who adopts
 the berth without reading that section has taken home the wrong artifact.
 
 ** Side rung G -- Governed
+:PROPERTIES:
+:CUSTOM_ID: ladder-side-rung-g
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Standards footing already properly hedged with [E]/[H] tags and a disclosed ISO 403. Spot-checks agree: DORA's (Forsgren/Humble/Kim) four keys are deployment frequency/lead time/change failure rate/MTTR as the file implies; ISO/IEC 20000-1:2018 clause 8 is "Operation of the Service Management System" per its 10-section Annex-SL structure, consistent with an 8.5.3 sub-clause (exact clause title not independently confirmed -- ISO's own site 403s, as the file itself states). No correction needed; verdict matches the file's own epistemic marking.
+:END:
 
 *Adds:* the freeze, the emergency declaration, change windows, the
 post-implementation review.

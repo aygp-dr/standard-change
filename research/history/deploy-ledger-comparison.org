@@ -4,6 +4,13 @@
 #+OPTIONS: toc:2 num:t
 
 * Why it matters here
+:PROPERTIES:
+:CUSTOM_ID: dlc-why-it-matters-here
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: gh api repos/aygp-dr/guile-deploy-ledger confirms the repo exists, public, description: 'Event-sourced deployment tracking and change control system in Guile Scheme with rollback capabilities, metrics analysis, and multi-service orchestration' -- matches this file's paraphrase. Repo created 2026-09-10, three days before this note's 2026-09-13 date; consistent.
+:END:
 
 =aygp-dr/guile-deploy-ledger= is a deployment tracking and change control
 system in Guile. It is the closest existing thing to the *deployment record*
@@ -12,6 +19,13 @@ C6), and it independently arrived at three shapes this repo had to discover the
 hard way.
 
 * Its schema
+:PROPERTIES:
+:CUSTOM_ID: dlc-its-schema
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Fetched src/deploy-ledger/core/types.scm directly: deployment-event fields (id service-name version environment deployment-type started completed status initiator metadata parent-id) and rollback-event fields (id service-name from-version to-version reason timestamp initiator impact deployment-id) match the quoted schema exactly, in the same order.
+:END:
 
 #+begin_example
 deployment-event: id service-name version environment deployment-type
@@ -21,8 +35,22 @@ rollback-event:   id service-name from-version to-version
 #+end_example
 
 * Three things it gets right that we had to find by failing
+:PROPERTIES:
+:CUSTOM_ID: dlc-three-things-it-gets-right
+:VERIFIED_AT: 2026-09-20T16:58:26Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Structural claims (started/completed as distinct fields, status as a setter not a constant, rollback-event referencing but not rewriting deployment-id) are directly readable off the schema shown and hold as data-modelling claims. One asymmetry worth naming: 'it independently arrived at' implies the ledger's design was as hard-won as this repo's TLA+/property-test findings, but no evidence is given that guile-deploy-ledger's shapes were forced by failure the way berths=2 was -- they may simply be good schema design. Doesn't undermine the structural comparison, which is fair (design-to-design, not design-to-runtime).
+:END:
 
 ** started and completed are separate fields
+:PROPERTIES:
+:CUSTOM_ID: dlc-started-completed-separate
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: types.scm confirms started and completed are distinct record fields, with completed carrying its own setter (set-deployment-event-completed!) and started not mutable after creation -- matches the interval framing claimed.
+:END:
 
 Our TLA+ model had =DeployAndMerge= as *one atomic step*, which made the
 =berths=2= race inexpressible; =sim/= found it by property testing and
@@ -33,6 +61,13 @@ deployment is an interval, not an instant -- and every interesting failure in
 this repo lives inside that interval.
 
 ** status is mutable -- that is capability C5
+:PROPERTIES:
+:CUSTOM_ID: dlc-status-mutable-c5
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: corrected
+:FINDING: Mislabelled. research/substrates/ci-portability.org defines C4 as 'Revocable verdict' ('A verdict, once issued, can be withdrawn by automation after issue... this is the rare one', native only on Azure DevOps and Jenkins) and C5 as 'Exclusive lease' (native only on Jenkins, needed by guard 1/the berth). This file's claim describes C4's content (revocable verdict, Azure+Jenkins native) but labels it C5. set-deployment-event-status! in types.scm does confirm status is a mutable setter on the ledger -- the underlying technical claim about the ledger is correct; only the capability ID is wrong. Should read '(C4)' not '(C5)'.
+:END:
 
 =(status deployment-event-status set-deployment-event-status!)=
 
@@ -42,6 +77,13 @@ platforms. The ledger makes it a setter. A verdict that cannot be withdrawn
 outlives its own truth, which is the whole of guard 4b.
 
 ** rollback is a separate event, not a status change
+:PROPERTIES:
+:CUSTOM_ID: dlc-rollback-separate-event
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: types.scm confirms rollback-event is its own record type referencing deployment-id, with from-version/to-version/reason/impact fields, and deployment-event has no rollback-status field -- matches 'the deployment event is not rewritten.'
+:END:
 
 =rollback-event= carries =from-version=, =to-version=, =reason= and =impact=,
 and references the =deployment-id= it undoes. The deployment event is *not*
@@ -53,8 +95,18 @@ exactly what a post-implementation review needs. History is append-only or it
 is not history.
 
 * Two gaps it shares with us
+:PROPERTIES:
+:CUSTOM_ID: dlc-two-gaps-shares
+:END:
 
 ** initiator is who claimed, not who observed
+:PROPERTIES:
+:CUSTOM_ID: dlc-initiator-who-claimed
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: types.scm's export list for deployment-event has exactly one initiator field and no confidence/attested-by field -- matches the claim that there is no field distinguishing observed from reported deployments.
+:END:
 
 There is no field distinguishing an *observed* deployment from a *reported*
 one. =initiator= records who started it, which is good provenance about the
@@ -67,6 +119,17 @@ Adding a =confidence= or =attested-by= field would close it, and is the shape
 =docs/idp-api.org= §settlement already proposes.
 
 ** one version per event, so a mixed fleet is unrepresentable
+:PROPERTIES:
+:CUSTOM_ID: dlc-one-version-per-event
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: types.scm confirms deployment-event-version is a single scalar field, not a list or split -- matches the claim that a canary/rolling split cannot be represented.
+:VERIFIED_AT: 2026-09-20T16:58:26Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Core claim holds for the STRUCTURED version field (singular, so a 90/10 split has no dedicated place). Minor gap: the schema also carries a generic 'metadata' field, which could technically stash split data unstructured -- the note's 'unrepresentable' is about the structured field, not literally impossible via metadata, and doesn't say so. Does not change the comparison's conclusion (guard 5 needs a proper field, not an unstructured escape hatch).
+:END:
 
 =version= is singular. During a canary or a rolling deploy the estate serves
 *two* versions, and =deployment-type= knowing the word "canary" does not let
@@ -75,6 +138,13 @@ before =experiments/004=, and the same one that makes Cloudflare's gradual
 deployments hard to verify by sampling (§C6).
 
 * What to adopt
+:PROPERTIES:
+:CUSTOM_ID: dlc-what-to-adopt
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Table applies the already-verified schema facts above (rollback as append-only event, started/completed interval, deployment-type enum confirmed present: blue-green canary rolling big-bang feature-flag a-b-test in valid-deployment-types) to this repo; no new unverified external claim.
+:END:
 
 | from the ledger                      | into this repo                              |
 |--------------------------------------+---------------------------------------------|
@@ -88,6 +158,17 @@ guard 5 now asserts convergence, so our record has to be able to say "two
 builds, 90/10" or it will be less expressive than the check that feeds it.
 
 * Decision -- do not adopt it
+:PROPERTIES:
+:CUSTOM_ID: dlc-decision-do-not-adopt
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Internal build-vs-buy decision citing this repo's own targets/bastille/deploy.sh; no external citation to verify.
+:VERIFIED_AT: 2026-09-20T16:58:26Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Self-consistent scoping: separates 'the design is worth adopting' from 'the dependency is worth adopting', gives a concrete reason (Guile toolchain cost vs. version.json already serving the same read) rather than asserting the decision. 'Status: read-only comparison, nothing depends on it' is an honest, checkable boundary.
+:END:
 
 *Not adding the dependency.* This repo simulates the change-control process;
 the ledger is a production implementation of the record. Taking it on would
@@ -105,6 +186,13 @@ record ever needs to be queried by something other than a shell script --
 =docs/idp-api.org= §settlement is the shape it would serve. Not now.
 
 * Status
+:PROPERTIES:
+:CUSTOM_ID: dlc-status
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Meta-statement that this is a read-only comparison; no external citation.
+:END:
 
 Read-only comparison. Nothing in this repo depends on the ledger, and no guard,
 gate or simulator changes on account of it.

@@ -32,6 +32,29 @@ Proton's end of support; the Chrome two-week cycle announcement of 3 March
 formal modelling of deployment pipelines* -- which is a gap this repo's
 =tla/StandardChange.tla= sits in, and worth a citation search of its own.
 
+* Disagreement table -- resolved 2026-09-20
+:PROPERTIES:
+:CUSTOM_ID: refsurvey-disputes-resolved
+:VERIFIED_AT: 2026-09-20T00:00:00Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: corrected
+:FINDING: Of the 10 rows in the disagreement table above, one was a real error in this survey (GitHub merge queue GA is 12 July 2023, not 18 July -- both github.blog/changelog and the github.blog news-insights post give 12 July 2023; no first-party source for 18 July was found), one is confirmed-different-artifacts rather than a conflict (in-toto v0.9: the spec document's own text self-declares 11 April 2017, the in-toto/specification repo's git tag v0.9 is dated 2018-05-24 -- both real, noted on pipeline-history.org's ref-standards drawer), and the remaining eight were already correctly resolved or correctly left as "both defensible" by the original audited notes or this survey itself. The formal-modelling gap still holds: no counter-evidence found in this pass.
+:END:
+
+Re-checked against primary sources on 2026-09-20 (citation-auditor spot-check, not a full second pass):
+
+- *GitHub merge queue GA* -- resolved in favor of the audited note. 12 July 2023, confirmed independently from the github.blog changelog entry (=2023-07-12-pull-request-merge-queue-is-now-generally-available=) and the github.blog news-insights post (byline "Dustin Yin ... July 12, 2023"). This survey's "18 July 2023, GitHub blog" row is an error, not a second primary source; no page with that date was found. Correct pipeline-history.org's =merge-queue-released-semantics= dates by this note; its drawer at =t-2013-bors= already said 2023-07-12 and needs no change.
+- *in-toto spec v0.9* -- resolved as genuinely two artifacts, not a conflict to pick a winner on. in-toto/docs' =in-toto-spec.md= version-history section self-declares "April 11, 2017 -- version 0.9 of this document is released"; the in-toto/specification repo's actual git tag =v0.9= (via GitHub API) is dated 2018-05-24T16:53:09Z, pointing at a "fix syntax errors" commit. Noted on pipeline-history.org's =ref-standards= drawer (=:RECHECK_2026-09-20:=) rather than picking one date.
+- *Hodgson, Feature Toggles* -- resolved in favor of the audited note. martinfowler.com's own significant-revisions list gives first publication 19 Jan 2016 / finalized 8 Feb 2016, with a minor revision 9 Oct 2017 ("feature flag as a synonym"). "2016" is the article; "2017" is a synonym edit. Note this survey's own §Feature flags entry below the line still cites "2017" only -- that line, not just the table, should be fixed to 2016 the next time this file is edited for content.
+- *GitHub flow deploy-before-merge* -- already resolved per this survey's own table entry; re-confirmed no further action needed (Chacon 2011 prescribes merge-then-deploy, Gupta 2015-06-02 is the branch-deploy-before-merge variant).
+- *Fowler CI rewrite* -- not a real conflict. Fowler's article text says he rewrote it "in 2023"; the page's own significant-revisions list dates the rewrite's publication 2024-01-18. Both first-party, consistent with "written 2023, published 2024" -- matches pipeline-history.org's =t-1999-ci= finding exactly.
+- *Firefox first rapid release* -- confirmed both readings are genuinely defensible, no resolution forced. Nightingale, "Rapidity" (blog.mozilla.org/futurereleases, 26 Aug 2011), verbatim: "we shipped on time, 6 weeks after the last update, making it our first true rapid release milestone" -- describing the release the week before, i.e. Firefox 6 (16 Aug 2011). Firefox 5 (21 Jun 2011) is nonetheless the first release issued under the new six-week-cycle infrastructure. Keep both framings distinguished in prose; do not collapse to one date.
+- *CVS C rewrite* -- resolved in favor of the audited note. pipeline-history.org's =t-1986-cvs= drawer already carries the primary source (in use at Prisma from December 1988; "CVS II" paper, USENIX Winter 1990); this survey's "1989 (secondary)" is superseded by that finding, not a live dispute.
+- *Docker* -- not a real conflict. 1.0 GA (9 June 2014) and open-sourced (March 2013; repo created 2013-01-18, PyCon demo 2013-03-15) are different milestones and both are correct. pipeline-history.org's =t-2013-docker= drawer already uses the open-source date for its "second inflection point" argument; no change needed.
+- *Kubernetes* -- not a real conflict, same pattern as Docker. First commit (2014-06-06) and 1.0 GA (21 July 2015) are different milestones and both correct. pipeline-history.org's =t-2014-k8s-tbd= drawer already uses the first-commit date for the argument it is making (declarative reconciliation replacing scripted deploy); no change needed.
+- *SLSA L2 vs L3* -- already agreed in this survey's own table ("same, after correction"); nothing further to resolve.
+- *Formal modelling of deployment pipelines* -- gap re-confirmed, not closed. No counter-evidence (a TLA+/model-checking/property-based-testing paper specifically on CI/CD deployment pipelines) was located in this pass either. Continues to stand as a genuine, acknowledged gap rather than a claim of nonexistence.
+
 -----
 
 This document is a references section for aygp-dr/standard-change. It groups primary sources by topic, provides a dated semantic timeline, compares branching policies, and surveys release trains. Every claim carries a source; unverified attributions and cross-index conflicts are flagged explicitly rather than smoothed over.

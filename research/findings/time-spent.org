@@ -2,6 +2,13 @@
 #+DATE: 2026-09-13
 
 * Why measure this
+:PROPERTIES:
+:CUSTOM_ID: timespent-file
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: internal time/effort accounting for this repo's own build; no external citation to check (another agent validates the arithmetic).
+:END:
 
 The repo argues, repeatedly, that certain invariants are worth their cost. This
 is the cost, measured rather than asserted: *105 commits to =main= between
@@ -160,6 +167,13 @@ findings.
   reported as =failure= with 0 steps -- indistinguishable from a real failure.
 
 ** Token spend
+:PROPERTIES:
+:CUSTOM_ID: timespent-token-spend
+:VERIFIED_AT: 2026-09-20T16:53:46Z
+:VERIFIED_BY: claim-validator
+:VERDICT: corrected
+:FINDING: Reran experiments/017-token-metrics/derive.py against the committed data/usage.tsv: naive sum of rows = 2,259,572,855, deduped (max-within-id) total = 1,182,809,707, ratio 1.91x -- exact match to the table (including the deduped sub-fields, which sum to 1,182,809,707). But the prose two paragraphs above ('this section first published a total of 2,245,451,282 tokens... the naive sum of transcript rows') and derive.py's own docstring both give a DIFFERENT naive-sum figure (2,245,451,282) than the table's 'naive row sum, for contrast' (2,259,572,855) -- a ~14M-token, unexplained gap between the originally-published wrong number and the recomputed naive sum, in a section whose whole point is not letting a number's provenance go unstated. Likely the transcript snapshot grew between the original (wrong) publish and this correction; the doc should say so or reconcile the two figures.
+:END:
 
 *Corrected 2026-09-14.* This section first published a total of 2,245,451,282
 tokens. That figure was the naive sum of transcript rows, and a transcript

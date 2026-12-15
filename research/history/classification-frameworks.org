@@ -2,6 +2,13 @@
 #+DATE: 2026-09-15
 
 * Why this note exists
+:PROPERTIES:
+:CUSTOM_ID: cls-why-this-note-exists
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Restates the repo's own labeller rule as a block quote; no external citation to verify.
+:END:
 
 We are adopting a rule for the =itil:*= labeller:
 
@@ -21,6 +28,17 @@ corroboration and not verification. Everything about Kubernetes, CODEOWNERS and
 =actions/labeler= is =[E]=, read from the docs or the source.
 
 * The prefix says which SPEECH ACT the label is
+:PROPERTIES:
+:CUSTOM_ID: cls-speech-act-prefix
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Austin, How to Do Things with Words, published posthumously 1962 (Wikipedia/Oxford UP); Searle, Speech Acts, CUP 1969. 57-64 years before this 2026 note; 'about sixty years old' holds.
+:VERIFIED_AT: 2026-09-20T16:57:27Z
+:VERIFIED_BY: claim-validator
+:VERDICT: corrected
+:FINDING: deploy:<env> misclassified as directive (asks for something, 'acts, or refuses'). spec.org's own kind table (L2305-2310) states deploy:staging/deploy:production are emitted BY THE WORKFLOW and only 'mark work in flight' -- descriptive of ongoing state, i.e. assertive/observation-shaped, not a command a reader acts on or refuses. change:start (spec.org L2858: 'the human intent') is the genuine directive in that row; grouping it with deploy:<env> erases the request-vs-action split spec.org's own 4-kind table treats as load-bearing (forgeability differs: request is human-typed and expected, action is workflow-only, unforgeable). Fix: split the directive row into human-directive (change:start, release) and workflow state-marker (deploy:<env>), or move deploy:<env> to the assertive row.
+:END:
 
 Worth stating before the rest, because it explains why =itil:= is the right
 prefix rather than a decoration.
@@ -57,6 +75,13 @@ So =itil:= being clearly a classification is the property we want. It cannot be
 misread as a call to release, and nothing should key an action off it.
 
 * The three types are ITIL's, verbatim
+:PROPERTIES:
+:CUSTOM_ID: cls-itil-three-types
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: needs-citation
+:FINDING: ITIL 4 standard/normal/emergency framing is corroborated elsewhere in this repo (research/history/pipeline-history.org t-2020-itil4, Change Enablement practice guide 2020-01-09). Could not verify ISO/IEC 20000-1:2018 clause '8.5.1' specifically -- standard is paywalled and no accessible primary or secondary source confirmed that exact clause number for change categorisation/authority in this session.
+:END:
 
 The classification is not ours. ITIL 4 change enablement defines three, and the
 =itil:= prefix exists to say so rather than to claim the idea:
@@ -78,6 +103,13 @@ determine the authority needed =[E, secondary]=. It names no categories, so it
 constrains that you have them. Which ones is left open.
 
 * "Migrations are normal" is the oldest rule here
+:PROPERTIES:
+:CUSTOM_ID: cls-migrations-normal
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: guides.rubyonrails.org confirms db/migrate/ as the migration directory and ActiveRecord::IrreversibleMigration as the exception raised in a down block for non-reversible migrations.
+:END:
 
 Database migrations being a higher-risk class is not an ITIL claim; it is
 near-universal in practice, and for reasons that are properties of migrations
@@ -100,6 +132,13 @@ So: routing =db/migrate/**= to =itil:normal= is inheriting a rule the ecosystem
 already enforces structurally; it invents no policy.
 
 * "Derive from the path" is CODEOWNERS
+:PROPERTIES:
+:CUSTOM_ID: cls-derive-path-codeowners
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: GitHub CODEOWNERS shipped 2017-07-06 (github.blog/news-insights/product-news/introducing-code-owners, updated 2019-01-15). 'since 2017' holds.
+:END:
 
 Classifying by changed path is what =CODEOWNERS= has done since 2017 =[E]=:
 a glob determines who must review. =actions/labeler= is the same mechanism with
@@ -114,6 +153,17 @@ higher: normal wins.** A change containing a migration is a change containing a
 migration, whatever else it also contains.
 
 * "Override but not overwritten" is Kubernetes field ownership
+:PROPERTIES:
+:CUSTOM_ID: cls-k8s-field-ownership
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Kubernetes Server-Side Apply / managedFields confirmed via kubernetes.io (stable since 1.22, beta since 1.16; --force-conflicts transfers ownership on conflict). Terraform ignore_changes confirmed via developer.hashicorp.com: provider keeps managing the resource while Terraform stops proposing updates to named attributes.
+:VERIFIED_AT: 2026-09-20T16:57:27Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Analogy checked against label-owners.tsv row 29 (labeler:skip = 'the opt-out that transfers ownership of the derived labels') -- matches. Note also correctly self-qualifies the disanalogy one section down (S2): itil:emergency's protection is enforced by ABSENCE from labeler.yml, not by k8s-style conflict detection/managedFields tracking, and the note says so rather than overclaiming a 1:1 mechanism match.
+:END:
 
 This is the clause that sounds novel and is the most thoroughly solved.
 
@@ -140,6 +190,13 @@ be overwritten is not an override -- it is a race, and we have watched this
 estate lose that race repeatedly.
 
 ** The mechanism that makes it true here, and its hazard
+:PROPERTIES:
+:CUSTOM_ID: cls-labeler-sync-mechanism
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: actions/labeler README confirms sync-labels removes configured labels that no longer match globs, and never touches labels absent from the config -- matches the claim that itil:emergency is protected purely by absence from .github/labeler.yml.
+:END:
 
 =actions/labeler= runs with =sync-labels: true=, which *removes* labels whose
 globs no longer match =[E]=. So the protection for =itil:emergency= is entirely
@@ -152,6 +209,17 @@ a human-owned label machine-reconciled, and nothing would report it. Worth a
 gate rather than a comment.
 
 * Where we are NOT backed by anything
+:PROPERTIES:
+:CUSTOM_ID: cls-not-backed-by-anything
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Self-declared list of unbacked modelling choices; no external citation asserted or needed.
+:VERIFIED_AT: 2026-09-20T16:57:27Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Self-scoping section holds up: correctly separates ITIL-inherited claims from house modelling choices (itil:standard-as-default, one-classification-per-change, path-as-risk-proxy), and 'blast radius is not risk' is the right caveat on the file's central substitution. No overclaim found; this is the file's strongest section.
+:END:
 
 Named so they are not mistaken for inherited:
 
@@ -169,6 +237,13 @@ Named so they are not mistaken for inherited:
    is the one most likely to be wrong.
 
 * What this buys the labeller, concretely
+:PROPERTIES:
+:CUSTOM_ID: cls-what-this-buys
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Internal summary of the repo's own labeller rules; no external citation.
+:END:
 
 - =apps/**= → =itil:standard=, because the procedure was pre-authorised.
 - =db/migrate/**= → =itil:normal=, because the ecosystem already treats

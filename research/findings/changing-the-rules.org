@@ -4,6 +4,13 @@
 #+OPTIONS: toc:2 num:t
 
 * The circularity
+:PROPERTIES:
+:CUSTOM_ID: chrules-file
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: internal finding about this repo's own model-vs-implementation circularity; no external citation to check.
+:END:
 
 An agent changing =apps/pdp= is verified by the gates. An agent changing *the
 gates*, the labels, or the guards is verified by... the gates it is changing.

@@ -140,6 +140,20 @@ here: derive standard or normal from what the diff touches, and let a person
 declare an emergency. If it has one, map it and leave it alone.
 
 * The tracking layer that is added
+:PROPERTIES:
+:CUSTOM_ID: adopt-tracking-layer
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: corrected
+:FINDING: "GitHub flow's original order" (deploy branch, verify, merge after) is misattributed: Chacon's 2011 post prescribes merge-then-deploy ("Once it is merged and pushed to master, you should deploy immediately"). Deploy-before-merge is GitHub's LATER practice (Aman Gupta, github.blog, 2015-06-02), already correctly re-attributed in history/pipeline-history.org t-2011-github-flow but not fixed here. Text should cite Gupta 2015, not "GitHub flow's original order."
+:END:
+:PROPERTIES:
+:CUSTOM_ID: adopt-tracking-layer-added
+:VERIFIED_AT: 2026-09-20T16:53:46Z
+:VERIFIED_BY: claim-validator
+:VERDICT: corrected
+:FINDING: release:* member table (line ~150) still lists =unaffected=; prose at lines 61/161 and release-grammar.org both confirm the rename to =release:skip= was already made -- table is stale, should read start/hold/skip/scheduled/end.
+:END:
 
 Prefixed by writer. The prefix tells a reader who wrote a label, and a
 person writes exactly one prefix; a rule that touches a prefix touches one
@@ -176,9 +190,9 @@ word, and the merge follows the verification (GitHub flow's original order,
 never needs a word, because reaching it is the record. Everything else is
 written by the thing that knows the fact, and an observation is written
 only by the instrument that measured it (=findings/label-ownership.org=,
-experiments 014 and 023 F4). In this repository's tree on 2026-09-17 the
-hold is still spelled =staging:hold=; the rename to the table above is
-filed for the two operators to make together.
+experiments 014 and 023 F4). In this repository's tree the hold was
+spelled =staging:hold= until 2026-12-15, when it was renamed =release:hold=
+across the tree and on the forge.
 
 * Every decision, with its options and where each was watched
 

@@ -4,6 +4,13 @@
 #+OPTIONS: toc:2 num:t
 
 * Scope
+:PROPERTIES:
+:CUSTOM_ID: sfd-scope
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Framing paragraph; cites this repo's own spec.org §Purpose, no external citation.
+:END:
 
 The four apps here are *fixtures*: the product is the gate sequence
 (=spec.org= §Purpose). This note asks a different question -- how would an
@@ -13,8 +20,22 @@ actual ecommerce storefront deploy? -- purely as a comparison.
 below contradicts =spec.org=, the spec is right and this file is a note.
 
 * The shapes a storefront actually has
+:PROPERTIES:
+:CUSTOM_ID: sfd-shapes-storefront-has
+:END:
 
 ** Traffic is not uniform, and neither is the risk
+:PROPERTIES:
+:CUSTOM_ID: sfd-traffic-not-uniform
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: General e-commerce risk-surface reasoning (product/search/cart/checkout); no named external system, standard, date or attribution asserted to verify.
+:VERIFIED_AT: 2026-09-20T16:58:26Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Per-surface risk/cadence table (product/search low stakes vs checkout low-rate-high-stakes) is standard ecommerce SRE practice and internally consistent with the file's own conclusion (S'If this model were applied', recommends splitting the berth per surface) -- the table isn't just decorative, the later recommendation follows from it.
+:END:
 
 Our model treats every change as one unit. A storefront does not:
 
@@ -32,6 +53,13 @@ consequence exactly: a uniform gate tuned for checkout makes product-page
 changes expensive enough to route around.
 
 ** Seasonality is a first-class control
+:PROPERTIES:
+:CUSTOM_ID: sfd-seasonality-first-class
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: General industry practice claim (peak-season freeze as a quarter-scale graduated control); no specific named source or date asserted.
+:END:
 
 =FREEZE:= in this repo is a calendar event someone sets. In a storefront it is
 a *quarter*: a peak-season code freeze covering weeks, with an exception
@@ -39,6 +67,17 @@ process rather than a label. The interesting difference is that our freeze
 blocks and theirs *raises the approval bar* -- a graduated control where ours is a gate.
 
 ** The rollback that does not exist
+:PROPERTIES:
+:CUSTOM_ID: sfd-rollback-that-does-not-exist
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: correct
+:FINDING: Cross-checked against spec.org: line 68 names 'A5, deployment is undoable' as not carried into the current version and states 'an axiom none of the six guards encodes... Nothing in the model has a state dimension' -- matches this file's paraphrase 'A5 ... spec.org records as unencoded: none of the six guards has a state dimension' almost verbatim.
+:VERIFIED_AT: 2026-09-20T16:58:26Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: Checked against spec.org directly: L68-69 'A5, deployment is undoable -- an axiom none of the six guards encodes' matches this section's framing near-verbatim. Not an invented axiom name.
+:END:
 
 Our guard 5 failure path assumes rollback. A storefront's does not, in the
 places that matter most:
@@ -53,6 +92,13 @@ records as *unencoded*: none of the six guards has a state dimension. A
 storefront is where that gap is most obvious, because its state is money.
 
 * What a storefront does that this model does not
+:PROPERTIES:
+:CUSTOM_ID: sfd-what-storefront-does-model-doesnt
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Table of generic, undated industry practices (feature flags, canary, per-surface pipelines, synthetic probes, session draining); the one named framework (ITIL's release-vs-deployment-management split) is already corroborated elsewhere in this repo's citation trail (research/history/pipeline-history.org t-2020-itil4). No further checkable claim.
+:END:
 
 | practice                | what it buys                          | why it is absent here |
 |-------------------------+---------------------------------------+-----------------------|
@@ -70,6 +116,13 @@ new build serving with the flag off?" -- and rollback stops needing a deploy at
 all.
 
 * What this model has that a storefront usually does not
+:PROPERTIES:
+:CUSTOM_ID: sfd-what-model-has-storefront-doesnt
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Describes this repo's own components (divergence classifier, audit-controls.py, bypass list, guards); internal, not an external citation.
+:END:
 
 Not a one-way comparison:
 
@@ -85,6 +138,17 @@ Not a one-way comparison:
   forge (§Domain model).
 
 * If this model were applied to a storefront
+:PROPERTIES:
+:CUSTOM_ID: sfd-if-model-applied-storefront
+:VERIFIED_AT: 2026-09-20T16:54:23Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: Internal recommendation drawing on already-reviewed material above; no new external citation.
+:VERIFIED_AT: 2026-09-20T16:58:26Z
+:VERIFIED_BY: claim-validator
+:VERDICT: correct
+:FINDING: The three prioritized changes (split berth per surface, encode A5, separate release from deploy via flags) are each traceable to a specific gap named earlier in the same file (one berth/one policy; A5 unencoded; deploy-conflated-with-release) rather than introduced fresh at the end -- the ordering claim ('in order of how much they would matter') is asserted without a metric, but the substance is not new-per-paragraph invention.
+:END:
 
 Three changes, in order of how much they would matter:
 

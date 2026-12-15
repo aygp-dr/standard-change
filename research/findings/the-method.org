@@ -7,6 +7,13 @@ and the failure that made the step necessary. The steps are in the order
 they happened; the order is the finding.
 
 * Step 0: a spec that governs, and a status line that says nothing is built
+:PROPERTIES:
+:CUSTOM_ID: method-file
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: internal account of this repo's own build method (TLA+ references are to this repo's own module, tla/StandardChange.tla); no external citation to check.
+:END:
 
 =spec.org= is literate org-mode. It carries the tangle targets for the
 files that must agree with it (the router template, the labeller

@@ -2,6 +2,13 @@
 #+PROPERTY: header-args :mkdirp t
 
 * Why
+:PROPERTIES:
+:CUSTOM_ID: revid-file
+:VERIFIED_AT: 2026-09-20T16:52:39Z
+:VERIFIED_BY: citation-auditor
+:VERDICT: n/a
+:FINDING: internal finding about this repo's own reviewer/merger identity separation; no external citation to check.
+:END:
 
 Guard 4's first rung is a review by someone who is not the author. Today the
 proxy reviewer runs as the author's own token, so it cannot post an =APPROVED=
