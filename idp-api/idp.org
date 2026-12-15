@@ -1,4 +1,4 @@
-#+TITLE: The IDP, all in Emacs — org-mode as the store, elisp as the verbs, the agenda as the view
+#+TITLE: The IDP, all in Emacs -- org-mode as the store, elisp as the verbs, the agenda as the view
 #+SUBTITLE: The same contract as idp-api/openapi.yaml, with no HTTP in it
 #+AUTHOR: aygp-dr
 #+DATE: 2026-09-14
@@ -19,12 +19,12 @@ menu. Tangle with =C-c C-v t= to =idp.el=; run the demo with
 *What it keeps from the contract.* The three verbs and closure; the
 boundary; refusals with fact, cost, recovery and berth; no =complete()=,
 settlement takes observations and renders the verdict; the eviction rule
-from README §5b.
+from docs/design-notes.org §5b.
 
 *What it gives up, and says so.* The compare-and-swap that
 =change/schedule.sh= gets from a git ref. An org file in one Emacs is
 single-writer by construction, which is a weaker guarantee than CAS and a
-stronger one than a shared calendar — last-write-wins with two writers is
+stronger one than a shared calendar -- last-write-wins with two writers is
 exactly the failure the ref exists to prevent. This version is for one
 person driving the pipeline from one Emacs, and for showing what the store
 *looks like* when it is legible. It is not the store of record.
@@ -36,7 +36,7 @@ each with a timestamp range in the heading and the record in a property
 drawer; the drawer is what the agenda ignores and the verbs read.
 
 #+begin_example
-#+TITLE: standard-change — change schedule
+#+TITLE: standard-change -- change schedule
 * Boundary                                                        :open:
 * Changes
 ** #62  fix(pdp): give the unavailable-catalogue page a retry hint  :standard:
@@ -89,7 +89,7 @@ windows it blocks.
     (with-current-buffer buf
       (unless (derived-mode-p 'org-mode) (org-mode))
       (when (= (buffer-size) 0)
-        (insert "#+TITLE: standard-change — change schedule\n"
+        (insert "#+TITLE: standard-change -- change schedule\n"
                 "* Boundary                                                        :open:\n"
                 "* Changes\n"
                 "* Schedule\n")
@@ -162,7 +162,7 @@ match strings are the tags and properties above.
     (save-buffer)))
 #+end_src
 
-** Refusals — the product
+** Refusals -- the product
 
 The same four fields as the contract. In batch they print; in a session
 they land in a buffer the menu shows.
@@ -206,7 +206,7 @@ it is a function so the demo needs no network.
     (idp-org--change pr)))
 #+end_src
 
-** Verb 1 — reserve
+** Verb 1 -- reserve
 
 First-fit behind the last open window on the environment, or a named hour
 that must not clash. A named hour does not win a clash.
@@ -252,7 +252,7 @@ that must not clash. A named hour does not win a clash.
             (idp-org-ok "reserved" (cons "window" id) (cons "start" start) (cons "end" end)))))))))
 #+end_src
 
-** Verb 2 — activate (the scheduler's call)
+** Verb 2 -- activate (the scheduler's call)
 
 Every guard the org store can see, re-evaluated now: a window covers now,
 the boundary, one class, the berth. Gates and drafts live on the forge and
@@ -281,7 +281,7 @@ for.
         (idp-org-ok "activated" (cons "lease" (format "berth:%s" pr)) (cons "expires" (alist-get :END w)))))))
 #+end_src
 
-** Verb 3 — settle, with evidence
+** Verb 3 -- settle, with evidence
 
 #+begin_src emacs-lisp
 (defun idp-org-settle (pr claimed observations)
@@ -336,12 +336,12 @@ whose LIFECYCLE says it is deploying to production, and a merged one."
     (idp-org-ok "reaped" (cons "windows" n))))
 #+end_src
 
-** The boundary — and the eviction
+** The boundary -- and the eviction
 
 =freeze= and =emergency= are tags on the =Boundary= heading; the emergency
 names its change in a property. Declaring an emergency for a booked change
 while a standard or normal change holds the berth evicts the holder, per
-README §5b: it loses the berth, its window and its observations, keeps its
+docs/design-notes.org §5b: it loses the berth, its window and its observations, keeps its
 class, approval and head, and is not closed.
 
 #+begin_src emacs-lisp
@@ -387,7 +387,7 @@ class, approval and head, and is not closed.
                       (cons "evicted" (if ready "nobody held the berth" "nothing: the emergency is not booked; entry is blocked")))))))))
 #+end_src
 
-** The view — the agenda, and a one-key menu
+** The view -- the agenda, and a one-key menu
 
 The calendar view costs nothing: the windows are headings with ranges, so
 =org-agenda-list= over the store *is* the change calendar, freezes beside

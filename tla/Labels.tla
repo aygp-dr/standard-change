@@ -474,7 +474,7 @@ Converge(p) ==
                    badUnaffected>>
 
 (***************************************************************************)
-(* THE ESTATE CLOSES FOR AN EMERGENCY (README §5b). EstateGuard already     *)
+(* THE ESTATE CLOSES FOR AN EMERGENCY (docs/design-notes.org §5b). EstateGuard already     *)
 (* blocks entry. Evict(e, h): a declared, booked, ready itil:emergency      *)
 (* takes the berth from a non-emergency holder, who keeps nothing that was  *)
 (* about the staging it is losing and is NOT closed. Without               *)
