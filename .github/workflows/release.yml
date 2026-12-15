@@ -256,7 +256,7 @@ jobs:
       SCHEDULE_REMOTE: origin
     steps:
       - uses: actions/checkout@v4
-        with: {ref: main}
+        with: {ref: "${{ github.ref_name }}"}
       - name: close the window
         run: |
           case "${{ needs.production.result }}" in success) r=completed ;; *) r=failed ;; esac
