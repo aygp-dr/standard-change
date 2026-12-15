@@ -55,7 +55,7 @@ name alone.
 
 Every row in the `check` table below is a citation, not this skill's own
 invention: the level definitions are `aygp-dr/standard-change`'s
-`README.org`, "Levels of compliance"; the label-ownership rule is
+`docs/design-notes.org`, "Levels of compliance"; the label-ownership rule is
 `research/findings/label-ownership.org` (not `labels-are-the-only-channel.org`
 — that file is about uncoordinated concurrent writers racing on lifecycle
 labels, a different problem; `label-ownership.org` is the one that actually
@@ -66,7 +66,7 @@ distinction borrows the same discipline as that repo's own
 which of these a level's requirement came from, so a skeptical reader can go
 check the source instead of taking the skill's word for it.
 
-One of README.org's own table cells doesn't match what its reference
+One of the levels table's own cells doesn't match what its reference
 implementation actually built, confirmed against that repo's live label
 roster (`gh label list`) and its scripts, not just its prose. (Level 2's
 cell, `release:hold`, matches since 2026-12-15, when the reference repo
@@ -77,7 +77,7 @@ the base process".) Level 3's cell lists `release:schedule` alongside
 repo's label roster or scripts — booking a window is a script call
 (`change/schedule.sh block`), not a verb-label, so there is nothing named
 `release:schedule` to ever find. The `check` table below uses the names that
-actually exist rather than repeating README.org's cells verbatim; say so
+actually exist rather than repeating the table's cells verbatim; say so
 when reporting a level 2 or 3 verdict, since a reader who goes to verify
 against the literal table text will otherwise think this skill invented the
 correction.
@@ -98,7 +98,7 @@ correction.
 ## check
 
 Read-only. Reports which of the five documented levels
-(`aygp-dr/standard-change`'s `README.org`, "Levels of compliance") the repo
+(`aygp-dr/standard-change`'s `docs/design-notes.org`, "Levels of compliance") the repo
 actually supports — never "level 5" or anything past Estate; that isn't
 defined anywhere in the source repo, and claiming it would be inventing a
 standard rather than checking against one.
@@ -112,7 +112,7 @@ merely unverified.
 | 0 Base | `release:start`, `release:end`, `release:skip` exist | `gh label list` |
 | 1 Acknowledged | the participle labels (`release:started`/`release:ended`/`release:skipped`) exist AND at least one was actually applied to a real PR | labels, plus `gh pr list --state all --label release:started --limit 3` (etc.) |
 | 2 Held | a person-owned pause label exists and was applied at least once — only the level-0 verbs are fixed nomenclature, so this is a name the target repo chose itself (the reference repo's own is `release:hold`, renamed from `staging:hold` on 2026-12-15); look for it rather than assuming the literal string | same two-step pattern, once the label's actual name is found |
-| 3 Scheduled | `release:scheduled` exists and was applied at least once, AND a workflow file references a calendar or scheduler — don't also require `release:schedule` (no trailing "d"): README.org's table cell lists it, but no such label exists in that repo's own roster or scripts; booking a window there is a script call (`change/schedule.sh block`), not a verb-label | labels + PR history + `grep -l -i 'schedul\|calendar' .github/workflows/*.yml` |
+| 3 Scheduled | `release:scheduled` exists and was applied at least once, AND a workflow file references a calendar or scheduler — don't also require `release:schedule` (no trailing "d"): the levels table lists it, and the label exists on that repo's forge, but no script reads it yet; booking a window there is still a script call (`change/schedule.sh block`) | labels + PR history + `grep -l -i 'schedul\|calendar' .github/workflows/*.yml` |
 | 4 Estate | an `itil:*` label family exists, a `deploy:*`/environment-tier label family exists, and at least one workflow references a lock or berth mechanism | labels + PR history + workflow grep |
 
 Every level's verdict is one of three things, never collapsed to yes/no:

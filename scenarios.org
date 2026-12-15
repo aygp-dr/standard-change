@@ -1,4 +1,4 @@
-#+TITLE: standard-change — scenario catalogue
+#+TITLE: standard-change -- scenario catalogue
 #+SUBTITLE: The runs that exercise the labeller and the promotion pipeline
 #+AUTHOR: aygp-dr
 #+DATE: 2026-09-12
@@ -15,10 +15,10 @@ These are *not* a demo script. Scenario D4 below refuted the pipeline as
 specified at 0.2 and forced an amendment (§The gap D4 found). That is what the
 catalogue is for.
 
-Status: every scenario is [H] — written, none run. Nothing exists to run them
+Status: every scenario is [H] -- written, none run. Nothing exists to run them
 against yet.
 
-* Part A — labeller scenarios
+* Part A -- labeller scenarios
 
 The labeller runs =sync-labels: true=, so it *owns* =app:*= and
 =change:{standard,normal}=: it adds them and it takes them away. These
@@ -32,7 +32,7 @@ classic checker that cannot fail.
 | L3  | all four app dirs                           | four =app:*=, =itil:standard=            | full fan-out               |
 | L4  | =router/nginx.conf.tmpl= only               | =itil:normal=, *no* =app:*=              | normal with no group       |
 | L5  | =apps/plp/= and =.github/workflows/gate.yml= | =app:plp=, =itil:normal=                | normal wins over standard  |
-| L6  | =README.org= only                           | none                                       | no-op diff labels nothing  |
+| L6  | =README.md= only                            | none                                       | no-op diff labels nothing  |
 | L7  | =apps/pdp/fixtures/catalog.json=            | =app:pdp=                                  | non-source file still owns |
 | L8  | =gates/e2e.sh=                              | =itil:normal=                            | gate change is normal      |
 
@@ -62,12 +62,12 @@ L13 is the labeller's negative test. Per §Verification contract a checker that
 cannot fail is worse than none, and =sync-labels= is the single setting the
 whole ownership claim rests on.
 
-* Part B — deployment sequences
+* Part B -- deployment sequences
 
 Notation: =PR-A1= is the first PR against app =A=. "holds" means carrying
 =deploy:staging=.
 
-** D1 — several changes to the same app, in sequence
+** D1 -- several changes to the same app, in sequence
 
 Three PRs, all touching =apps/pdp/=. The point is the queue and the rebase loop.
 
@@ -83,10 +83,10 @@ Three PRs, all touching =apps/pdp/=. The point is the queue and the rebase loop.
 |    8 | rebase PR-P2 onto main, re-add label      | claims staging                                                      |
 
 *Assertion:* at no point do two PRs carry =deploy:staging=, and step 7 is
-refused. Step 7 is the whole reason guard 0 exists — without it PR-P2 deploys a
+refused. Step 7 is the whole reason guard 0 exists -- without it PR-P2 deploys a
 =apps/pdp/= tree that predates P1 and silently reverts it.
 
-** D2 — mixed apps
+** D2 -- mixed apps
 
 | step | action                                              | expected                                       |
 |------+-----------------------------------------------------+------------------------------------------------|
@@ -95,7 +95,7 @@ refused. Step 7 is the whole reason guard 0 exists — without it PR-P2 deploys 
 |    3 | =deploy:staging= on PR-M1                           | claims; =groups.sh= prints exactly =core plp=  |
 |    4 | staging deploys                                     | core + plp from PR SHA; pdp + checkout from production SHA |
 |    5 | e2e runs                                            | core and plp journeys, *plus* =tests/e2e/= cross-app journeys touching them |
-|    6 | =deploy:staging= on PR-M2                           | =blocked:queue= — staging is global, not per-app |
+|    6 | =deploy:staging= on PR-M2                           | =blocked:queue= -- staging is global, not per-app |
 
 *Assertion:* step 4's untouched groups serve the /production/ SHA, not the PR
 SHA. This is the mixed-app trap: if the deploy script rebuilds all four from
@@ -106,7 +106,7 @@ and the cross-app journeys prove nothing.
 singleton by design; disjointness is not a safe exception while the four apps
 share one router and one mock backend.
 
-** D3 — break glass, nothing in progress
+** D3 -- break glass, nothing in progress
 
 | step | action                                              | expected                                              |
 |------+-----------------------------------------------------+-------------------------------------------------------|
@@ -114,8 +114,8 @@ share one router and one mock backend.
 |    2 | =deploy:production= added directly                  | guard 4: no =staging:passed=, but =itil:emergency= present → needs approval |
 |    3 | no approving review yet                             | *refused*, error names the missing approval           |
 |    4 | change authority approves; re-label                 | guard 2 re-checked on head SHA → proceeds             |
-|    5 | =gate-selftest= red on that SHA                     | *refused* — guard 2 has no emergency bypass           |
-|    6 | gates green; freeze event active on the calendar    | proceeds — a FREEZE does not block an emergency       |
+|    5 | =gate-selftest= red on that SHA                     | *refused* -- guard 2 has no emergency bypass           |
+|    6 | gates green; freeze event active on the calendar    | proceeds -- a FREEZE does not block an emergency       |
 |    7 | production deploy, health check passes              | =production:healthy=, PIR records the staging bypass  |
 |    8 | merge, release                                      | queue untouched (it was never claimed)                |
 
@@ -128,7 +128,7 @@ discouraged.
 the merge-base divergence from main. An emergency with no PIR is
 indistinguishable from an accident after the fact.
 
-** D4 — emergency interrupts a standard change already in staging
+** D4 -- emergency interrupts a standard change already in staging
 
 The scenario the catalogue was written for.
 
@@ -136,21 +136,21 @@ The scenario the catalogue was written for.
 |------+-----------------------------------------------------------+-------------------------------------------------------------|
 |    1 | PR-S holds staging, =staging:passed= on SHA =s1=          | =deploy:production= added by promote                        |
 |    2 | Incident. PR-E opened with =itil:emergency=             | labeller sets =app:*=; PR-E does *not* request staging      |
-|    3 | =deploy:production= on PR-E                               | guard 1 not consulted — the emergency path never touches the staging queue |
+|    3 | =deploy:production= on PR-E                               | guard 1 not consulted -- the emergency path never touches the staging queue |
 |    4 | both PRs now hold =deploy:production=                     | =concurrency: production, cancel-in-progress: false= serializes them |
 |    5 | PR-E deploys, healthy, *merges to main*                   | main now contains the hotfix                                |
-|    6 | PR-S is now =BEHIND= main — *but it already passed staging* | ← see below                                               |
+|    6 | PR-S is now =BEHIND= main -- *but it already passed staging* | ← see below                                               |
 
 *This is where 0.2 as specified was wrong.* Guard 0 runs in =queue.sh claim=,
 at staging-request time. At step 6 PR-S never re-requests staging: it already
 holds =staging:passed= from SHA =s1= and already has =deploy:production=.
 Nothing in the specified pipeline re-examines its relationship to =main= after
 =main= moves. PR-S deploys a tree that predates the hotfix and *silently
-reverts the emergency fix* — while every gate is green, because =s1='s gates
+reverts the emergency fix* -- while every gate is green, because =s1='s gates
 were green and no push invalidated them.
 
 The SHA binding does not help: it invalidates =staging:passed= when the *PR*
-moves, and here the PR did not move — =main= did.
+moves, and here the PR did not move -- =main= did.
 
 *Assertion (post-amendment):* at step 5, merging PR-E removes =staging:passed=
 and =deploy:production= from every open PR now behind main, including PR-S, and
@@ -161,7 +161,7 @@ before it can reach production.
 tree nobody has tested; its previous staging pass describes a tree that no
 longer exists.
 
-** D5 — emergency during another emergency
+** D5 -- emergency during another emergency
 
 | step | action                                    | expected                                                 |
 |------+-------------------------------------------+----------------------------------------------------------|
@@ -173,7 +173,7 @@ longer exists.
 production deploy mid-flight leaves an indeterminate estate, which is worse
 than a queue.
 
-** D6 — health check catches a silent deploy failure
+** D6 -- health check catches a silent deploy failure
 
 | step | action                                              | expected                          |
 |------+-----------------------------------------------------+-----------------------------------|
@@ -182,10 +182,10 @@ than a queue.
 |    3 | =x-build-sha= compared to head SHA                  | mismatch → exit 7 → rollback, PIR |
 
 *Assertion:* step 2 alone passes. A health check that only asserts 200 signs
-off on a deploy that never happened — this scenario is the negative test for
+off on a deploy that never happened -- this scenario is the negative test for
 guard 5 and the reason =x-build-sha= is mandatory on both targets.
 
-** D7 — the queue frees on failure
+** D7 -- the queue frees on failure
 
 | step | action                                | expected                                        |
 |------+---------------------------------------+-------------------------------------------------|
@@ -195,9 +195,9 @@ guard 5 and the reason =x-build-sha= is mandatory on both targets.
 *Assertion:* step 2 must not happen. A failed change that holds the queue
 indefinitely is a denial of service on the pipeline. Open: whether
 =staging:failed= auto-removes =deploy:staging=, or a stale-claim sweep mirrors
-the 60-minute lock rule. Not decided at 0.2 — see =spec.org= §Open items.
+the 60-minute lock rule. Not decided at 0.2 -- see =spec.org= §Open items.
 
-** D8 — labeller and deployment interact
+** D8 -- labeller and deployment interact
 
 | step | action                                                  | expected                                    |
 |------+---------------------------------------------------------+---------------------------------------------|
@@ -209,10 +209,10 @@ the 60-minute lock rule. Not decided at 0.2 — see =spec.org= §Open items.
 tree the PR no longer contains. The manifest shrank; the environment must
 follow, or staging drifts from the change it claims to be testing.
 
-** D9 — a change deploys outside its release window
+** D9 -- a change deploys outside its release window
 
 Run live 2026-09-13 at 22:37Z against *#44*, whose reservation is
-=CHG-20260914T0900-44.1= — *the following morning at 09:00Z*. Eleven hours out.
+=CHG-20260914T0900-44.1= -- *the following morning at 09:00Z*. Eleven hours out.
 
 *** What refused, and what did not
 
@@ -229,13 +229,13 @@ Run live 2026-09-13 at 22:37Z against *#44*, whose reservation is
 | =targets/node/deploy.sh= | no |
 | =change/soak.sh= | no |
 | =change/guard4.sh= | no |
-| =change/settle.sh= | yes — at the END, to redline the window |
+| =change/settle.sh= | yes -- at the END, to redline the window |
 
 So guard 3 exists at exactly one site, on an *advisory* path. =preflight= is a
 checklist a person runs; nothing downstream re-asks, and =settle= only reads the
 schedule to close a window it assumes was honoured. A caller who skips
-=preflight= — or whose =preflight= exit code is discarded, which is the shape of
-every =cmd | sed= bug in this repo — deploys outside every window and no guard
+=preflight= -- or whose =preflight= exit code is discarded, which is the shape of
+every =cmd | sed= bug in this repo -- deploys outside every window and no guard
 notices.
 
 *** The worse finding: =queue.sh claim= reports success having done nothing
@@ -271,7 +271,7 @@ and =queue.sh= answers about a state it never verified it was asked about.
 
 *** Decision: 1 is DEFERRED. 2 and 3 are defects.
 
-*Deferred — guard 3 on the deploy path.* A person reads the calendar, sees
+*Deferred -- guard 3 on the deploy path.* A person reads the calendar, sees
 their window, and deploys. =preflight= is the checklist they run, and a
 checklist a human follows is a real control; enforcing the window a second time
 inside every target would be a second implementation of guard 3, which is the
@@ -281,7 +281,7 @@ divergence.
 
 *The trigger that forces the revisit:* *the first deployment initiated by
 automation rather than by a person.* At that moment nothing reads the calendar
-at all — there is no checklist, and =preflight='s exit code is advice nobody
+at all -- there is no checklist, and =preflight='s exit code is advice nobody
 receives. Any of these counts: a workflow that calls a target directly, a
 scheduled job, an agent driving =deploy.sh= unattended, or =change/activate.sh=
 being revived.
@@ -301,7 +301,7 @@ down so nobody rediscovers it and treats it as one.
 
 Nothing was deployed. The berth was not taken; the estate was untouched.
 
-** D10 — pre-authorised auto-scheduling. SPECIFIED, NOT BUILT.
+** D10 -- pre-authorised auto-scheduling. SPECIFIED, NOT BUILT.
 
 *Read this before assuming any of it exists.* Nothing in this repo
 auto-schedules anything. Every window on the calendar today was booked by a
@@ -317,7 +317,7 @@ does not read the surrounding repo as more capable than it is.
 =docs/adr/0003= says scheduling is owned by a person and there is no
 auto-scheduler. That is over-broad rather than wrong, and ITIL supplies the
 correction: *a standard change is PRE-AUTHORISED BY DEFINITION.* Booking one is
-not a scheduler exercising judgement — it is honouring an authorisation granted
+not a scheduler exercising judgement -- it is honouring an authorisation granted
 once, when the change model was accepted. The judgement is in the model, not in
 the booking.
 
@@ -325,7 +325,7 @@ So the scope is narrow and must stay narrow: *book pre-authorised, demonstrably
 low-risk changes; never deploy, never merge, never choose an hour a person
 asked for.*
 
-*** Eligibility — every condition must hold
+*** Eligibility -- every condition must hold
 
 Each is here because its absence broke something during the grind:
 
@@ -336,7 +336,7 @@ Each is here because its absence broke something during the grind:
 | not a draft | the author's own statement, and the one input the pipeline does not second-guess |
 | exactly one =app:*= group | blast radius of one. =shared/**= fans out to four and is not low risk whatever its diff looks like |
 | touches no =gates/ change/ targets/ router/ shared/ sim/ tla/ .github/= | control-plane changes alter how every FUTURE change is verified; proven by use across later deployments, never by a booking |
-| holds no open window | a change with two reservations double-books the berth against itself — observed twice on 2026-09-13 |
+| holds no open window | a change with two reservations double-books the berth against itself -- observed twice on 2026-09-13 |
 | the estate is open | pre-authorisation is *not* an exemption from a freeze. Only =itil:emergency= is |
 
 Anything failing any condition is *reported and left alone*, never forced.
@@ -359,13 +359,13 @@ driven, reap it, re-book. See =research/findings/time-spent.org=.
 *An implementation is only worth it if that cost is measured first.* 001 should
 build the harness before the scheduler.
 
-** D11 — a branch old enough cannot be verified at all
+** D11 -- a branch old enough cannot be verified at all
 
 Hit live on *#2 =feat/pdp-price== at 23:18Z, seven minutes into its window.
 
 =gates/preflight.sh 2= → *exit 1*: twelve check runs not passing on =47518d6=,
 because CI has not scheduled a job since issue #34. The documented fallback is a
-host-measured =local/= status from =gates/report.sh= — and *that script does not
+host-measured =local/= status from =gates/report.sh= -- and *that script does not
 exist in the branch's tree*. It was added in =06fc71f=; #2 is *81 commits
 behind* its merge base.
 
@@ -379,7 +379,7 @@ evidence is not in this build.*
   PR head. That refusal was added the same afternoon, after it gated =main=
   while printing a line that read as though it had gated #42.
 - Rebasing is the real fix, but it moves the head, voiding the approval and any
-  status it might earn — and 81 commits does not fit inside a ten-minute window.
+  status it might earn -- and 81 commits does not fit inside a ten-minute window.
 
 *** What this is a case of
 
@@ -399,8 +399,8 @@ Not obvious, and worth stating rather than inventing:
 1. =report.sh= could run from =main= against a named worktree, with the head
    check comparing the WORKTREE's head to the PR's rather than its own. That
    makes the reporter portable across branch ages, at the cost of it no longer
-   being obvious which tree produced a result — the field that says so becomes
-   load-bearing.
+   being obvious which tree produced a result -- the field that says so becomes
+   essential.
 2. Or guard 0 could refuse earlier and louder: "you are N commits behind and
    cannot be verified until you rebase" is a better message at booking time
    than exit 1 at activation time.
@@ -410,12 +410,12 @@ Not obvious, and worth stating rather than inventing:
 *Nothing is implemented.* #2 forfeited its window, the estate was untouched, and
 the finding is recorded rather than worked around.
 
-** D12 — a scheduler that books faster than anything drives
+** D12 -- a scheduler that books faster than anything drives
 
 Self-inflicted on 2026-09-13 and worth keeping.
 
 A five-minute loop was given: /if no window covers now, book the next approved
-unscheduled PR/. It fired every tick, booked one, and drove none — and each
+unscheduled PR/. It fired every tick, booked one, and drove none -- and each
 booking took next-available, which chained forward. *Twenty-five windows on
 2026-09-19*, with #6, #28 and #42 repeating every thirty minutes.
 
@@ -423,10 +423,10 @@ The bug is not the rate. *Booking and driving have to be the same loop.* A loop
 that can do one without the other will fill the calendar indefinitely, and every
 individual booking looks correct.
 
-The tell was visible on the dashboard immediately — a wall of identical future
-rows — which is the second time the board surfaced something no script noticed.
+The tell was visible on the dashboard immediately -- a wall of identical future
+rows -- which is the second time the board surfaced something no script noticed.
 
-** D13 — settlement reported a merge that did not happen
+** D13 -- settlement reported a merge that did not happen
 
 Hit live on *#40* at 00:44Z, and it is the finding that justifies the whole
 manual overlay: *an autonomous loop would have reported seven successes that
@@ -451,7 +451,7 @@ a =main= without it and reverts it on promotion. Reached by a script that
 reported the opposite, with every downstream step destroying the working state
 that would have shown it.
 
-Same shape as the =gate | sed= defect the same afternoon — a step failed, its
+Same shape as the =gate | sed= defect the same afternoon -- a step failed, its
 status was never checked, the summary asserted the opposite. *Settlement is the
 one place that must never do this.*
 
@@ -459,8 +459,8 @@ one place that must never do this.*
 
 #40 and #44 each add one row to =apps/core='s =PANELS= object literal. #44
 landed at 00:22, #40 tried at 00:44. The agent that scaffolded the twenty tiny
-PRs had already written this down — /"PANELS is a seam that admits one change at
-a time"/ — and capped core at four changes because of it. *The warning existed
+PRs had already written this down -- /"PANELS is a seam that admits one change at
+a time"/ -- and capped core at four changes because of it. *The warning existed
 and nothing consumed it.*
 
 *** Two oracles I got wrong while diagnosing
@@ -470,7 +470,7 @@ Recorded because the diagnosis was nearly as instructive as the defect:
 1. I reported all seven changes as "not on main" using
    =git merge-base --is-ancestor=. *GitHub squash-merges*, so a branch SHA is
    never an ancestor even when the change landed. Six had shipped fine. The
-   right oracle is the CONTENT — =PANELS= on main had =/account= and not
+   right oracle is the CONTENT -- =PANELS= on main had =/account= and not
    =/cart=.
 2. I twice called a rebase failure a "conflict" without reading git's message.
    One was a *dirty index* in a worktree; one was my own lookup matching two
@@ -484,7 +484,7 @@ Recorded because the diagnosis was nearly as instructive as the defect:
 whose build IS on main is named in the message, because that is the action the
 operator needs and it is not obvious under pressure.
 
-** D14 — a deliberately broken change, and the window that expired refusing it
+** D14 -- a deliberately broken change, and the window that expired refusing it
 
 Injected on purpose on *#56* (=tiny/plp-no-category-label=) at 02:2xZ. *Not to be
 fixed.* The point was to watch the pipeline refuse, and to watch the
@@ -492,12 +492,12 @@ change-control window lapse while it was refused.
 
 *** The injection, and what it took to make one
 
-First attempt: change the copy the PR exists to change — =(no category)= became
+First attempt: change the copy the PR exists to change -- =(no category)= became
 =BROKEN-ON-PURPOSE=. *24 tests passed.*
 
 That is the finding, and it arrived before the scenario did. *#56's own change is
 asserted by nothing.* The PR could ship inverted and no gate would notice, and
-several of the twenty scaffolded changes are probably in the same position — a
+several of the twenty scaffolded changes are probably in the same position -- a
 one-line copy tweak whose only verification is that the file still parses.
 
 To get a failure at all, the break had to hit a *pre-existing* assertion:
@@ -508,13 +508,13 @@ fail.* The change under test is untestable; the app's identity is not.
 
 1. *A change whose diff is covered by no assertion is a change the pipeline
    cannot judge.* Every gate is green and the verdict means nothing. This is the
-   =gate-selftest= rule — a suite that cannot fail produces no verdict — applied
+   =gate-selftest= rule -- a suite that cannot fail produces no verdict -- applied
    to a single change rather than to a suite.
 2. *The refusal must come from CI's own verdict on THIS head*, not from a local
    run, and not from a stale run: see D15 below on superseded check runs.
 3. *A refused change must still lose its window.* Refusal is not a hold. The
    reaper closes it =expired=, =change:scheduled= comes off, and the change is
-   left approved-and-unbooked — eligible, not failed, and owed nothing.
+   left approved-and-unbooked -- eligible, not failed, and owed nothing.
 
 *** The validation, stated as a test the rebuild must pass
 
@@ -526,16 +526,16 @@ fail.* The change under test is untestable; the app's identity is not.
 : AND    change:scheduled is cleared and the change stays approved
 
 A rebuild that ships a change with red tests has failed. A rebuild that marks
-the lapsed window =failed= has also failed — nothing was attempted, so nothing
+the lapsed window =failed= has also failed -- nothing was attempted, so nothing
 failed.
 
-** D15 — superseded check runs counted as current
+** D15 -- superseded check runs counted as current
 
 Found at 01:57Z, minutes after Actions came back, and it would have blocked all
 sixteen queued changes.
 
 GitHub keeps *every* check run attached to a SHA. The billing-era runs from
-23:20 — one =failure=, three =skipped= — were still there beside three fresh
+23:20 -- one =failure=, three =skipped= -- were still there beside three fresh
 successes, and guard 2 reported =4 not passing, self-test 3= on a commit whose
 gates were entirely green.
 
@@ -545,7 +545,7 @@ been replaced. Fixed in all five queries across =gates/preflight.sh= and
 
 : group_by(.name) | map(max_by(.started_at))
 
-Companion to /did not run is not red/ — the same rule about a different axis.
+Companion to /did not run is not red/ -- the same rule about a different axis.
 *Unreachable is not falsified; superseded is not current.*
 
 *** Why it matters for 001
@@ -553,10 +553,10 @@ Companion to /did not run is not red/ — the same rule about a different axis.
 Both rules exist because a check run has three independent properties the API
 flattens into one field: *did it run*, *when did it run*, and *what did it
 conclude*. Any rebuild that reads =conclusion= alone will reproduce both defects,
-and both are silent — they refuse changes that should pass, so nothing breaks
+and both are silent -- they refuse changes that should pass, so nothing breaks
 loudly enough to investigate.
 
-** D16 — the driver walked past a refusal into production
+** D16 -- the driver walked past a refusal into production
 
 02:12Z, on *#54*. Guard 4 printed =NOT authorized= and the change was deployed
 to the idle colour and the front cut over to it anyway.
@@ -577,13 +577,13 @@ to replace it.* Knowing the rule did not prevent writing the code. The shape is
 too ordinary: piping a command to trim its output is the obvious thing to type,
 and it silently converts a guard into a print statement.
 
-Four more instances were in the same file — the soak, the UAT, the idle-colour
+Four more instances were in the same file -- the soak, the UAT, the idle-colour
 e2e, and the staging walk. All five now capture the output, test the status, and
 print afterwards.
 
 *** What guard 4 was actually refusing
 
-=staging:uat= — *the label was absent while the observation record existed.*
+=staging:uat= -- *the label was absent while the observation record existed.*
 Guard 4 checks both on purpose: the record proves a measurement was taken, the
 label proves nobody has since withdrawn acceptance. A missing label with a
 present record means somebody withdrew it, and the guard is right to refuse.
@@ -593,22 +593,22 @@ So the guard was correct, its verdict was correct, and the driver ignored it.
 *** Recovery, and what it cost
 
 Production was rolled back to =9583730= (#53, merged and authorized). #54's
-change is one CSS rule, so the blast radius was nil — but the estate served an
+change is one CSS rule, so the blast radius was nil -- but the estate served an
 *unmerged, unauthorized* build for roughly ninety seconds, and nothing in the
 pipeline would have said so. The driver reported the cutover as success.
 
 *** For 001
 
 A rebuild must not be able to express this. Any step whose verdict gates a later
-step has to be *unpipeable* — the runner captures, tests, then formats. Stated
+step has to be *unpipeable* -- the runner captures, tests, then formats. Stated
 as a rule: *formatting happens after the verdict is in hand, never in the same
 expression that produces it.*
 
-** D17 — guard 0 has never fired, because the forge never says BEHIND
+** D17 -- guard 0 has never fired, because the forge never says BEHIND
 
 *Measured 2026-09-14, after 163 commits landed on =main= in one night.*
 
-=change/queue.sh= implements guard 0 — /up to date with main/ — and the whole
+=change/queue.sh= implements guard 0 -- /up to date with main/ -- and the whole
 of its behind-detection sits inside one condition:
 
 : state=$(gh pr view "$pr" --json mergeStateStatus -q .mergeStateStatus)
@@ -616,8 +616,8 @@ of its behind-detection sits inside one condition:
 :     ... ./change/divergence.sh ... inert | pipeline | artifact ...
 : fi
 
-The careful part — classifying what landed under you, granting the berth for an
-=inert= docs merge and refusing for =pipeline= or above — only executes when the
+The careful part -- classifying what landed under you, granting the berth for an
+=inert= docs merge and refusing for =pipeline= or above -- only executes when the
 forge returns exactly =BEHIND=.
 
 *It never has.* Across the repository's life:
@@ -628,21 +628,21 @@ forge returns exactly =BEHIND=.
 | PRs that got the =`main` moved by a <class>= refusal | *0* |
 | open PRs reporting =BEHIND= after 163 commits to main | *0 of 14* |
 
-The 14 were measured directly: 8 =CLEAN=/=UNSTABLE=, 6 =DIRTY=, none =BEHIND= —
+The 14 were measured directly: 8 =CLEAN=/=UNSTABLE=, 6 =DIRTY=, none =BEHIND= --
 while every one of them was demonstrably behind trunk.
 
 *** Why
 
-=main= has branch protection with =required_status_checks.strict = true= — the
-"require branches to be up to date" flag — but =contexts: []= and =checks: []=.
+=main= has branch protection with =required_status_checks.strict = true= -- the
+"require branches to be up to date" flag -- but =contexts: []= and =checks: []=.
 Strict mode with nothing required. GitHub appears to compute =BEHIND= only when
 there is a required check for being up-to-date to gate, so with an empty list
-the state is simply never produced. *[H] — inferred from the observation and the
+the state is simply never produced. *[H] -- inferred from the observation and the
 configuration; not verified by adding a required check and re-measuring.*
 
 *** Why it matters more than it looks
 
-This is class 7 — /a check that cannot fail produces no verdict/ — and it is the
+This is class 7 -- /a check that cannot fail produces no verdict/ -- and it is the
 *second measured instance in the same repository*, which is the finding. The
 first is guard 6: =gates/production-first.sh=, 484 runs, never once triggered by
 a label. Two guards, both carefully written, both reasoned about in ADRs, and
@@ -654,7 +654,7 @@ Reviewing the guard body finds nothing, because there is nothing wrong with it.
 
 *** What is NOT dead
 
-=change/divergence.sh= is still reachable — =change/release.sh= (guard 4b at the
+=change/divergence.sh= is still reachable -- =change/release.sh= (guard 4b at the
 merge) fires on =BEHIND= *or* =DIRTY=, and =DIRTY= does occur. So the classifier
 runs; it is guard 0's entry to it that is unreachable.
 
@@ -662,30 +662,30 @@ runs; it is guard 0's entry to it that is unreachable.
 
 A pipeline cannot be graded on whether its guards are written correctly. It must
 be graded on *whether each guard has ever refused anything, and if not, why not*.
-A guard with zero lifetime refusals is a hypothesis, not a control — and the
+A guard with zero lifetime refusals is a hypothesis, not a control -- and the
 question to ask of it is not "is the logic right" but "can the oracle it reads
 ever emit the value it tests for".
 
-** D18 — an approved change is refused on entry to staging by the acceptance it did not update
+** D18 -- an approved change is refused on entry to staging by the acceptance it did not update
 
 *Observed 2026-09-14 on the mini, with =gates/uat.sh= on the day it was written.*
 
 The case a change calendar cannot see, and the reason automating one is
 harder than it looks. A change alters the flow or the navigation of the
-storefront — #71 makes "Ready to continue to payment." a link; #40 and #52
+storefront -- #71 makes "Ready to continue to payment." a link; #40 and #52
 give the cart page a cart. Its unit tests are green, its reviewer approved
-it, its window is booked. On entry to staging the *acceptance* suite — the
-browser journey pinned as it was last accepted — refuses it, because nobody
+it, its window is booked. On entry to staging the *acceptance* suite -- the
+browser journey pinned as it was last accepted -- refuses it, because nobody
 told the acceptance that the flow was going to change.
 
 *** What each layer does
 
 | layer | what it says | right? |
 |-------+--------------+--------|
-| gates (lint, test, e2e) | green on the head | yes — nothing it measures changed |
-| review | approved | yes — the change is what was asked for |
-| schedule | window booked, berth claimed at activation | yes — every guard passed at the claim |
-| =gates/uat.sh= on staging | *REFUSED: the journey is not what was accepted* | *yes* — acceptance is a record of what was accepted, and the flow is different |
+| gates (lint, test, e2e) | green on the head | yes -- nothing it measures changed |
+| review | approved | yes -- the change is what was asked for |
+| schedule | window booked, berth claimed at activation | yes -- every guard passed at the claim |
+| =gates/uat.sh= on staging | *REFUSED: the journey is not what was accepted* | *yes* -- acceptance is a record of what was accepted, and the flow is different |
 | the window | spent; the berth is released; the change goes back to needing a window | correct, and expensive |
 
 The refusal is the pipeline working. The cost is that the window was spent
@@ -696,7 +696,7 @@ thing that will refuse it runs only against a deployed estate.
 *** What was actually observed
 
 PR #71 (=fc2ee1b=) deployed to block 1 and =gmake uat url=http://127.0.0.1:9010=
-refused it in 1.1 s — but at the *category page*, not at the payment link
+refused it in 1.1 s -- but at the *category page*, not at the payment link
 the PR changes. The branch predates plp's named product links, so the first
 page that differed from acceptance was one the PR never touched. Two lessons
 in one run:
@@ -716,14 +716,14 @@ navigation also changes =gates/uat/journey.spec.mjs=, and the reviewer reads
 the two diffs together: what the code does, and what a person will now
 accept. Then the suite is green on staging for the right reason, and the
 window is spent deploying rather than discovering. This is a review
-convention, not a guard — a guard would need to know which PRs change the
+convention, not a guard -- a guard would need to know which PRs change the
 flow, and the honest answer is "the ones whose acceptance diff is empty and
 should not be", which only a reviewer can judge.
 
 For an automated change calendar the consequence is plain: a booked, green,
 approved change can still forfeit its window on entry to staging, so the
 calendar must model *forfeit on entry* as an ordinary outcome, not an
-incident — which =schedule.sh close <id> failed= and the reaper already do.
+incident -- which =schedule.sh close <id> failed= and the reaper already do.
 What the calendar cannot do is prevent it; only the PR can.
 
 *** Reproducing
@@ -751,25 +751,25 @@ and amended there rather than left as a note:
   §Promotion pipeline §Guard 4b.
 - *Generalization.* Guards evaluated at request time expire. Any guard whose
   subject can change after it is checked must be re-checked at the moment it is
-  relied on — guard 0 at claim time is a convenience, guard 4b is the real one.
+  relied on -- guard 0 at claim time is a convenience, guard 4b is the real one.
 
 * Running
 
-[H] — none of this runs yet. When it does, these belong in
+[H] -- none of this runs yet. When it does, these belong in
 =experiments/002-pipeline-scenarios/= as a harness driving a scratch repo with
 the workflows installed, one scenario per numbered run, with the observed label
 timeline recorded per step. The labeller scenarios (Part A) are cheap enough to
 run on every change to =.github/labeler.yml=; Part B needs a disposable repo
 and is a promotion-time check.
 
-** D18 — 100 PRs under two release policies, and four kinds of degraded infrastructure
+** D18 -- 100 PRs under two release policies, and four kinds of degraded infrastructure
 
 *Run 2026-09-14, =sim/grind100.py=, 100 changes, one berth, seed 20260914.*
 
 Two questions were asked together and they have different kinds of answer. The
-first — /should =release:start= just deploy, with the calendar demoted to a
-warning?/ — is a POLICY choice. The second — /what can still reach production
-when infrastructure is missing?/ — is not a choice at all: it falls out of which
+first -- /should =release:start= just deploy, with the calendar demoted to a
+warning?/ -- is a POLICY choice. The second -- /what can still reach production
+when infrastructure is missing?/ -- is not a choice at all: it falls out of which
 guard reads which component.
 
 *** The matrix
@@ -786,18 +786,18 @@ guard reads which component.
 The advisory window changes *exactly one row*. With the calendar gone the spec
 policy ships nothing, because guard 3 abstains and abstaining blocks; the
 advisory policy ships 98. Everywhere else the two policies are identical to the
-change. So "demote the calendar to a warning" is not a general loosening — it is
+change. So "demote the calendar to a warning" is not a general loosening -- it is
 a fix for one failure mode, and it should be argued on that basis.
 
 *** Staging can be gone and nobody noticed
 
 92 of 100 ship with staging down, *under both policies*, and this was not
-designed — it was discovered by running it. Guard 4 reads an OBSERVATION RECORD
+designed -- it was discovered by running it. Guard 4 reads an OBSERVATION RECORD
 naming a build, not the live staging environment (=gates/e2e.sh=: "it stays true
 about the SHA it names"). 94 changes already had a record naming their head, so
 the environment being gone was irrelevant. The 6 that failed had no record yet.
 
-What is lost when staging dies is the ability to produce NEW observations — not
+What is lost when staging dies is the ability to produce NEW observations -- not
 the ability to use old ones. That is the difference between a pipeline that
 checks *evidence* and one that checks *traversal*, and it is worth stating
 because it is the strongest argument in the design.
@@ -814,14 +814,14 @@ hope. This is the one row where "we must push anyway" has no safe answer.
 
 0 of 100. Every verdict, every observation record, every label and the change
 schedule itself live in one system. When it cannot answer, nothing is
-falsified — everything is INDETERMINATE, and indeterminate blocks. Correct
+falsified -- everything is INDETERMINATE, and indeterminate blocks. Correct
 behaviour, and a concentration of risk that no guard can mitigate because the
 guards are stored there too.
 
 *** The berth is a queue, not a rejection
 
 26 block events across 100 changes, and *all 98 eligible changes still shipped*
-— a blocked change waits and is re-offered rather than being dropped. The
+-- a blocked change waits and is re-offered rather than being dropped. The
 refusal names the holder ("coordinate with the holder (CHG-0083)"), which
 =blocked:queue= as a bare label never did. Naming the holder is what turns a
 refusal into a handoff.
@@ -830,24 +830,24 @@ refusal into a handoff.
 
 The first run reported =blocked-berth 0= for every policy and every infra
 state. The loop completed each change inside its own iteration, so the berth
-was never held when the next change asked — a queue with no queueing in it,
+was never held when the next change asked -- a queue with no queueing in it,
 reporting the berth as frictionless. Deployments now take time (one slot,
 three for a control-plane change) and the contention appears. A simulation that
 cannot exhibit the constraint it was built to study will report that the
 constraint costs nothing.
 
-** D19 — 80% deploy success, a 1% unhealthy production, and the cost of rolling forward
+** D19 -- 80% deploy success, a 1% unhealthy production, and the cost of rolling forward
 
 *Run 2026-09-14, =sim/grind100.py=, 100 changes x 40 seeds, one berth.*
 Deployments succeed 80% of the time; 1% of cutovers are observed unhealthy by
 guard 5. Production is observable throughout. Rollback is assumed always to
-work — it is a front switch, not a deploy.
+work -- it is a front switch, not a deploy.
 
 *** Two failure kinds, and they are not the same event
 
 | kind | rate | who catches it | what production saw |
 |------+------+----------------+---------------------|
-| staging refuses the deploy | 20% | the gate | *nothing* — it never got there |
+| staging refuses the deploy | 20% | the gate | *nothing* -- it never got there |
 | guard 5 observes unhealthy | 1% of cutovers | the estate, after the fact | the bad build |
 
 25 of 100 were caught at staging in a representative run. That is the pipeline
@@ -876,7 +876,7 @@ And the hotfix is not privileged: 6 of 37 failed their own gate, because
 =itil:emergency= does not bypass guard 2. While that is happening, production
 is still serving the bad build.
 
-*The rule this suggests:* roll forward only when rollback is impossible —
+*The rule this suggests:* roll forward only when rollback is impossible --
 a schema migration, a consumed message, anything that made the previous build
 un-runnable. "We will just fix it forward" is a choice to keep production
 unhealthy for 2.3x longer and to invalidate everyone else's work.
@@ -901,7 +901,7 @@ A paired design would fix the arrival and failure draws before branching.
 Same shape as D18 at lower absolute numbers, because 20% now fail at staging.
 The advisory window still changes exactly one row.
 
-** D20 — the berth label was never written, so guard 1 never enforced anything
+** D20 -- the berth label was never written, so guard 1 never enforced anything
 
 *Measured 2026-09-14 against the forge timeline of every change shipped that
 night.* =deploy:staging= label events on #63, #64, #66, #67, #68, #69: *zero*.
@@ -933,7 +933,7 @@ concurrent driver would have been admitted without complaint, and the only
 evidence would have been two changes deploying into staging at once.
 
 The one time a berth DID block anything was PR #92, which carried
-=deploy:staging= — set by a workflow run earlier in the repository's life — and
+=deploy:staging= -- set by a workflow run earlier in the repository's life -- and
 went on blocking every other change long after its build stopped serving
 anywhere. So the label's only observed effect was a false positive.
 
@@ -941,9 +941,9 @@ anywhere. So the label's only observed effect was a false positive.
 
 | guard | lifetime refusals | why |
 |-------+-------------------+-----|
-| 0 — up to date with main | 0 | the forge never returns =BEHIND= here (D17) |
-| 1 — berth singleton | *0* | the label it reads is never written |
-| 6 — production-first | 0 | 484 runs, never triggered by a label |
+| 0 -- up to date with main | 0 | the forge never returns =BEHIND= here (D17) |
+| 1 -- berth singleton | *0* | the label it reads is never written |
+| 6 -- production-first | 0 | 484 runs, never triggered by a label |
 
 Three carefully written, ADR-reasoned guards, none of which has ever refused
 anything, each for a different reason and none of them a bug in the guard's
@@ -954,7 +954,7 @@ ever refused anything; if not, is its trigger reachable; and what is actually
 maintaining the property in the meantime?/ For guard 1 the answer to the last
 part is "a person being careful", which is not a control.
 
-** D21 — three identities, one lock, and neither operator could tell
+** D21 -- three identities, one lock, and neither operator could tell
 
 *2026-09-14, 23:25-23:33Z. Two experiments ran against the same estate without
 either being told about the other, and each recorded the other's interference
@@ -998,7 +998,7 @@ a lease with an owner and a deadline.* Not a label.
 
 =main-moved.yml= fires on every push to =main= and withdraws staging verdicts
 that trunk has outrun. It is correct. It removed #99's lock at 23:29:17 because
-=main= had moved — and =main= had moved because pipeline fixes were being
+=main= had moved -- and =main= had moved because pipeline fixes were being
 landed directly on =main= during the grind, deliberately.
 
 *So the act of repairing the pipeline withdrew the berth of the deployment the
@@ -1007,7 +1007,7 @@ holds both facts at once.
 
 *** What it cost, measured
 
-From =experiments/022=: #94 took *~24 minutes over five claim rounds* — lost to
+From =experiments/022=: #94 took *~24 minutes over five claim rounds* -- lost to
 #95, refused by the other operator's #98, lost to #96, backed off a two-holder
 tie with #100, lost to #93, and swept once mid-hold. #92 took ~9.5 minutes over
 two runs, its first run swept at =production:healthy=.
@@ -1023,7 +1023,7 @@ workflow-initiated release all look identical on that list: the label is simply
 absent, and absence has no author. The PR list shows the STATE of the lock and
 never its HISTORY, which is the only place the answer lives.
 
-** D22 — five owners, one task each, and one landed
+** D22 -- five owners, one task each, and one landed
 
 *2026-09-15 02:46–03:06Z. Five agents, one PR each, told only: get your change
 to production. Forbidden from editing any pipeline script and from clearing
@@ -1035,15 +1035,15 @@ hand-running the eight-step node sequence.
 *** The three that generalise
 
 1. *The refusal that mattered most was never posted.* =driver.sh= exit 5,
-   "lock held by #N", goes to stdout only — no comment, no label, no queue
-   entry, while =README.org= promises a comment naming the holder. An owner
+   "lock held by #N", goes to stdout only -- no comment, no label, no queue
+   entry, while =docs/design-notes.org= promises a comment naming the holder. An owner
    who says =change:start= and walks away sees a change that silently does
    nothing forever. All five hand-rolled a polling loop.
 
 2. *The abort named a symptom and never the cause.* Every failed run posted
    /"staging did not come up serving <sha>"/ while staging was healthy and
-   passed 27 e2e checks minutes later. The actual error — a missing directory
-   — reached the terminal and never the pull request. Acting on the comment
+   passed 27 e2e checks minutes later. The actual error -- a missing directory
+   -- reached the terminal and never the pull request. Acting on the comment
    alone, an owner investigates a working estate.
 
 3. *Guard 1 admitted two holders.* #52 and #55 both took =deploy:staging= at
@@ -1056,7 +1056,7 @@ hand-running the eight-step node sequence.
 
 =change/driver.sh= hardcodes another host's estate (=:9010=/=:9020=,
 =worktrees/staging=, =/tmp/claude-501/=). On hydra those ports are live as
-=dev-1= and =dev-2=, =promotes=no= — and =:9010= was serving =b72589f=, which
+=dev-1= and =dev-2=, =promotes=no= -- and =:9010= was serving =b72589f=, which
 was #60's own pre-rebase head. Had the worktree existed, the driver would have
 deployed a protected change onto a dev block and *the health poll would have
 matched*, reporting staging deployed while deploying nothing. A false pass one
@@ -1069,12 +1069,12 @@ review on #60 named the rule, quoted both versions of the line, explained why,
 said what would clear it, and separated what it had checked from what it had
 not. Its owner acted without opening a script.
 
-=production-first.sh= reaches the same standard — /"it turns green by itself
-the moment gates/health.sh records production:healthy. Nothing to re-push."/ —
+=production-first.sh= reaches the same standard -- /"it turns green by itself
+the moment gates/health.sh records production:healthy. Nothing to re-push."/ --
 saying what to do and what not to bother doing. The pipeline knows how to
 write a refusal; the abort and lock paths were not given the same care.
 
-** D23 — ten changes, five owners, no calendar: all ten landed and the evidence was corrupted anyway
+** D23 -- ten changes, five owners, no calendar: all ten landed and the evidence was corrupted anyway
 
 *2026-09-15 06:02–06:18Z. Ten one-line changes (#110-#119), five agents, two
 each. No calendar, no window, no booking: the rule was estate free, not
@@ -1091,7 +1091,7 @@ frozen, no emergency.* All ten merged in sixteen minutes.
 
 Once a change held the berth, productive work was *17-20 seconds of staging
 plus about a minute of production*. Everything else in the wall clock was
-waiting. With N agents ahead, wait is very close to N x 110s — the queue is
+waiting. With N agents ahead, wait is very close to N x 110s -- the queue is
 deterministic, it is just invisible.
 
 *** The lock is not a mutex, and its success message is a lie
@@ -1117,7 +1117,7 @@ This is the finding. #116's run recorded =staging:healthy pass d782067= and
 mid-run, and =staging:smoke= recorded =pass on 09d6032=.
 
 Three green instruments. Two builds. And the stylesheet actually being served
-at that moment was *the base version* — neither change.
+at that moment was *the base version* -- neither change.
 
 *Guard 4 refused it, and guard 4 was the only thing that did.* Its
 per-instrument SHA match is what caught a corrupted evidence stack that every
@@ -1163,7 +1163,7 @@ single berth until the 60-minute stale timer.
 *** And the briefing was wrong again, which is the honest part
 
 The manual sequence handed to all five agents *never takes the =deploy:staging=
-label* — the actual berth that guard 1 reads. No open PR held it at any point
+label* -- the actual berth that guard 1 reads. No open PR held it at any point
 during the round. So the real mutex was unclaimed by everyone, and the only
 thing arbitrating the single =:9200= slot was an advisory record with a race
 in it. That is why the double-booking was possible at all, and it was in the

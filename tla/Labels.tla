@@ -4,7 +4,7 @@
 (*                                                                         *)
 (* StandardChange.tla models the promotion guards and Concurrent.tla the    *)
 (* berths; neither can say what a PR's labels ARE, because both fold the   *)
-(* three axes README.org keeps separate into a handful of booleans:        *)
+(* three axes docs/design-notes.org keeps separate into a handful of booleans:        *)
 (*                                                                         *)
 (*   CLASS      itil:standard | itil:normal | itil:emergency               *)
 (*   LIFECYCLE  release:started -> release:scheduled -> release:completed    *)
@@ -220,7 +220,7 @@ MarkReady(p) ==
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
                    badUnaffected>>
 
-\* A person adds release -- intent (README.org, Adding a label and removing it).
+\* A person adds release -- intent (docs/design-notes.org, Adding a label and removing it).
 AddRelease(p) ==
     /\ Open(p) /\ ~release[p] /\ ~unaffected[p]
     /\ release' = [release EXCEPT ![p] = TRUE]

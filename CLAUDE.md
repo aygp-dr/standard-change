@@ -24,7 +24,7 @@ it. The two things this repo is for producing:
 - **`research/`** — the buildable corpus (`gmake -C research html | md |
   org | pdf`) arguing the pattern and surveying prior art. **Not yet
   declared done.** Known open items from the most recent review pass: (a)
-  `research/index.org`'s Part I include list omits `README.org`'s
+  `research/index.org`'s Part I include list omits `docs/design-notes.org`'s
   compliance-levels table and the merge-is-tombstone section, so the
   assembled paper doesn't carry what an external adopter needs most (the
   gap that caused two real misreadings, documented in a 2026-09-18 adoption
@@ -91,7 +91,7 @@ This section previously instructed the reader to run `org-babel-tangle-file` and
 - **`routes.json` is the source.** The router config, the labeller config, and the journey list are all generated from `apps/*/routes.json`. Edit the source, regenerate; never hand-edit a generated file.
 - **Deploy groups are app directories.** `main` and `default` are aliases for `core`.
 - **No platform token in any filename.** Portability is recorded in the spec's matrix, not encoded in slugs.
-- **Org-mode for docs.** Markdown only for `CLAUDE.md`, `AGENTS.md`, `README.md`. No org inside org. Diagrams are Mermaid with `:eval never-export`, never image files.
+- **Markdown for docs** (owner, 2026-12-15: this repo is for outside readers, and Markdown is what they and their tools read). New documents are GitHub-flavoured Markdown; diagrams are ```` ```mermaid ```` fences, never image files. Existing `.org` files (`spec.org`, `research/`, `experiments/`, `docs/`) stay Org until edited substantially; convert then, and repoint references. `gates/docs-lint.py` lints Mermaid in both. App feature specs may use spec-kit (`apps/README.md`); the process itself does not.
 - **Commits** are conventional, one logical step. Stage files **by name** — never `git add -A`, `git add .`, or `git add --all`. Commits touching the spec, a gate, or the change scripts carry a git note with *Timeline* (including what failed) and *Reproduction* (command, output, cell).
 
 ## Invariants
@@ -114,7 +114,7 @@ See `spec.org` §Verification contract and §Refutation conditions for the full 
 
 ## Where work lands
 
-- Speculative work → `experiments/NNN-slug/` with a falsifiable hypothesis, success criterion, exact run command, and a dated `notes.org`. Numbering is monotonic and never reused. Tooling written to audit the repo is itself an experiment.
+- Speculative work → `experiments/NNN-slug/` with a falsifiable hypothesis, success criterion, exact run command, and dated notes (`notes.md`; older experiments have `notes.org`). Numbering is monotonic and never reused. Tooling written to audit the repo is itself an experiment.
 - Deferred or suspected-wrong → an issue stating the **trigger** that forces the revisit, not a source comment.
 - Parallel work → a git worktree under `worktrees/`, its own port block, removed when done.
 - Operating disciplines and the terms of art → `.meta/`.

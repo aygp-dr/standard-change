@@ -73,7 +73,7 @@ SCENARIOS = [
     # other, and the soak applies to the control-plane half.
     ("L5",  ["apps/plp/x.js", ".github/workflows/gate.yml"],
              {"app:plp", "itil:normal", "control-plane"}),
-    ("L6",  ["README.org"], set()),
+    ("L6",  ["README.md"], set()),
     ("L7",  ["apps/pdp/fixtures/catalog.json"], {"app:pdp", "itil:standard"}),
     ("L8",  ["gates/e2e.sh"], {"itil:normal", "control-plane"}),
     # control-plane is NARROWER than itil:normal. targets/ and router/ change

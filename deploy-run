@@ -40,7 +40,7 @@ done
 # hold:staging is the one human stop: it keeps a change in staging so a person
 # can verify there, instead of letting green gates promote it. Only a person
 # adds it and only a person removes it -- a hold a machine can lift is not a
-# hold. See README.org, "The one way to stop it".
+# hold. See docs/design-notes.org, "The one way to stop it".
 if [ "$HOLD" = 1 ]; then
   gh pr edit "$PR" --repo "$R" --add-label hold:staging
   echo "#$PR held at staging. Production will not be touched."
