@@ -167,9 +167,16 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {ref: "${{ needs.claim.outputs.head }}"}
-      - run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      - run: printf '%s' "$T" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env: {T: "${{ github.token }}"}
       - id: b
-        run: echo "digest=$(./change/images.sh build '${{ needs.claim.outputs.short }}')" >> "$GITHUB_OUTPUT"
+        env: {SHORT: "${{ needs.claim.outputs.short }}"}
+        # Assign first: `echo "x=$(cmd)"` reports success when cmd fails, which
+        # sent an empty digest downstream on the first run (#154).
+        run: |
+          d=$(./change/images.sh build "$SHORT")
+          case "$d" in sha256:*) ;; *) echo "::error::no digest for sha-$SHORT"; exit 1 ;; esac
+          echo "digest=$d" >> "$GITHUB_OUTPUT"
 
   staging:
     needs: [claim, build]
@@ -180,8 +187,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {ref: "${{ needs.claim.outputs.head }}"}
-      - run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-      - run: ./change/ephemeral.sh staging
+      - run: printf '%s' "$T" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env: {T: "${{ github.token }}"}
+      # A release runs the image or nothing: an empty digest must not fall
+      # back to running the source tree (it did, once, on #154).
+      - run: case "$IMAGE_DIGEST" in sha256:*) ./change/ephemeral.sh staging ;; *) echo "::error::no image digest"; exit 3 ;; esac
 
   production:
     needs: [claim, build, staging]
@@ -196,8 +206,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {ref: "${{ needs.claim.outputs.head }}"}
-      - run: echo "${{ github.token }}" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
-      - run: ./change/ephemeral.sh production
+      - run: printf '%s' "$T" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env: {T: "${{ github.token }}"}
+      - run: case "$IMAGE_DIGEST" in sha256:*) ./change/ephemeral.sh production ;; *) echo "::error::no image digest"; exit 3 ;; esac
       # :production moves before the merge, and moves BACK if the merge does
       # not happen: the tag must never name a build main does not contain
       # (sim/queue_sim.py, rule Rollback; the gap StartOnClean closes).
