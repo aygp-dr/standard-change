@@ -19,7 +19,7 @@ menu. Tangle with =C-c C-v t= to =idp.el=; run the demo with
 *What it keeps from the contract.* The three verbs and closure; the
 boundary; refusals with fact, cost, recovery and berth; no =complete()=,
 settlement takes observations and renders the verdict; the eviction rule
-from README §5b.
+from docs/design-notes.org §5b.
 
 *What it gives up, and says so.* The compare-and-swap that
 =change/schedule.sh= gets from a git ref. An org file in one Emacs is
@@ -341,7 +341,7 @@ whose LIFECYCLE says it is deploying to production, and a merged one."
 =freeze= and =emergency= are tags on the =Boundary= heading; the emergency
 names its change in a property. Declaring an emergency for a booked change
 while a standard or normal change holds the berth evicts the holder, per
-README §5b: it loses the berth, its window and its observations, keeps its
+docs/design-notes.org §5b: it loses the berth, its window and its observations, keeps its
 class, approval and head, and is not closed.
 
 #+begin_src emacs-lisp

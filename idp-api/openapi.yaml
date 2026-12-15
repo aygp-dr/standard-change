@@ -17,7 +17,7 @@ info:
     activation; a change cannot activate itself.
 
     **Eviction.** `PUT /boundary/emergency` with a `change` opens the boundary
-    for that one change and, per README §5b, evicts a standard or normal holder
+    for that one change and, per docs/design-notes.org §5b, evicts a standard or normal holder
     of the berth. `docs/idp-api.org` says "nothing may evict a berth holder";
     that sentence predates the rule and the ADR decides which stands. The verb
     is here so both positions can be argued against one contract.
@@ -284,7 +284,7 @@ paths:
         Sets `emergency` on the estate and names the change it is for, which
         must carry `itil:emergency`. If that change is booked and ready and a
         standard or normal change holds the berth, the holder is **evicted**
-        (rule EmergencyPreempts, README §5b): it loses the berth, its window
+        (rule EmergencyPreempts, docs/design-notes.org §5b): it loses the berth, its window
         (closed `cancelled`) and its observations; keeps its class, approval
         and head; is not closed and gets no lifecycle label back. The response
         says who was evicted. Whether this endpoint or the emergency's
