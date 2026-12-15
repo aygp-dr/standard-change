@@ -1,0 +1,2 @@
+Timeline (2026-12-15): the test PRs target agent/release-in-actions, not main, which showed guard 0 hardcoded origin/main. #146 was ended failed and carried release:ended release:failed; starting again must not leave them on a change that then merges.
+Reproduction: re-add release:start on #146 after this push.
