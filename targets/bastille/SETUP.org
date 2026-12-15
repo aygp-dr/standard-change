@@ -1,4 +1,4 @@
-#+TITLE: bastille target — setup and validation flow
+#+TITLE: bastille target -- setup and validation flow
 #+DATE: 2026-09-13
 #+OPTIONS: toc:2 num:t
 
@@ -13,8 +13,8 @@ re-addressed when it has not.
 
 Do not copy an address out of this file into anything on the node path.
 =change/activate.sh= did exactly that and pointed the *authorizing* e2e run at
-:9201 — one app replica rather than the router front — so the gate refused a
-healthy estate. See =README.org= §Environments for the current scheme.
+:9201 -- one app replica rather than the router front -- so the gate refused a
+healthy estate. See =README.md= §Environments for the current scheme.
 
 
 *Port tiers.* The number says what an environment is and whether it can
@@ -22,9 +22,9 @@ promote (=spec.org= §The port map):
 
 | range       | tier        | can promote? |
 |-------------+-------------+--------------|
-| 9000–9099   | *dev*       | no — disposable worktree blocks |
-| 9100–9199   | *team*      | *no* — real, and a dead end by construction |
-| 9200–9299   | *protected* | *yes* — the path to production |
+| 9000–9099   | *dev*       | no -- disposable worktree blocks |
+| 9100–9199   | *team*      | *no* -- real, and a dead end by construction |
+| 9200–9299   | *protected* | *yes* -- the path to production |
 
 * The estate
 
@@ -49,10 +49,10 @@ flowchart TB
 | staging         | =sc-staging= | 10.0.0.60   | =192.168.86.29:9201=        |
 | production blue | =sc-prod-1=  | 10.0.0.61   | =192.168.86.29:9200= (when live) |
 | production green| =sc-prod-2=  | 10.0.0.62   | =192.168.86.29:9200= (when live) |
-| dev (worktrees) | —            | —           | =192.168.86.29:9010=, =:9020= |
+| dev (worktrees) | --            | --           | =192.168.86.29:9010=, =:9020= |
 
 *Every jail listens on port 80.* Each has its own IP, so ports cannot collide,
-and the deployed config is byte-identical across environments — there is no
+and the deployed config is byte-identical across environments -- there is no
 port number for staging and production to differ in. The =9000 + 10n= blocks
 remain correct for dev worktrees, which share hydra's namespace. Two different
 problems, two different answers.
@@ -65,7 +65,7 @@ Two jobs, and it would be needed for either alone:
    =pf= passes only =8000:9999= inbound. The front router is the only thing on
    both.
 2. *The blue/green switch.* =upstream production= names exactly one estate, so
-   at any instant production is one build — never two.
+   at any instant production is one build -- never two.
 
 * Why blue/green makes guard 5 easy
 
@@ -73,13 +73,13 @@ This is the payoff, and it is the inverse of the gradual-rollout case:
 
 | strategy            | is a mixed fleet possible? | what guard 5 must do                 |
 |---------------------+----------------------------+--------------------------------------|
-| blue/green          | *no* — atomic cutover      | sample once; there is nothing to converge |
+| blue/green          | *no* -- atomic cutover      | sample once; there is nothing to converge |
 | rolling replicas    | yes, transiently           | sample until one build answers       |
-| gradual / canary    | *yes, by design*           | *cannot be answered by sampling* — needs the platform's declared split (§C6) |
+| gradual / canary    | *yes, by design*           | *cannot be answered by sampling* -- needs the platform's declared split (§C6) |
 
 An atomic cutover has *no convergence window*, so =UNCONVERGED= is
 unreachable rather than merely unlikely. Rollback is the same command with the
-other colour, which makes the previous build a *reachable rollback target* —
+other colour, which makes the previous build a *reachable rollback target* --
 the property =spec.org= says =non_fast_forward= protects and GitHub Pages
 cannot offer.
 
@@ -139,11 +139,11 @@ ROUTER_URL=http://192.168.86.29:9200 ./gates/e2e.sh
 
 | capability                          | status |
 |-------------------------------------+--------|
-| C6 — platform-attested record       | *yes* — =jls= is the host's own statement; the host runs the jails |
-| guard 5 — served build identifiable | *yes* — both =x-build-sha= and =/version.json= |
-| reachable rollback target           | *yes* — the idle colour still holds the previous build |
-| promote the tested artifact         | *no* — deploy rebuilds from source per environment; weaker than a digest |
-| route ownership enforced            | *no* — see below |
+| C6 -- platform-attested record       | *yes* -- =jls= is the host's own statement; the host runs the jails |
+| guard 5 -- served build identifiable | *yes* -- both =x-build-sha= and =/version.json= |
+| reachable rollback target           | *yes* -- the idle colour still holds the previous build |
+| promote the tested artifact         | *no* -- deploy rebuilds from source per environment; weaker than a digest |
+| route ownership enforced            | *no* -- see below |
 
 ** Two honest defects [E]
 

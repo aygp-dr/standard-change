@@ -11,7 +11,7 @@
   was the review ledger and is now the ESTATE STATE holder -- freeze and
   emergency live there. Deviations go in the commit and in §Version)
 - Working repo name: =standard-change= (ITIL 4: a pre-authorized, low-risk change verified by fixed gates). Alternatives considered: =change-schedule=, =change-window=, =slipway=, =gatehouse=.
-- This file is the single canonical document. =CLAUDE.md= and =README.org= are derived and restate only what an agent or reader needs to act.
+- This file is the single canonical document. =CLAUDE.md= and =README.md= are derived and restate only what an agent or reader needs to act.
 
 ** Epistemic labels
 
@@ -484,7 +484,7 @@ was right and the governing document was wrong for several hours, and both
 =CLAUDE.md= and =envs= were corrected before this file was. A spec that lags
 its implementation is the bug the verification contract exists to catch.
 
-The middle tier is the one worth having a range for. =README.org= §Environments
+The middle tier is the one worth having a range for. =README.md= §Environments
 already says *team environments are for developing a change; staging is the
 path to production* -- and that they can never promote. Giving them their own
 hundred makes that a property of the address rather than a rule someone

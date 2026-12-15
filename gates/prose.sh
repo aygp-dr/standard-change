@@ -2,7 +2,7 @@
 # prose.sh [file...] -- vale over the org files at the ROOT of the repo.
 #
 # `gmake prose` already covers research/. This covers everything else: the
-# documents that govern (spec.org), orient (README.org), plan (scenarios.org)
+# documents that govern (spec.org), orient (README.md), plan (scenarios.org)
 # and record (docs/*.org, experiments/*/notes.org). The writing is the product
 # here, so it is gated like one.
 #
