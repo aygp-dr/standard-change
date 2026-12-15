@@ -29,10 +29,43 @@ repo="${GH_REPO:-${GITHUB_REPOSITORY:-aygp-dr/standard-change}}"
 
 now() { date -u +%FT%TZ; }
 
+# ONE CALENDAR, ON THE FORGE. The ref used to live only on the host that ran
+# the scheduler, so a hosted runner saw an empty schedule (driver.sh exit 4) and
+# a second host would have kept a second calendar -- the double-booking this
+# store exists to prevent. With SCHEDULE_REMOTE set (Actions sets it to origin),
+# every invocation first takes the forge's copy, and every write is a commit
+# pushed with --force-with-lease: the server refuses it if the ref moved since
+# we read it (observed on GitHub, #152: a stale lease is rejected "stale info").
+# That is the same compare-and-swap as `update-ref <new> <old>`, one level up.
+# A commit rather than a bare blob so `git log $REF` is the booking history.
+#
+# Unreachable forge = exit 4, which blocks (preflight's rule): a schedule we
+# could not read is not an empty schedule. Absent remote ref = first booking:
+# the local copy, if any, is what gets pushed, which migrates a host-local
+# calendar on its first write.
+REMOTE="${SCHEDULE_REMOTE:-}"
+TRACK="refs/idp-remote/schedule"
+
+sync_sched() {
+  [ -n "$REMOTE" ] || return 0
+  if git ls-remote --exit-code "$REMOTE" "$REF" >/dev/null 2>&1; then _rc=0; else _rc=$?; fi
+  case $_rc in
+  0) git fetch -q "$REMOTE" "+$REF:$TRACK" 2>/dev/null \
+       || { echo "the schedule on $REMOTE is unreachable" >&2; exit 4; }
+     git update-ref "$REF" "$(git rev-parse "$TRACK")" ;;
+  2) git update-ref -d "$TRACK" 2>/dev/null || true ;;
+  *) echo "the schedule on $REMOTE is unreachable" >&2; exit 4 ;;
+  esac
+}
+
+body_of() {  # body_of <sha>: a commit holding schedule.json, or a legacy bare blob
+  if [ "$(git cat-file -t "$1")" = commit ]; then git cat-file -p "$1:schedule.json"; else git cat-file -p "$1"; fi
+}
+
 read_sched() {
   old=$(git rev-parse --verify --quiet "$REF" || true)
   if [ -n "$old" ]; then
-    printf '{"sha":"%s","body":%s}' "$old" "$(git cat-file -p "$old" | jq -Rs .)"
+    printf '{"sha":"%s","body":%s}' "$old" "$(body_of "$old" | jq -Rs .)"
   else
     printf '{"sha":"","body":"{\\"windows\\":[],\\"freezes\\":[]}"}'
   fi
@@ -40,8 +73,26 @@ read_sched() {
 
 write_sched() {  # write_sched <expected-sha> <body>
   _blob=$(printf '%s' "$2" | git hash-object -w --stdin)
-  git update-ref "$REF" "$_blob" "${1:-}" 2>/dev/null \
+  _tree=$(printf '100644 blob %s\tschedule.json\n' "$_blob" | git mktree)
+  if [ -n "${1:-}" ] && [ "$(git cat-file -t "$1")" = commit ]; then
+    _new=$(git -c user.name=schedule.sh -c user.email=schedule@localhost commit-tree "$_tree" -p "$1" -m "schedule: ${op:-write}")
+  else
+    _new=$(git -c user.name=schedule.sh -c user.email=schedule@localhost commit-tree "$_tree" -m "schedule: ${op:-write}")
+  fi
+  git update-ref "$REF" "$_new" "${1:-}" 2>/dev/null \
     || { echo "CAS conflict: the schedule changed under us" >&2; exit 9; }
+  [ -n "$REMOTE" ] || return 0
+  _lease=$(git rev-parse --verify --quiet "$TRACK" || true)
+  if _out=$(git push --porcelain --force-with-lease="$REF:$_lease" "$REMOTE" "$_new:$REF" 2>&1); then
+    git update-ref "$TRACK" "$_new"
+    return 0
+  fi
+  # not ours after all: put the local ref back so the next sync takes the forge's
+  if [ -n "${1:-}" ]; then git update-ref "$REF" "$1" "$_new"; else git update-ref -d "$REF" "$_new"; fi
+  case $_out in
+  *"stale info"*|*rejected*) echo "CAS conflict: the schedule on $REMOTE changed under us" >&2; exit 9 ;;
+  *) echo "the schedule on $REMOTE is unreachable: $_out" >&2; exit 4 ;;
+  esac
 }
 
 # The window for a change starting now, on quantum boundaries.
@@ -89,7 +140,9 @@ print((start + datetime.timedelta(minutes=slots * q)).strftime('%Y-%m-%dT%H:%M:%
 SLOT
 }
 
-case "${1:-}" in
+op="${1:-}"
+case "$op" in ""|-h|--help) ;; *) sync_sched ;; esac
+case "$op" in
   # block <pr> <groups> <minutes> -- reserve a window for this change.
   block)
     pr="${2:?usage: schedule.sh block <pr> <groups> <minutes> [--at <iso8601-utc>]}"
@@ -154,7 +207,7 @@ case "${1:-}" in
       exit 6
     fi
 
-    st0=$(read_sched); cur0=$(echo "$st0" | jq -r .body)
+    st0=$(read_sched); cur0=$(printf '%s\n' "$st0" | jq -r .body)
     after=''
     if [ -n "$AT" ]; then
       # Refuse a designated slot that has already passed. Booking into the past
@@ -187,7 +240,7 @@ case "${1:-}" in
       # The known cost, accepted: a far-future designated slot pushes later
       # auto-bookings past it. The fix for that is `--at`, which is a person
       # deciding -- which is the arrangement we want anyway.
-      after=$(echo "$cur0" | jq -r --arg env "${CHANGE_ENV:-staging}" \
+      after=$(printf '%s\n' "$cur0" | jq -r --arg env "${CHANGE_ENV:-staging}" \
         '[.windows[]|select(.env==$env and .result==null)|.end]|max // empty')
     fi
 
@@ -209,14 +262,14 @@ case "${1:-}" in
     fi
     sha=$(gh pr view "$pr" --repo "$repo" --json headRefOid -q '.headRefOid' | cut -c1-7)
     url=$(gh pr view "$pr" --repo "$repo" --json url -q '.url')
-    st=$(read_sched); old=$(echo "$st" | jq -r .sha); cur=$(echo "$st" | jq -r .body)
+    st=$(read_sched); old=$(printf '%s\n' "$st" | jq -r .sha); cur=$(printf '%s\n' "$st" | jq -r .body)
 
     # The id must be unique, and slot+pr is not: cancelling a booking and
     # rebooking it in the same slot -- which is exactly what a rejected window
     # leads to -- minted the same id twice, and `close` then resolved BOTH,
     # rewriting a cancelled window's history. Sequence within the slot.
     base="CHG-$(echo "$start" | tr -d ':-' | cut -c1-13)-$pr"
-    n=$(echo "$cur" | jq --arg b "$base" '[.windows[]|select(.id|startswith($b))]|length + 1')
+    n=$(printf '%s\n' "$cur" | jq --arg b "$base" '[.windows[]|select(.id|startswith($b))]|length + 1')
     id="$base.$n"
 
     # One environment, one window at a time. The calendar IS the berth here:
@@ -227,12 +280,12 @@ case "${1:-}" in
     # same slot -- a double-booked path to production where both bookings were
     # the same change, which is not better. A cancelled or closed window does
     # not clash (result != null), so rebooking after a refusal still works.
-    clash=$(echo "$cur" | jq -r --arg s "$start" --arg e "$end" --arg env "$env" \
+    clash=$(printf '%s\n' "$cur" | jq -r --arg s "$start" --arg e "$end" --arg env "$env" \
       '[.windows[] | select(.env==$env and .result==null
                             and .start < $e and .end > $s)] | first | .id // empty')
     [ -z "$clash" ] || { echo "refused: $env is booked by $clash over $start..$end" >&2; exit 5; }
 
-    new=$(echo "$cur" | jq --arg id "$id" --argjson pr "$pr" --arg g "$groups" \
+    new=$(printf '%s\n' "$cur" | jq --arg id "$id" --argjson pr "$pr" --arg g "$groups" \
       --arg env "$env" --arg s "$start" --arg e "$end" --arg sha "$sha" \
       --arg url "$url" --arg t "$(now)" \
       --arg mode "$([ -n "$AT" ] && echo designated || echo queued)" \
@@ -315,8 +368,8 @@ case "${1:-}" in
   windows)
     _pr="${2:?usage: schedule.sh windows <pr> [env]}"
     _env="${3:-}"
-    _st=$(read_sched); _cur=$(echo "$_st" | jq -r .body)
-    echo "$_cur" | jq -r --argjson pr "$_pr" --arg env "$_env" \
+    _st=$(read_sched); _cur=$(printf '%s\n' "$_st" | jq -r .body)
+    printf '%s\n' "$_cur" | jq -r --argjson pr "$_pr" --arg env "$_env" \
       '.windows[] | select(.pr==$pr and .result==null)
                   | select($env=="" or .env==$env)
                   | "  \(.id)  \(.env)  \(.start) .. \(.end)  \(.sha)"'
@@ -328,16 +381,16 @@ case "${1:-}" in
     cur=$(read_sched | jq -r .body)
     case "$arg" in
       */*) start="${arg%%/*}"; end="${arg##*/}" ;;
-      *)   start=$(echo "$cur" | jq -r --arg i "$arg" '.windows[]|select(.id==$i)|.start')
+      *)   start=$(printf '%s\n' "$cur" | jq -r --arg i "$arg" '.windows[]|select(.id==$i)|.start')
            end=$(echo "$cur"   | jq -r --arg i "$arg" '.windows[]|select(.id==$i)|.end')
            [ -n "$start" ] || { echo "no such window: $arg" >&2; exit 2; } ;;
     esac
-    echo "$cur" | jq -r --arg s "$start" --arg e "$end" \
+    printf '%s\n' "$cur" | jq -r --arg s "$start" --arg e "$end" \
       '[.freezes[] | select(.start < $e and .end > $s)] as $f
        | if ($f|length) == 0 then "clear  \($s) .. \($e)"
          else ($f[] | "FREEZE \(.start) .. \(.end)  \(.reason)") end'
     # exit 3 is preflight's freeze code; keep the same meaning here.
-    n=$(echo "$cur" | jq --arg s "$start" --arg e "$end" \
+    n=$(printf '%s\n' "$cur" | jq --arg s "$start" --arg e "$end" \
           '[.freezes[]|select(.start < $e and .end > $s)]|length')
     [ "$n" -eq 0 ] || exit 3
     ;;
@@ -345,10 +398,10 @@ case "${1:-}" in
   # close <event-id> <result> -- what actually happened in the window.
   close)
     id="${2:?usage: schedule.sh close <event-id> <result>}"; result="${3:?}"
-    st=$(read_sched); old=$(echo "$st" | jq -r .sha); cur=$(echo "$st" | jq -r .body)
-    echo "$cur" | jq -e --arg i "$id" '[.windows[]|select(.id==$i)]|length > 0' >/dev/null \
+    st=$(read_sched); old=$(printf '%s\n' "$st" | jq -r .sha); cur=$(printf '%s\n' "$st" | jq -r .body)
+    printf '%s\n' "$cur" | jq -e --arg i "$id" '[.windows[]|select(.id==$i)]|length > 0' >/dev/null \
       || { echo "no such window: $id" >&2; exit 2; }
-    new=$(echo "$cur" | jq --arg i "$id" --arg r "$result" --arg t "$(now)" \
+    new=$(printf '%s\n' "$cur" | jq --arg i "$id" --arg r "$result" --arg t "$(now)" \
       '.windows |= map(if .id == $i then .result = $r | .closed_at = $t else . end)')
     write_sched "$old" "$new"
     echo "$id closed: $result"
@@ -357,8 +410,8 @@ case "${1:-}" in
   # freeze <start> <end> <reason> -- a period nothing deploys in.
   freeze)
     s="${2:?usage: schedule.sh freeze <start> <end> <reason>}"; e="${3:?}"; r="${4:-change freeze}"
-    st=$(read_sched); old=$(echo "$st" | jq -r .sha); cur=$(echo "$st" | jq -r .body)
-    write_sched "$old" "$(echo "$cur" | jq --arg s "$s" --arg e "$e" --arg r "$r" \
+    st=$(read_sched); old=$(printf '%s\n' "$st" | jq -r .sha); cur=$(printf '%s\n' "$st" | jq -r .body)
+    write_sched "$old" "$(printf '%s\n' "$cur" | jq --arg s "$s" --arg e "$e" --arg r "$r" \
       '.freezes += [{start:$s, end:$e, reason:$r}]')"
     echo "freeze $s .. $e  $r"
     ;;
@@ -366,12 +419,12 @@ case "${1:-}" in
   list)
     cur=$(read_sched | jq -r .body)
     if [ "${2:-}" = "--open" ]; then
-      echo "$cur" | jq -r '.windows[]|select(.result==null)
+      printf '%s\n' "$cur" | jq -r '.windows[]|select(.result==null)
         | "  \(.id)  \(.env)  \(.start) .. \(.end)  #\(.pr) \(.groups) \(.sha)"'
     else
-      echo "$cur" | jq -r '.windows[]
+      printf '%s\n' "$cur" | jq -r '.windows[]
         | "  \(.id)  \(.env)  \(.start) .. \(.end)  #\(.pr) \(.groups) \(.sha)  \(.result // "open")"'
-      echo "$cur" | jq -r '.freezes[]|"  FREEZE \(.start) .. \(.end)  \(.reason)"'
+      printf '%s\n' "$cur" | jq -r '.freezes[]|"  FREEZE \(.start) .. \(.end)  \(.reason)"'
     fi
     ;;
 
