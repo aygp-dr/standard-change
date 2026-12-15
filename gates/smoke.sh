@@ -81,7 +81,7 @@ crawl_verdict() {
 # directions, before any run of it is allowed to count.
 if [ "${SELFTEST:-0}" = 1 ]; then
   st=0
-  _log=$(mktemp -t smoke-selftest)
+  _log=$(mktemp "${TMPDIR:-/tmp}/smoke-selftest.XXXXXX")
   for _case in pass:0 fail:1 broken:1; do
     _dir=${_case%:*}; _want=${_case#*:}
     rc=0; pass=0
@@ -197,7 +197,7 @@ fi
 # a cross-app dependency that no single app's tests can see. A 404 behind an
 # <a href> is invisible to a contract test and obvious to a person.
 echo "  -- following every link --"
-spider=$(mktemp -t smoke)
+spider=$(mktemp "${TMPDIR:-/tmp}/smoke.XXXXXX")
 wget --spider --recursive --level=3 --no-verbose --no-directories \
      --header="$H" --tries=1 --timeout=5 \
      --reject-regex '(logout|\?)' "$base/" 2>&1 > /dev/null | tee "$spider" >/dev/null || true

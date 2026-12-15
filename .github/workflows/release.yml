@@ -32,6 +32,7 @@ env:
   GH_REPO: ${{ github.repository }}
   PR: ${{ github.event.pull_request.number }}
   HEAD: ${{ github.event.pull_request.head.sha }}
+  BASE: ${{ github.event.pull_request.base.ref }}
 
 jobs:
   skip:
@@ -88,15 +89,21 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with: {ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0}
+      # Saying start again after a failure starts clean: the last release's
+      # ending is about a release that is over (driver.sh's sweep, 0b).
       - name: consume the intent
-        run: gh pr edit "$PR" --remove-label release:start --add-label release:started >/dev/null
+        run: |
+          gh pr edit "$PR" --remove-label release:start --add-label release:started >/dev/null
+          for l in release:ended release:failed release:abandoned; do
+            gh pr edit "$PR" --remove-label "$l" >/dev/null 2>&1 || true
+          done
       # Guard 0. The forge could merge main into the branch, but a push made
       # with this token runs no gates on the new head, so the person does it.
       - name: on top of main
         run: |
-          git fetch -q origin main
-          git merge-base --is-ancestor origin/main "$HEAD" && exit 0
-          gh pr comment "$PR" --body "Refused: \`${HEAD::7}\` is behind \`main\`. Update the branch (the button on this PR is fine), let the gates run, and say \`release:start\` again."
+          git fetch -q origin "$BASE"
+          git merge-base --is-ancestor "origin/$BASE" "$HEAD" && exit 0
+          gh pr comment "$PR" --body "Refused: \`${HEAD::7}\` is behind \`$BASE\`. Update the branch (the button on this PR is fine), let the gates run, and say \`release:start\` again."
           gh pr edit "$PR" --remove-label release:started >/dev/null
           exit 6
       # Guard 2: the same four gates promote.yml requires, latest run of each,
