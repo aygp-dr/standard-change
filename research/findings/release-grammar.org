@@ -12,9 +12,9 @@ and =release:end=/=release:ended= are live and wired (the latter "Wired
 =gh label list --limit 200= and against every consuming script. What still
 waits for rebuild 005 is =release:skip='s participle (=release:skipped= does
 not exist on the forge) and the whole secondary tier
-(=release:hold=/=release:held=, =release:schedule=; the tree still spells the
-hold =staging:hold= and has no separate schedule verb, only
-=release:scheduled=). One rename was also made directly
+(=release:held=, =release:schedule=; the tree has no separate schedule verb,
+only =release:scheduled=). =release:hold= itself went live on 2026-12-15,
+renamed from =staging:hold= across the tree and on the forge. One rename was also made directly
 (=release:unaffected= is =release:skip=, a verb like the others).
 
 * Option 1: one namespace, two tenses (chosen for rebuild 005)

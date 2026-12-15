@@ -11,7 +11,7 @@ a reachable state rather than as an incident. Three axes, plus the estate:
   ESTATE     freeze, emergency -- facts about the world, not about any PR
 
 and, per PR, the head's OBSERVATIONS (<env>:healthy, the staging verdict,
-uat), the author's READINESS (draft), a person's staging:hold, how the window
+uat), the author's READINESS (draft), a person's release:hold, how the window
 was BOOKED, and SETTLEMENT (served, merged, the PIR, cleanup).
 
 Two checks, and they are different kinds of evidence:
