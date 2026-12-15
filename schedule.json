@@ -11,7 +11,8 @@
       "url": "https://github.com/aygp-dr/standard-change/pull/154",
       "booked_at": "2026-12-15T23:22:02Z",
       "mode": "queued",
-      "result": null
+      "result": "failed",
+      "closed_at": "2026-12-15T23:23:31Z"
     }
   ],
   "freezes": []
