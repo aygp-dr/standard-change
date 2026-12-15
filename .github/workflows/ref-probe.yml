@@ -14,5 +14,8 @@ jobs:
           c=$(git -c user.name=probe -c user.email=probe@localhost commit-tree "$tree" -m probe)
           git push origin "$c:refs/idp/probe" && echo PUSH_CUSTOM=ok || echo PUSH_CUSTOM=refused
           git ls-remote origin 'refs/idp/*'
-          git push --force-with-lease=refs/idp/probe:0000000000000000000000000000000000000000 origin "$c:refs/idp/probe" && echo LEASE_STALE=accepted || echo LEASE_STALE=refused
+          c2=$(git -c user.name=probe -c user.email=probe@localhost commit-tree "$tree" -p "$c" -m probe2)
+          git push --force-with-lease=refs/idp/probe:0000000000000000000000000000000000000001 origin "$c2:refs/idp/probe" && echo LEASE_STALE=accepted || echo LEASE_STALE=refused
+          git push --force-with-lease=refs/idp/probe:"$c" origin "$c2:refs/idp/probe" && echo LEASE_GOOD=accepted || echo LEASE_GOOD=refused
+          git ls-remote origin 'refs/idp/*'
           git push origin ":refs/idp/probe" && echo DELETE=ok || echo DELETE=refused
