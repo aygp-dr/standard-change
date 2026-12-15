@@ -38,6 +38,34 @@ def org_files():
             yield p
 
 
+def md_files():
+    for p in ROOT.rglob("*.md"):
+        if not SKIP & set(p.relative_to(ROOT).parts):
+            yield p
+
+
+def mermaid_hazards(name, body):
+    """4: the statement-separator and '#' hazards, for org and markdown alike."""
+    bad = []
+    for bl in body.splitlines():
+        if ";" in bl:
+            bad.append(f"{name} mermaid: ';' separates statements -> {bl.strip()[:60]}")
+        if re.search(r'->>?[^:]*:.*#\d', bl):
+            bad.append(f"{name} mermaid: '#' in a message -> {bl.strip()[:60]}")
+    return bad
+
+
+def check_md(p):
+    """Markdown carries mermaid in ```mermaid fences; the same hazards apply.
+    Markdown became the default for docs on 2026-12-15 (CLAUDE.md, Conventions),
+    and README.md is the first thing an outside reader renders."""
+    text = p.read_text(encoding="utf-8")
+    bad = []
+    for m in re.finditer(r'^```mermaid[^\n]*\n(.*?)^```', text, re.S | re.M):
+        bad += mermaid_hazards(p.name, m.group(1))
+    return bad
+
+
 def check(p):
     bad = []
     text = p.read_text(encoding="utf-8")
@@ -73,11 +101,7 @@ def check(p):
         if "never-export" not in header:
             line = text[:m.start()].count("\n") + 1
             bad.append(f"{p.name}:{line} mermaid block lacks :eval never-export")
-        for bl in body.splitlines():
-            if ";" in bl:
-                bad.append(f"{p.name} mermaid: ';' separates statements -> {bl.strip()[:60]}")
-            if re.search(r'->>?[^:]*:.*#\d', bl):
-                bad.append(f"{p.name} mermaid: '#' in a message -> {bl.strip()[:60]}")
+        bad += mermaid_hazards(p.name, body)
 
     # 5: internal links
     for m in re.finditer(r'\[\[\./([^\]]+)\]', text):
@@ -90,10 +114,11 @@ def selftest():
     """The gate must reject its own malformed fixture."""
     f = ROOT / "gates" / "fixtures" / "docs" / "bad.org"
     n = len(check(f))
-    if n >= 5:
-        print(f"  docs-lint: rejects the malformed fixture ({n} findings)")
+    m = len(check_md(ROOT / "gates" / "fixtures" / "docs" / "bad.md"))
+    if n >= 5 and m >= 2:
+        print(f"  docs-lint: rejects the malformed fixtures (org {n}, md {m} findings)")
         return 0
-    print("  docs-lint accepts a malformed document; it verifies nothing")
+    print(f"  docs-lint accepts a malformed document (org {n}, md {m}); it verifies nothing")
     return 1
 
 
@@ -147,9 +172,13 @@ def main():
     for p in sorted(org_files()):
         n += 1
         findings += check(p)
+    k = 0
+    for p in sorted(md_files()):
+        k += 1
+        findings += check_md(p)
     for f in findings:
         print(f"FAIL {f}")
-    print(f"  {n} org files, {len(findings)} findings")
+    print(f"  {n} org files, {k} md files, {len(findings)} findings")
     return 1 if findings else 0
 
 
