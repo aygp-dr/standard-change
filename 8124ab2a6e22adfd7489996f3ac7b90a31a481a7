@@ -1,0 +1,7 @@
+Timeline
+README.org -> README.md. labeller-test.py L6 scenario path updated with it; spec.org and Labels.tla comments repointed.
+
+Reproduction
+./gates/labeller-test.py -> 25 passed, 0 failed
+mmdc on each README.md mermaid fence -> 4/4 ok
+vale (WalSh, error) on modified org files -> clean
