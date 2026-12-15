@@ -8,7 +8,7 @@ EXTERNAL := $(notdir $(wildcard external/*))
 .PHONY: research build prose prose-root lint-org help env env-check run dev router stop test lint gate gate-selftest smoke-selftest \
         lint-shell lint-python shebang-selftest \
         audit audit-selftest observation-selftest docs pbt pbt-random simulate \
-        simulate-gates smoke uat idp-mock idp-tui idp-org \
+        simulate-gates queue-sim smoke uat idp-mock idp-tui idp-org \
         forge forge-list forge-pull forge-check \
         port-alloc port-free ports clean
 
@@ -206,6 +206,8 @@ pbt: ; @./gates/pbt-pipeline.py --exhaustive
 pbt-random:      ; @./gates/pbt-pipeline.py
 simulate-gates:  ## gate reliability, berth ceiling, emergency pressure
 simulate-gates: ; @./gates/simulate-gates.py
+queue-sim:  ## merge queue that owns production: self-test each rule, then exhaust 4 PRs
+queue-sim: ; @nice -n 10 python3 sim/queue_sim.py --selftest --prs 2 --depth 40 && nice -n 10 python3 sim/queue_sim.py --prs 4 --depth 60
 simulate:  ## touch one deploy group so the labeller attaches app:<name>   app=<name>
 simulate: ; @./change/simulate.sh $(app)
 port-alloc:  ## claim a port block for this worktree
