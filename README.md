@@ -140,6 +140,17 @@ Prerequisites: `gmake`, `gh`, `jq`, node; Java and `tla2tools.jar` for `tla/chec
 | container images by digest | designed, not built |
 | risk tiers | proposed |
 
+# Prior art
+
+| project | same | different here |
+|---|---|---|
+| [github/branch-deploy](https://github.com/github/branch-deploy) | deploy to production before merge; deploy lock; refuses an out-of-date branch; roll back by deploying `main` | labels, not comments; a staging slot, change calendar, served-SHA check, negative-tested gates, docs-only path |
+| [Atlantis](https://www.runatlantis.io/docs/command-requirements) | apply before merge; approval on an up-to-date branch; lock until merge | any deploy, not only Terraform |
+| [ServiceNow Change Velocity](https://www.servicenow.com/docs/r/zurich/it-service-management/devops-change-velocity/dev-ops-change-acceleration.html), [JSM deployment gating](https://support.atlassian.com/jira-service-management-cloud/docs/use-deployment-gating-with-github) | ITIL change approval for a pipeline | driven from the PR, not a ticket |
+| [Mergify](https://mergify.com/blog/how-we-formally-verified-our-merge-queue-with-tla-plus), [Aviator](https://dev.to/aviator_co/modeling-a-merge-queue-with-tla-2h10), [Hillel Wayne](https://www.hillelwayne.com/post/modeling-deployments/) | TLA+ models of a merge queue or a rollout | each rule is negative-tested: disabled, it must break its own invariant |
+
+Longer survey: `research/history/`.
+
 # Where things are
 
 | path | what |
