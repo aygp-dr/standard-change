@@ -123,7 +123,9 @@ Prerequisites: `gmake`, `gh`, `jq`, node; Java and `tla2tools.jar` for `tla/chec
 | one app's gates | `gmake gate app=plp` | lint, test, e2e, smoke green |
 | labels are modelled first | `gmake label-model` | every declared label appears in a model |
 | the live PR state | `gmake pr-audit` | the five invariants hold on the forge |
-| `release:skip`, end to end | PR touching docs only → add `release:skip` → `./change/scheduler.sh --once` | merged + PIR in ~10 s (#135 to #137) |
+| `release:skip`, end to end | PR touching docs only → add `release:skip` | `release.yml` merges once the gates are green; PIR (#145) |
+| `release:start` in Actions | `gmake simulate app=pdp` → PR → `release:start` | claim → ephemeral staging → ephemeral production → merged (#146); ADR 0006 |
+| `release:end`, not deployed | PR → `release:end` | `abort.sh` ends it `failed` (#147) |
 | `release:start`, end to end | edit a file under `apps/pdp/` → PR (labeller adds `app:pdp`) → `release:start` → scheduler | staging → production → merge; PIR names the served SHA |
 | roll back | `targets/<backend>/switch.sh` to the prior colour, then `./change/abort.sh <pr> "<reason>" --backed-out --to <sha>` | production serves `<sha>`; change closed `backed-out` |
 | scenarios | `scenarios.org` | each scenario's expected outcome observed |
@@ -133,6 +135,7 @@ Prerequisites: `gmake`, `gh`, `jq`, node; Java and `tla2tools.jar` for `tla/chec
 | part | state |
 |---|----|
 | `start`, `skip`, `hold`, gates, guards | built, run on hydra (FreeBSD 14.4) and macOS |
+| `start`, `skip`, `end` heard by GitHub Actions | built (`release.yml`, ADR 0006); `start` deploys to an estate inside the runner |
 | `end` → merge when production serves it | built; not yet exercised end to end |
 | `skipped`, `held`, `schedule` labels | exist on the forge; not yet written or read |
 | verb/participle model | `tla/Grammar.tla`, on branch `agent/release-participles` |
