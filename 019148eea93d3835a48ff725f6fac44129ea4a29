@@ -1,0 +1,9 @@
+Timeline
+2026-12-15 owner: rename staging:hold to release:hold; README first (#135), then the tree.
+No open PR carried staging:hold at rename time (gh pr list --label staging:hold -> 0).
+Forge label renamed with gh label edit after merge, so promote.yml and the label agree.
+
+Reproduction
+git grep -n staging:hold -- ':!experiments' ':!docs/adr' ':!gates' -> only the three files held by another session, spec.org's historical audit lines, README's rename note
+gates/label-model-coverage.py -> 17 unmodelled, same 17 as origin/main; release:hold not among them
+gates/labeller-test.py -> 25 passed
