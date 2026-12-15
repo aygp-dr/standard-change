@@ -36,6 +36,8 @@ env:
   GH_TOKEN: ${{ github.token }}
   SCHEDULE_REMOTE: origin
 
+# Scripts come from the BASE branch (main for every real PR), never the PR's
+# head: a change must not be able to rewrite how it is booked.
 jobs:
   book:
     if: >-
@@ -50,7 +52,7 @@ jobs:
       MINUTES: ${{ inputs.minutes || '30' }}
     steps:
       - uses: actions/checkout@v4
-        with: {ref: main}
+        with: {ref: "${{ github.event.pull_request.base.ref || github.ref_name }}"}
       - name: book the next window
         run: |
           gh pr edit "$PR" --remove-label release:schedule >/dev/null 2>&1 || true
@@ -81,7 +83,7 @@ jobs:
     concurrency: {group: schedule-store, cancel-in-progress: false}
     steps:
       - uses: actions/checkout@v4
-        with: {ref: main}
+        with: {ref: "${{ github.event.pull_request.base.ref || github.ref_name }}"}
       - env: {S: "${{ inputs.start }}", E: "${{ inputs.end }}", WHY: "${{ inputs.reason }}"}
         run: ./change/schedule.sh freeze "$S" "$E" "$WHY"
 
@@ -91,5 +93,5 @@ jobs:
     concurrency: {group: schedule-drain, cancel-in-progress: false}
     steps:
       - uses: actions/checkout@v4
-        with: {ref: main}
+        with: {ref: "${{ github.event.pull_request.base.ref || github.ref_name }}"}
       - run: ./change/drain.sh
