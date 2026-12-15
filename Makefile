@@ -206,7 +206,8 @@ pbt: ; @./gates/pbt-pipeline.py --exhaustive
 pbt-random:      ; @./gates/pbt-pipeline.py
 simulate-gates:  ## gate reliability, berth ceiling, emergency pressure
 simulate-gates: ; @./gates/simulate-gates.py
-simulate:        ; @./change/simulate.sh $(app)
+simulate:  ## touch one deploy group so the labeller attaches app:<name>   app=<name>
+simulate: ; @./change/simulate.sh $(app)
 port-alloc:  ## claim a port block for this worktree
 port-alloc: ; @./change/ports.sh alloc
 port-free:  ## release this worktree port block
