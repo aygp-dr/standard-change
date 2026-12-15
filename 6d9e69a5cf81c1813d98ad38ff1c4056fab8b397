@@ -1,0 +1,2 @@
+Timeline: first exhaustive run (2 PRs, all rules on) FAILED JobLeavesProdClean: label p0,p1 -> enqueue -> start p0 -> deploy prod p0 -> timeout p0 -> start p1 -> end p1 mid-job. Added StartOnClean; reran clean.
+Reproduction: gmake queue-sim -> 12 PASS lines; python3 sim/queue_sim.py --prs 5 --depth 80 -> states=108066 violations=none (1.75s, load 9.3); --prs 8 --walks 20000 --length 120 --seed 1 -> steps=2400000 violations=none
