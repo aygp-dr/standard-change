@@ -1,0 +1,9 @@
+Timeline
+2026-12-15 owner asked for release:end to merge when production is complete.
+#135: approval silently refused (author = approver), merged unreviewed; found by reading the PR's reviews after merge.
+Not exercised end to end: no change is in production right now to say release:end on.
+
+Reproduction
+sh -n change/scheduler.sh change/unaffected.sh -> ok
+gates/shellcheck.sh -> 0 findings in either file
+gates/docs-lint.py -> 0 findings
