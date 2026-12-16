@@ -28,8 +28,8 @@ Two checks, and they are different kinds of evidence:
                (lifecycle, action labels, observations, flags) -- so README's
                lifecycle diagram can be checked against what is reachable.
 
-Seventeen RULES, each switchable with --disable so the checker can FAIL
-seventeen ways. sim/cross_check.py flips each one here and in TLC and requires
+Eighteen RULES, each switchable with --disable so the checker can FAIL
+eighteen ways. sim/cross_check.py flips each one here and in TLC and requires
 the same invariant to be named.
 """
 import argparse, collections, itertools, sys
@@ -53,16 +53,24 @@ import argparse, collections, itertools, sys
 RULES = ["Interfere", "DraftGuard", "WindowGuard", "FreezeGuard", "EstateGuard", "BerthGuard",
          "ClassGuard", "LifecycleExclusive", "ReapFreesBerth", "SettleClears",
          "ReapSparesInFlight", "RecordOnMerge", "EmergencyPreempts",
-         "HoldGuard", "HealthyBeforeVerdict", "LockResets", "UnaffectedMerges"]
+         "HoldGuard", "HealthyBeforeVerdict", "LockResets", "UnaffectedMerges",
+         "ScheduleBooks"]
 
 PRS = ("p1", "p2")
 
 PR = collections.namedtuple("PR", "cls life draft release booking berth sdep shealthy hold prod pdep "
                                   "verdict uat healthy closed served merged pir cleaned unit unaff")
-State = collections.namedtuple("State", "prs freeze emg bad badcls badpromote badverdict emgwaited refuseddirty badunaff")
+State = collections.namedtuple("State", "prs freeze emg bad badcls badpromote badverdict emgwaited refuseddirty badunaff "
+                                        "badbook")
+
+# release is the person's VERB, one slot per PR (tla/Labels.tla Intents):
+#   "none" | "start" (release:start, consumed by watch.sh) | "schedule"
+#   (release:schedule, consumed by the queued booking that answers it).
+# Widened from a bool on 2026-12-15 rather than adding a field: every path
+# that cleared release:start clears release:schedule for the same reason.
 
 def fresh(draft, unit):
-    return PR(cls=frozenset(), life=frozenset(), draft=draft, release=False, booking="none",
+    return PR(cls=frozenset(), life=frozenset(), draft=draft, release="none", booking="none",
               berth=False, sdep=False, shealthy=False, hold=False, prod=False, pdep=False,
               verdict="none", uat=False, healthy=False, closed=False,
               served=False, merged=False, pir=False, cleaned=False, unit=unit, unaff=False)
@@ -73,7 +81,7 @@ def inits():
         for u in itertools.product([False, True], repeat=len(PRS)):
             yield State(prs=tuple(fresh(x, y) for x, y in zip(d, u)), freeze=False, emg=False,
                         bad=False, badcls=False, badpromote=False, badverdict=False, emgwaited=False,
-                        refuseddirty=False, badunaff=False)
+                        refuseddirty=False, badunaff=False, badbook=False)
 
 def is_open(q):       return not q.closed and not q.merged and "complete" not in q.life
 def active(q):        return q.life - {"complete"}
@@ -134,7 +142,7 @@ def actions(st, R):
         if q.pir and not q.cleaned:
             nq = q._replace(cleaned=True)
             if R["SettleClears"]:
-                nq = nq._replace(life=frozenset(), berth=False, prod=False, release=False, verdict="none",
+                nq = nq._replace(life=frozenset(), berth=False, prod=False, release="none", verdict="none",
                                  uat=False, healthy=False, booking="none", sdep=False, shealthy=False,
                                  pdep=False, hold=False)
             yield f"Cleanup({p})", put(st, i, nq)
@@ -149,17 +157,29 @@ def actions(st, R):
             yield f"ResolveClass({p})", put(st, i, q._replace(cls=frozenset({"emergency"})))
         if q.draft:
             yield f"MarkReady({p})", put(st, i, q._replace(draft=False))
-        if not q.release and not q.unaff:   # nothing to release
-            yield f"AddRelease({p})", put(st, i, q._replace(release=True))
-        if q.release:  # watch.sh:37-38
+        if q.release == "none" and not q.unaff:   # nothing to release
+            yield f"AddRelease({p})", put(st, i, q._replace(release="start"))
+        # release:schedule -- a person asks for the next window; asked only of a
+        # change holding no window and no berth
+        if q.release == "none" and not q.unaff and "scheduled" not in q.life and not q.berth:
+            yield f"AddSchedule({p})", put(st, i, q._replace(release="schedule"))
+        if q.release == "start":  # watch.sh:37-38
             life = q.life if (R["LifecycleExclusive"] and "scheduled" in q.life) else q.life | {"requested"}
-            yield f"Watch({p})", put(st, i, q._replace(release=False, life=life))
+            yield f"Watch({p})", put(st, i, q._replace(release="none", life=life))
         if "requested" not in q.life and "scheduled" not in q.life and not q.unaff:
             yield f"Request({p})", put(st, i, q._replace(life=q.life | {"requested"}))
         if "scheduled" not in q.life and not q.unaff:  # schedule.sh block:257
             life = ((q.life - {"requested"}) | {"scheduled"}) if R["LifecycleExclusive"] else q.life | {"scheduled"}
+            # "designated": a person dispatches a time, as before. "queued": the
+            # scheduler's act -- it answers release:schedule and consumes it, and
+            # never invents one [ScheduleBooks]
             for b in ("queued", "designated"):
-                yield f"Book({p},{b})", put(st, i, q._replace(life=life, booking=b))
+                asked = q.release == "schedule"
+                if b == "queued" and R["ScheduleBooks"] and not asked:
+                    continue
+                rel = "none" if (b == "queued" and asked) else q.release
+                yield f"Book({p},{b})", put(st, i, q._replace(life=life, booking=b, release=rel),
+                                            badbook=st.badbook or (b == "queued" and not asked))
         # preflight, then activate.sh:271-275 -- claim the berth.
         # WAS activate.sh:265-268, which is the window-close trap, a different
         # control entirely. The citation rotted when lines moved and nothing
@@ -185,9 +205,9 @@ def actions(st, R):
         # holds it, a change loses every marker, human intent included; the
         # person re-states it (rule LockResets).
         if not q.berth and "scheduled" in q.life and not q.draft and (holder(st) - {i}):
-            markers = bool(q.life) or q.booking != "none" or q.release or q.hold or q.verdict != "none" or q.uat or q.sdep or q.shealthy
+            markers = bool(q.life) or q.booking != "none" or q.release != "none" or q.hold or q.verdict != "none" or q.uat or q.sdep or q.shealthy
             if R["LockResets"]:
-                yield f"LockRefusal({p})", put(st, i, q._replace(life=frozenset(), booking="none", release=False, hold=False,
+                yield f"LockRefusal({p})", put(st, i, q._replace(life=frozenset(), booking="none", release="none", hold=False,
                                                                  verdict="none", uat=False, sdep=False, shealthy=False))
             else:
                 yield f"LockRefusal({p})", st._replace(refuseddirty=st.refuseddirty or markers)
@@ -215,24 +235,24 @@ def actions(st, R):
         if q.healthy and not q.merged:
             nq = q._replace(merged=True, berth=False, prod=False, healthy=False, sdep=False, shealthy=False, pdep=False)
             if R["RecordOnMerge"]:
-                nq = nq._replace(life=frozenset(), pir=True, cleaned=True, release=False,
+                nq = nq._replace(life=frozenset(), pir=True, cleaned=True, release="none",
                                  verdict="none", uat=False, booking="none", hold=False)
             yield f"MergeOnHealthy({p})", put(st, i, nq)
         # abort.sh:95-114
         if "scheduled" in q.life or q.berth:
             yield f"Abort({p})", put(st, i, q._replace(closed=True, life=q.life - {"scheduled"}, berth=False,
-                                                      release=False, **CLEAR_BUILD))
+                                                      release="none", **CLEAR_BUILD))
         # release:skip -- a person's claim that the estate is untouched; the only
         # act left is the merge, and only when the labeller agrees (no app:*).
         # A claim that contradicts the labeller is withdrawn by a person. [UnaffectedMerges]
         # said FIRST, about a change nothing else has been said about (also what keeps the space checkable)
-        if not q.unaff and not q.life and not q.release and q.booking == "none" and not q.berth:
+        if not q.unaff and not q.life and q.release == "none" and q.booking == "none" and not q.berth:
             yield f"DeclareUnaffected({p})", put(st, i, q._replace(unaff=True))
         if q.unaff and not q.merged:
             yield f"WithdrawUnaffected({p})", put(st, i, q._replace(unaff=False))
         if q.unaff and not q.draft and not q.berth and (not R["UnaffectedMerges"] or not q.unit):
             yield f"MergeUnaffected({p})", put(st, i, q._replace(merged=True, pir=True, cleaned=True, life=frozenset(),
-                                                                 release=False, booking="none", hold=False,
+                                                                 release="none", booking="none", hold=False,
                                                                  verdict="none", uat=False),
                                                badunaff=st.badunaff or q.unit)
         # labeller.yml:101 on synchronize: everything about the old head
@@ -255,7 +275,7 @@ def actions(st, R):
 
 def invariants():  # same order as tla/Labels.cfg
     yield "NoDeployWithTwoClasses", lambda st: not st.badcls
-    yield "CleanIsClean", lambda st: all(not q.cleaned or (not q.life and not q.berth and not q.prod and not q.release
+    yield "CleanIsClean", lambda st: all(not q.cleaned or (not q.life and not q.berth and not q.prod and q.release == "none"
                                           and not q.sdep and not q.shealthy and not q.pdep and not q.hold
                                           and q.verdict == "none" and not q.uat and not q.healthy and q.booking == "none")
                                           for q in st.prs)
@@ -292,6 +312,9 @@ def invariants():  # same order as tla/Labels.cfg
     yield "VerdictOnHealthy", lambda st: not st.badverdict
     yield "LockRefusalResets", lambda st: not st.refuseddirty
     yield "UnaffectedNeverDeploys", lambda st: not st.badunaff
+    # no queued window unless a person's release:schedule was present when it
+    # was booked: the scheduler answers an ask, never invents one [ScheduleBooks]
+    yield "NoInventedBooking", lambda st: not st.badbook
 
 def violated(st):
     for name, inv in invariants():
