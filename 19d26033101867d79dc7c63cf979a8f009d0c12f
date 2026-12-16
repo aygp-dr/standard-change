@@ -1,0 +1,2 @@
+Timeline: label-audit went 15 -> 16 when the model branch declared release:schedule (finding: settle.sh does not clear it). Added to the clear list.
+Reproduction: python3 gates/label-audit.py -> 48 declared, 15 findings (main: 47, 15); no finding names release:schedule.
