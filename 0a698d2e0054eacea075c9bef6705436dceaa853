@@ -1,0 +1,69 @@
+Timeline
+- Coverage gate after the row: 44 live labels, 17 in no model, same 17
+  as main (43 live, 17 missing); release:schedule not among them. selftest 5/5.
+- label_sim default run (Interfere on, bound 10): VERDICT violated
+  NoUnbookedDeploy at depth 1 after 23 states -- the known misnamed
+  label-set invariant under interference, identical on main. Not new.
+- --disable Interfere --bound 10: VERDICT holds (state count line lost to
+  a tail -2; ~2.5 min). --bound 8: 1,810,904 states vs main 1,505,360
+  (+20%), no violation.
+- --disable Interfere --disable ScheduleBooks: VERDICT violated
+  NoInventedBooking at depth 1 after 23 states (Book(p1,queued) with no ask).
+- tla2sany parses Labels.tla; tla/frames.py --check clean (36 actions, 32 vars).
+- gates/label-audit.py --selftest: 16 findings vs 15 on main; the new one is
+  "settle.sh does not clear transient label 'release:schedule'" -- for the
+  agent building the pipeline side.
+- FAILED / NOT COMPLETED: TLC + sim/cross_check.py. Waited 180s for load and
+  the yard lock (taken 18:16:38, load 8.09). The all-rules-on TLC run went
+  55 min with -workers 5 under nice 10 and was killed by the coordinator at
+  19:12 because TLC was LISTENing on *:54142 and *:54143 (wildcard, not
+  loopback). JAVA_TOOL_OPTIONS='-Djava.rmi.server.hostname=127.0.0.1
+  -Dcom.sun.management.jmxremote=false' did NOT bind those listeners to
+  loopback: hostname only sets the advertised RMI address. Which TLC component
+  opens them, and the flag that binds it, is open [H]. State count reached:
+  unknown -- cross_check.py captures TLC stdout in-process and prints nothing
+  until a row ends, so the kill lost it. I then stopped cross_check and the
+  following label_sim row; lock released 19:12:31; peak 1-min load during the
+  hold 30.67 (box-wide, not this job alone). No cross_check row completed.
+  check.sh not run.
+
+Reproduction
+  python3 gates/label-model-coverage.py            # 17 missing, as main
+  python3 gates/label-model-coverage.py --selftest # 5 cases, 0 wrong
+  python3 sim/label_sim.py --walks 0 --disable Interfere --bound 8
+    -> exhaustive: 1810904 states, depth 8, bound 8 reached, no violation
+  python3 sim/label_sim.py --walks 0 --disable Interfere --disable ScheduleBooks --bound 10
+    -> VERDICT violated NoInventedBooking (depth 1, 23 states)
+  Still owed: TLC positive (main was 102,726,288 states, depth 37, 2026-09-16)
+  and cross_check, once TLC's listeners are bound to loopback.
+
+Wrapper used (not in tree):
+#!/bin/sh
+# wait for load<10 and the yard lock, run cross_check, release.
+LOCK=/tmp/yard-heavy.lock
+WT=$HOME/ghq/github.com/aygp-dr/standard-change/worktrees/schedule-model
+OUT=$SCRATCH
+start=$(date +%s)
+while :; do
+  load=$(sysctl -n vm.loadavg | awk '{print $2}')
+  now=$(date +%s)
+  if [ -d "$LOCK" ]; then
+    age=$(( now - $(stat -f %m "$LOCK") ))
+    if [ "$age" -gt 3600 ]; then echo "STALE lock age=${age}s"; exit 3; fi
+  elif awk -v l="$load" 'BEGIN{exit !(l<10)}' && mkdir "$LOCK" 2>/dev/null; then
+    break
+  fi
+  if [ $(( now - start )) -gt 3600 ]; then echo "GAVE UP after 60 min load=$load lock=$([ -d $LOCK ] && echo held || echo free)"; exit 2; fi
+  echo "$(date +%T) waiting load=$load lock=$([ -d $LOCK ] && echo held || echo free)"
+  sleep 60
+done
+trap 'rmdir "$LOCK"; echo "lock released $(date +%T)"' EXIT INT TERM
+echo "lock taken $(date +%T) load=$load waited=$(( $(date +%s) - start ))s"
+( peak=0; while [ -d "$LOCK" ]; do l=$(sysctl -n vm.loadavg | awk '{print $2}'); peak=$(awk -v a="$peak" -v b="$l" 'BEGIN{print (b>a)?b:a}'); echo "$peak" > "$OUT/peak"; sleep 15; done ) &
+cd "$WT"
+t0=$(date +%s)
+JAVA_TOOL_OPTIONS='-Djava.rmi.server.hostname=127.0.0.1 -Dcom.sun.management.jmxremote=false' \
+TLC_WORKERS=5 LABEL_BOUND=10 nice -n 10 python3 sim/cross_check.py
+rc=$?
+echo "cross_check rc=$rc elapsed=$(( $(date +%s) - t0 ))s peak_load=$(cat $OUT/peak)"
+exit $rc
