@@ -88,6 +88,6 @@ GH_TOKEN="$REVIEWER_GH_TOKEN" $CALL -f body="Approved by $ACTUAL against $SHORT.
 
 # VERIFY BY ASKING THE FORGE, not by trusting the exit code of the call above.
 OK=$(gh api "repos/$R/pulls/$PR/reviews" \
-  --jq "[.[]|select(.state==\"APPROVED\")|select(.commit_id==\"$HEAD\")|select(.user.login!=\"$AUTHOR\")]|length")
+  --jq "[.[]|select(.state==\"APPROVED\")|select(.commit_id==\"$HEAD\")|select(.user.login!=\"$AUTHOR\")|select((.author_association // \"\")|IN(\"OWNER\",\"MEMBER\",\"COLLABORATOR\"))]|length")
 [ "$OK" -ge 1 ] || { echo "refused: posted, but the forge reports no such approval." >&2; exit 7; }
 echo "  approved: $ACTUAL on $SHORT, confirmed by re-reading the forge"

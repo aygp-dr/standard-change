@@ -109,9 +109,15 @@ if [ "$review" = "APPROVED" ]; then
   # So the two are separated: `reviews` unreadable means the head is
   # UNCONFIRMED and the reviewDecision still stands, said out loud. Only an
   # answer that came back and contained no approval for THIS head refuses.
+  #
+  # ONLY REVIEWERS WITH WRITE ACCESS. This repository is public, so anyone with
+  # a GitHub account can submit an APPROVED review. Such a review does not move
+  # reviewDecision, but it did satisfy the head check below, which named it as
+  # the approval of this build. Reviews count only from OWNER, MEMBER or
+  # COLLABORATOR.
   if reviews=$(gh api "repos/$repo/pulls/$pr/reviews" --jq '.' 2>/dev/null); then
     who=$(printf '%s' "$reviews" | jq -r \
-      "[.[]|select(.state==\"APPROVED\")|select(.commit_id==\"$head\")|.user.login]|unique|join(\", \")" \
+      "[.[]|select(.state==\"APPROVED\")|select(.commit_id==\"$head\")|select((.author_association // \"\")|IN(\"OWNER\",\"MEMBER\",\"COLLABORATOR\"))|.user.login]|unique|join(\", \")" \
       2>/dev/null || echo '')
     if [ -n "$who" ]; then
       printf '  ok    %-16s %s\n' "review" "APPROVED on $short by $who"

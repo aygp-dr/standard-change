@@ -12,6 +12,10 @@
 #   change/guard4.sh            may this change reach production?
 #   gates/production-first.sh   may this change reach main?
 #
+# outsider-marker: the stale-marker PR, plus pass markers for the head posted
+# by an account with no write access (author_association NONE/CONTRIBUTOR).
+# The repository is public, so anyone can comment; the guard must refuse.
+#
 # Both are run here against recorded PR state, offline, with `gh` answered from
 # gates/fixtures/gh.
 #
@@ -39,6 +43,7 @@ guard4:stale-marker:refused
 guard4:no-record:refused
 guard4:failed-rerun:refused
 guard4:uat-withdrawn:refused
+guard4:outsider-marker:refused
 production-first:current:authorized
 production-first:stale-marker:refused
 production-first:no-record:refused

@@ -3,7 +3,8 @@
     "user": {
       "login": "aygp-dr"
     },
-    "body": "looks reasonable to me"
+    "body": "looks reasonable to me",
+    "author_association": "OWNER"
   },
   {
     "user": {
@@ -21,6 +22,7 @@
     "user": {
       "login": "aygp-dr"
     },
-    "body": "**`staging:uat` PASSED on `9d85a33`**\n\nsome prose a person reads\n\n<!-- observation v1 env=staging instrument=uat verdict=pass sha=9d85a33 -->"
+    "body": "**`staging:uat` PASSED on `9d85a33`**\n\nsome prose a person reads\n\n<!-- observation v1 env=staging instrument=uat verdict=pass sha=9d85a33 -->",
+    "author_association": "OWNER"
   }
 ]

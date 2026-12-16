@@ -143,15 +143,26 @@ jobs:
     needs: staging
     runs-on: ubuntu-latest
     environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ github.event.pull_request.head.sha }}", persist-credentials: false}
+      - uses: actions/setup-node@v4
+        with: {node-version: '22'}
+      - run: ./change/ephemeral.sh production
+
+  # THE APPROVER TOKEN NEVER SHARES A RUNNER WITH THE PULL REQUEST'S CODE.
+  # ephemeral.sh above runs the head's own apps/* and change/*. When the token
+  # sat in that job's env, the head could read it, or put its own `gh` on PATH
+  # for a later step, and approve itself as the second identity: the approval
+  # would then prove nothing. This job starts on a fresh runner, checks
+  # nothing out, and runs only gh from the runner image.
+  approve:
+    needs: production
+    runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
       APPROVER_TOKEN: ${{ secrets.APPROVER_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
-        with: {ref: "${{ github.event.pull_request.head.sha }}"}
-      - uses: actions/setup-node@v4
-        with: {node-version: '22'}
-      - run: ./change/ephemeral.sh production
       - name: approve, merge this head, post the PIR
         run: |
           if [ -n "${APPROVER_TOKEN:-}" ] && GH_TOKEN="$APPROVER_TOKEN" gh pr review "$PR" --approve \
@@ -180,7 +191,7 @@ jobs:
           gh pr comment "$PR" --body-file "$RUNNER_TEMP/pir.md"
 
   failed:
-    needs: [claim, staging, production]
+    needs: [claim, staging, production, approve]
     if: failure() && github.event.label.name == 'release:start'
     runs-on: ubuntu-latest
     env:
