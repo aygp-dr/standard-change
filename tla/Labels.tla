@@ -19,7 +19,7 @@
 (* is modelled and the disagreement is listed in                           *)
 (* research/findings/label-state-machine.org.                              *)
 (*                                                                         *)
-(* Seventeen CONSTANTS, one per rule, so the model can FAIL seventeen ways. *)
+(* Eighteen CONSTANTS, one per rule, so the model can FAIL eighteen ways.  *)
 (* Each is flipped to FALSE by tla/check.sh and TLC must name the invariant *)
 (* that rule protects. sim/label_sim.py is the same machine in Python and  *)
 (* sim/cross_check.py requires the two to agree, rule by rule.             *)
@@ -50,18 +50,26 @@ CONSTANTS PRs,
           HealthyBeforeVerdict,\* an instrument measures staging only once staging:healthy is recorded
           LockResets,        \* refused at the lock: every marker goes, human intent included; the person re-states it
           MergeIsTheTombstone,\* a MERGED change does not keep release:ended -- the forge's MERGED is the record (the owner, 2026-09-15)
-          UnaffectedMerges   \* release:skip: nothing to release, so the only act left is the merge -- and only if the diff touches no unit
+          UnaffectedMerges,  \* release:skip: nothing to release, so the only act left is the merge -- and only if the diff touches no unit
+          ScheduleBooks      \* release:schedule: a QUEUED window answers a person's ask and consumes it; the scheduler never invents one
 
 Classes   == {"standard", "normal", "emergency"}
 Lifecycle == {"requested", "scheduled", "complete", "abandoned", "superseded"}
 Bookings  == {"none", "queued", "designated"}
 Verdicts  == {"none", "pass", "fail"}
+\* The person's release:* VERBS, one slot per PR: release:start (a driver,
+\* now) or release:schedule (the next window). Widened from a boolean on
+\* 2026-12-15 rather than adding a variable: both are a person's intent,
+\* both are consumed by the one answering them, and every path that cleared
+\* release:start clears release:schedule for the same reason.
+Intents   == {"none", "start", "schedule"}
 
 VARIABLES
     class,        \* class[p] \subseteq Classes: the itil:* labels present
     life,         \* life[p]  \subseteq Lifecycle: the change:* labels present
     draft,        \* draft[p]: the author's own statement that p is not ready
-    release,      \* release[p]: the human's intent label, consumed by watch.sh
+    release,      \* release[p] \in Intents: the person's verb -- release:start (consumed by
+                  \* watch.sh) or release:schedule (consumed by the queued booking)
     booking,      \* booking[p] \in Bookings: how the window was obtained
     berth,        \* berth[p]: deploy:staging -- the berth claim guard 1 reads
     stgDeployed,  \* stgDeployed[p]: staging:deployed -- the deployer says the install finished
@@ -92,18 +100,19 @@ VARIABLES
     badVerdict,   \* history: an instrument recorded a staging verdict before staging:healthy
     emgWaited,    \* history: a declared, ready emergency was kept out of staging by a holder
     refusedDirty, \* history: a change refused at the lock kept a marker
-    badUnaffected \* history: an unaffected change was merged while its diff touched a unit, or took the berth
+    badUnaffected,\* history: an unaffected change was merged while its diff touched a unit, or took the berth
+    badBooking    \* history: a queued window was booked with no release:schedule present to answer
 
 vars == <<class, life, draft, release, booking, berth, stgDeployed, stgHealthy, hold,
           prodAct, prodDeployed, verdict, uat, healthy, closed, served, merged, pir,
           cleaned, tidied, unit, unaffected, freeze, estateEmg, badClaim, badClass, badPromote,
-          badVerdict, emgWaited, refusedDirty, badUnaffected>>
+          badVerdict, emgWaited, refusedDirty, badUnaffected, badBooking>>
 
 TypeOK ==
     /\ class     \in [PRs -> SUBSET Classes]
     /\ life      \in [PRs -> SUBSET Lifecycle]
     /\ draft     \in [PRs -> BOOLEAN]
-    /\ release   \in [PRs -> BOOLEAN]
+    /\ release   \in [PRs -> Intents]
     /\ booking   \in [PRs -> Bookings]
     /\ berth     \in [PRs -> BOOLEAN]
     /\ stgDeployed \in [PRs -> BOOLEAN]
@@ -131,12 +140,13 @@ TypeOK ==
     /\ emgWaited \in BOOLEAN
     /\ refusedDirty \in BOOLEAN
     /\ badUnaffected \in BOOLEAN
+    /\ badBooking \in BOOLEAN
 
 Init ==
     /\ class     = [p \in PRs |-> {}]
     /\ life      = [p \in PRs |-> {}]
     /\ draft     \in [PRs -> BOOLEAN]        \* some PRs open as drafts
-    /\ release   = [p \in PRs |-> FALSE]
+    /\ release   = [p \in PRs |-> "none"]
     /\ booking   = [p \in PRs |-> "none"]
     /\ berth     = [p \in PRs |-> FALSE]
     /\ stgDeployed = [p \in PRs |-> FALSE]
@@ -164,6 +174,7 @@ Init ==
     /\ emgWaited = FALSE
     /\ refusedDirty = FALSE
     /\ badUnaffected = FALSE
+    /\ badBooking = FALSE
 
 \* Open: still a candidate for the pipeline. A merged change is not, and
 \* neither is one that settle.sh has marked complete.
@@ -188,7 +199,7 @@ Label(p) ==
                    prodAct, prodDeployed, verdict, uat, healthy, closed, served,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 \* A person declares an emergency (label-owners.tsv: itil:emergency, human).
 DeclareEmergency(p) ==
@@ -198,7 +209,7 @@ DeclareEmergency(p) ==
                    prodAct, prodDeployed, verdict, uat, healthy, closed, served,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 \* A person removes the derived class that is wrong (preflight.sh:190).
 ResolveClass(p) ==
@@ -208,7 +219,7 @@ ResolveClass(p) ==
                    prodAct, prodDeployed, verdict, uat, healthy, closed, served,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 \* gh pr ready -- the author's act, and the only thing that clears draft.
 MarkReady(p) ==
@@ -218,17 +229,17 @@ MarkReady(p) ==
                    prodAct, prodDeployed, verdict, uat, healthy, closed, served,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
-\* A person adds release -- intent (docs/design-notes.org, Adding a label and removing it).
+\* A person adds release:start -- intent (docs/design-notes.org, Adding a label and removing it).
 AddRelease(p) ==
-    /\ Open(p) /\ ~release[p] /\ ~unaffected[p]
-    /\ release' = [release EXCEPT ![p] = TRUE]
+    /\ Open(p) /\ release[p] = "none" /\ ~unaffected[p]
+    /\ release' = [release EXCEPT ![p] = "start"]
     /\ UNCHANGED <<class, life, draft, booking, berth, stgDeployed, stgHealthy, hold,
                    prodAct, prodDeployed, verdict, uat, healthy, closed, served,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 (***************************************************************************)
 (* change/watch.sh:37-38 -- consume the trigger FIRST, then record the ask. *)
@@ -237,15 +248,15 @@ AddRelease(p) ==
 (* so the script implements LifecycleExclusive = FALSE here (#88).         *)
 (***************************************************************************)
 Watch(p) ==
-    /\ Open(p) /\ release[p]
-    /\ release' = [release EXCEPT ![p] = FALSE]
+    /\ Open(p) /\ release[p] = "start"
+    /\ release' = [release EXCEPT ![p] = "none"]
     /\ life'    = [life EXCEPT ![p] =
                      IF LifecycleExclusive /\ "scheduled" \in @ THEN @ ELSE @ \cup {"requested"}]
     /\ UNCHANGED <<class, draft, booking, berth, stgDeployed, stgHealthy, hold,
                    prodAct, prodDeployed, verdict, uat, healthy, closed, served,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 \* A person adds release:started directly (label-owners.tsv: human).
 Request(p) ==
@@ -255,19 +266,48 @@ Request(p) ==
                    hold, prodAct, prodDeployed, verdict, uat, healthy, closed, served,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
-\* change/schedule.sh block:257 -- book a window, queued or --at.
-Book(p) ==
-    /\ Open(p) /\ ~unaffected[p] /\ "scheduled" \notin life[p]
-    /\ \E b \in {"queued", "designated"} : booking' = [booking EXCEPT ![p] = b]
-    /\ life' = [life EXCEPT ![p] =
-                  IF LifecycleExclusive THEN (@ \ {"requested"}) \cup {"scheduled"}
-                                        ELSE @ \cup {"scheduled"}]
-    /\ UNCHANGED <<class, draft, release, berth, stgDeployed, stgHealthy, hold,
+(***************************************************************************)
+(* release:schedule -- a person asks for the next window. A verb, like     *)
+(* release:start: it says what the person wants, not what has happened.   *)
+(* Asked only of a change that holds no window and no berth; a change that *)
+(* already has one has nothing to ask for (and the bound stays checkable). *)
+(***************************************************************************)
+AddSchedule(p) ==
+    /\ Open(p) /\ release[p] = "none" /\ ~unaffected[p]
+    /\ "scheduled" \notin life[p] /\ ~berth[p]
+    /\ release' = [release EXCEPT ![p] = "schedule"]
+    /\ UNCHANGED <<class, life, draft, booking, berth, stgDeployed, stgHealthy, hold,
                    prodAct, prodDeployed, verdict, uat, healthy, closed, served,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
+                   badUnaffected, badBooking>>
+
+(***************************************************************************)
+(* change/schedule.sh block:257 -- book a window, queued or --at.          *)
+(* "designated" is a person dispatching a specific time: their act, as     *)
+(* today. "queued" is the SCHEDULER's act, and the scheduler may answer an *)
+(* ask but never invent one [ScheduleBooks]: a queued booking needs        *)
+(* release:schedule present and consumes it, setting release:scheduled.    *)
+(* With the rule off the scheduler books queued windows unasked, and       *)
+(* badBooking records that it did.                                         *)
+(***************************************************************************)
+Book(p) ==
+    /\ Open(p) /\ ~unaffected[p] /\ "scheduled" \notin life[p]
+    /\ \E b \in {"queued", "designated"} :
+         /\ (b = "queued" /\ ScheduleBooks) => release[p] = "schedule"
+         /\ booking'    = [booking EXCEPT ![p] = b]
+         /\ release'    = [release EXCEPT ![p] =
+                             IF b = "queued" /\ @ = "schedule" THEN "none" ELSE @]
+         /\ badBooking' = (badBooking \/ (b = "queued" /\ release[p] # "schedule"))
+    /\ life' = [life EXCEPT ![p] =
+                  IF LifecycleExclusive THEN (@ \ {"requested"}) \cup {"scheduled"}
+                                        ELSE @ \cup {"scheduled"}]
+    /\ UNCHANGED <<class, draft, berth, stgDeployed, stgHealthy, hold, prodAct,
+                   prodDeployed, verdict, uat, healthy, closed, served, merged, pir,
+                   cleaned, tidied, unit, unaffected, freeze, estateEmg, badClaim,
+                   badClass, badPromote, badVerdict, emgWaited, refusedDirty,
                    badUnaffected>>
 
 \* change/schedule.sh cancel:303 -- a person un-books; still approved, unbooked.
@@ -279,7 +319,7 @@ Cancel(p) ==
                    prodAct, prodDeployed, verdict, uat, healthy, closed, served,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 (***************************************************************************)
 (* change/reap.sh:74-78 -- the window lapsed. reap.sh:10-14 reads only the *)
@@ -298,7 +338,7 @@ Reap(p) ==
     /\ UNCHANGED <<class, draft, release, hold, prodAct, prodDeployed, verdict, uat,
                    healthy, closed, served, merged, pir, cleaned, tidied, unit,
                    unaffected, freeze, estateEmg, badClaim, badClass, badPromote,
-                   badVerdict, emgWaited, refusedDirty, badUnaffected>>
+                   badVerdict, emgWaited, refusedDirty, badUnaffected, badBooking>>
 
 (***************************************************************************)
 (* gates/preflight.sh, then change/activate.sh:271-275 -- the window opens,*)
@@ -337,7 +377,7 @@ Activate(p) ==
     /\ UNCHANGED <<class, life, draft, release, booking, stgDeployed, stgHealthy, hold,
                    prodAct, prodDeployed, verdict, uat, healthy, closed, served,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
-                   badPromote, badVerdict, emgWaited, refusedDirty>>
+                   badPromote, badVerdict, emgWaited, refusedDirty, badBooking>>
 
 (***************************************************************************)
 (* THE LOCK. deploy:staging IS the environment lock (the owner, 2026-09-14). *)
@@ -350,7 +390,7 @@ Activate(p) ==
 (* print statement that later reads as a claim.                             *)
 (***************************************************************************)
 Markers(p) ==
-    \/ life[p] # {} \/ booking[p] # "none" \/ release[p] \/ hold[p]
+    \/ life[p] # {} \/ booking[p] # "none" \/ release[p] # "none" \/ hold[p]
     \/ verdict[p] # "none" \/ uat[p] \/ stgDeployed[p] \/ stgHealthy[p]
 
 LockRefusal(p) ==
@@ -359,7 +399,7 @@ LockRefusal(p) ==
     /\ IF LockResets
        THEN /\ life'    = [life    EXCEPT ![p] = {}]
             /\ booking' = [booking EXCEPT ![p] = "none"]
-            /\ release' = [release EXCEPT ![p] = FALSE]
+            /\ release' = [release EXCEPT ![p] = "none"]
             /\ hold'    = [hold    EXCEPT ![p] = FALSE]
             /\ verdict' = [verdict EXCEPT ![p] = "none"]
             /\ uat'     = [uat     EXCEPT ![p] = FALSE]
@@ -371,7 +411,7 @@ LockRefusal(p) ==
     /\ UNCHANGED <<class, draft, berth, prodAct, prodDeployed, healthy, closed, served,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 (***************************************************************************)
 (* THE INSTALL AND ITS HEALTH. deploy:staging is the berth; staging:deployed *)
@@ -390,7 +430,7 @@ DeployStaging(p) ==
                    prodAct, prodDeployed, verdict, uat, healthy, closed, served,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 StagingHealthy(p) ==
     /\ Open(p) /\ stgDeployed[p] /\ ~stgHealthy[p]
@@ -399,7 +439,7 @@ StagingHealthy(p) ==
                    prodAct, prodDeployed, verdict, uat, healthy, closed, served,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 \* release:hold -- a person says "not to production yet"; only a person lifts it.
 Hold(p) ==
@@ -409,7 +449,7 @@ Hold(p) ==
                    stgHealthy, prodAct, prodDeployed, verdict, uat, healthy, closed,
                    served, merged, pir, cleaned, tidied, unit, unaffected, freeze,
                    estateEmg, badClaim, badClass, badPromote, badVerdict, emgWaited,
-                   refusedDirty, badUnaffected>>
+                   refusedDirty, badUnaffected, badBooking>>
 
 \* gates/e2e.sh --pr and gates/smoke.sh --pr -- the instrument labels its own
 \* result; a new verdict replaces the old (exclusion group staging-verdict).
@@ -422,7 +462,7 @@ Observe(p) ==
                    stgHealthy, hold, prodAct, prodDeployed, uat, healthy, closed,
                    served, merged, pir, cleaned, tidied, unit, unaffected, freeze,
                    estateEmg, badClaim, badClass, badPromote, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 \* change/observe.sh:44 -- a person accepts staging; the person is the instrument.
 Accept(p) ==
@@ -432,7 +472,7 @@ Accept(p) ==
                    stgHealthy, hold, prodAct, prodDeployed, verdict, healthy, closed,
                    served, merged, pir, cleaned, tidied, unit, unaffected, freeze,
                    estateEmg, badClaim, badClass, badPromote, badVerdict, emgWaited,
-                   refusedDirty, badUnaffected>>
+                   refusedDirty, badUnaffected, badBooking>>
 
 (***************************************************************************)
 (* promote.yml -- staging:smoke (a passing verdict) lands deploy:production; *)
@@ -451,7 +491,7 @@ Promote(p) ==
                    stgHealthy, hold, prodDeployed, verdict, uat, healthy, closed,
                    served, merged, pir, cleaned, tidied, unit, unaffected, freeze,
                    estateEmg, badClaim, badClass, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 DeployProduction(p) ==
     /\ Open(p) /\ prodAct[p] /\ ~prodDeployed[p]
@@ -460,7 +500,7 @@ DeployProduction(p) ==
                    stgHealthy, hold, prodAct, verdict, uat, healthy, closed, served,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 \* gates/health.sh --pr --env production:99 -- guard 5 converged on this head.
 Converge(p) ==
@@ -471,7 +511,7 @@ Converge(p) ==
                    stgHealthy, hold, prodAct, prodDeployed, verdict, uat, closed,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 (***************************************************************************)
 (* THE ESTATE CLOSES FOR AN EMERGENCY (docs/design-notes.org §5b). EstateGuard already     *)
@@ -498,7 +538,7 @@ Evict(e, h) ==
     /\ UNCHANGED <<class, draft, release, hold, prodAct, prodDeployed, healthy, closed,
                    served, merged, pir, cleaned, tidied, unit, unaffected, freeze,
                    estateEmg, badClaim, badClass, badPromote, badVerdict, emgWaited,
-                   refusedDirty, badUnaffected>>
+                   refusedDirty, badUnaffected, badBooking>>
 
 EmergencyWaits(e) ==
     /\ ~EmergencyPreempts
@@ -509,7 +549,7 @@ EmergencyWaits(e) ==
                    stgHealthy, hold, prodAct, prodDeployed, verdict, uat, healthy,
                    closed, served, merged, pir, cleaned, tidied, unit, unaffected,
                    freeze, estateEmg, badClaim, badClass, badPromote, badVerdict,
-                   refusedDirty, badUnaffected>>
+                   refusedDirty, badUnaffected, badBooking>>
 
 (***************************************************************************)
 (* SETTLEMENT is four writes in a stated order, and two paths reach the    *)
@@ -549,7 +589,7 @@ MergeOnHealthy(p) ==
             \* cannot drift. (the owner, 2026-09-15)
             /\ tidied'  = [tidied  EXCEPT ![p] = TRUE]
             /\ cleaned' = [cleaned EXCEPT ![p] = ~MergeIsTheTombstone]
-            /\ release' = [release EXCEPT ![p] = FALSE]
+            /\ release' = [release EXCEPT ![p] = "none"]
             /\ verdict' = [verdict EXCEPT ![p] = "none"]
             /\ uat'     = [uat     EXCEPT ![p] = FALSE]
             /\ booking' = [booking EXCEPT ![p] = "none"]
@@ -557,7 +597,7 @@ MergeOnHealthy(p) ==
        ELSE UNCHANGED <<life, pir, cleaned, tidied, release, verdict, uat, booking, hold>>
     /\ UNCHANGED <<class, draft, closed, served, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 \* settle.sh:70 re-measures production against the head; :105 writes complete.
 Complete(p) ==
@@ -567,7 +607,7 @@ Complete(p) ==
                    hold, prodAct, prodDeployed, verdict, uat, healthy, closed, served,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 \* settle.sh:124-140 -- merge unless the forge already says MERGED.
 SettleMerge(p) ==
@@ -577,7 +617,7 @@ SettleMerge(p) ==
                    stgHealthy, hold, prodAct, prodDeployed, verdict, uat, healthy,
                    closed, served, pir, cleaned, tidied, unit, unaffected, freeze,
                    estateEmg, badClaim, badClass, badPromote, badVerdict, emgWaited,
-                   refusedDirty, badUnaffected>>
+                   refusedDirty, badUnaffected, badBooking>>
 
 \* settle.sh:150-168 -- the PIR, posted while the labels are still there to read.
 Pir(p) ==
@@ -587,7 +627,7 @@ Pir(p) ==
                    stgHealthy, hold, prodAct, prodDeployed, verdict, uat, healthy,
                    closed, served, merged, cleaned, tidied, unit, unaffected, freeze,
                    estateEmg, badClaim, badClass, badPromote, badVerdict, emgWaited,
-                   refusedDirty, badUnaffected>>
+                   refusedDirty, badUnaffected, badBooking>>
 
 \* settle.sh:244-252 -- cleanup. Every transient label, release:completed included.
 Cleanup(p) ==
@@ -601,7 +641,7 @@ Cleanup(p) ==
        THEN /\ life'    = [life    EXCEPT ![p] = {}]
             /\ berth'   = [berth   EXCEPT ![p] = FALSE]
             /\ prodAct' = [prodAct EXCEPT ![p] = FALSE]
-            /\ release' = [release EXCEPT ![p] = FALSE]
+            /\ release' = [release EXCEPT ![p] = "none"]
             /\ verdict' = [verdict EXCEPT ![p] = "none"]
             /\ uat'     = [uat     EXCEPT ![p] = FALSE]
             /\ healthy' = [healthy EXCEPT ![p] = FALSE]
@@ -614,7 +654,7 @@ Cleanup(p) ==
                         stgDeployed, stgHealthy, prodDeployed, hold>>
     /\ UNCHANGED <<class, draft, closed, served, merged, pir, unit, unaffected, freeze,
                    estateEmg, badClaim, badClass, badPromote, badVerdict, emgWaited,
-                   refusedDirty, badUnaffected>>
+                   refusedDirty, badUnaffected, badBooking>>
 
 \* change/abort.sh:95-114 -- the change did not make it. Not the eviction.
 Abort(p) ==
@@ -633,7 +673,7 @@ Abort(p) ==
     /\ berth'   = [berth   EXCEPT ![p] = FALSE]
     /\ prodAct' = [prodAct EXCEPT ![p] = FALSE]
     /\ hold'    = [hold    EXCEPT ![p] = FALSE]
-    /\ release' = [release EXCEPT ![p] = FALSE]
+    /\ release' = [release EXCEPT ![p] = "none"]
     /\ verdict' = [verdict EXCEPT ![p] = "none"]
     /\ uat'     = [uat     EXCEPT ![p] = FALSE]
     /\ healthy' = [healthy EXCEPT ![p] = FALSE]
@@ -643,7 +683,7 @@ Abort(p) ==
     /\ prodDeployed' = [prodDeployed EXCEPT ![p] = FALSE]
     /\ UNCHANGED <<class, draft, merged, pir, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 (***************************************************************************)
 (* UNAFFECTED. release:skip is a person's claim that the deployable   *)
@@ -661,13 +701,13 @@ DeclareUnaffected(p) ==
     \* keeps the state space checkable: unaffected is a small subtree, not a
     \* flag over every state -- the unpruned model passed 113M states and
     \* filled the disk on 2026-09-15.)
-    /\ Open(p) /\ ~unaffected[p] /\ life[p] = {} /\ ~release[p] /\ booking[p] = "none" /\ ~berth[p]
+    /\ Open(p) /\ ~unaffected[p] /\ life[p] = {} /\ release[p] = "none" /\ booking[p] = "none" /\ ~berth[p]
     /\ unaffected' = [unaffected EXCEPT ![p] = TRUE]
     /\ UNCHANGED <<class, life, draft, release, booking, berth, stgDeployed,
                    stgHealthy, hold, prodAct, prodDeployed, verdict, uat, healthy,
                    closed, served, merged, pir, cleaned, tidied, unit, freeze,
                    estateEmg, badClaim, badClass, badPromote, badVerdict, emgWaited,
-                   refusedDirty, badUnaffected>>
+                   refusedDirty, badUnaffected, badBooking>>
 
 \* A person withdraws the claim (the labeller says the diff touches a unit).
 WithdrawUnaffected(p) ==
@@ -677,7 +717,7 @@ WithdrawUnaffected(p) ==
                    stgHealthy, hold, prodAct, prodDeployed, verdict, uat, healthy,
                    closed, served, merged, pir, cleaned, tidied, unit, freeze,
                    estateEmg, badClaim, badClass, badPromote, badVerdict, emgWaited,
-                   refusedDirty, badUnaffected>>
+                   refusedDirty, badUnaffected, badBooking>>
 
 MergeUnaffected(p) ==
     /\ Open(p) /\ unaffected[p] /\ ~draft[p] /\ ~berth[p]
@@ -688,14 +728,15 @@ MergeUnaffected(p) ==
     /\ tidied'  = [tidied  EXCEPT ![p] = TRUE]
     /\ cleaned' = [cleaned EXCEPT ![p] = ~MergeIsTheTombstone]
     /\ life'    = [life    EXCEPT ![p] = {}]
-    /\ release' = [release EXCEPT ![p] = FALSE]
+    /\ release' = [release EXCEPT ![p] = "none"]
     /\ booking' = [booking EXCEPT ![p] = "none"]
     /\ hold'    = [hold    EXCEPT ![p] = FALSE]
     /\ verdict' = [verdict EXCEPT ![p] = "none"]
     /\ uat'     = [uat     EXCEPT ![p] = FALSE]
     /\ UNCHANGED <<class, draft, berth, stgDeployed, stgHealthy, prodAct, prodDeployed,
                    healthy, closed, served, unit, unaffected, freeze, estateEmg,
-                   badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty>>
+                   badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
+                   badBooking>>
 
 \* labeller.yml:101 on synchronize -- a push withdraws every label about the
 \* old head: observations, and the deployed/healthy facts too.
@@ -712,7 +753,7 @@ Push(p) ==
     /\ UNCHANGED <<class, life, draft, release, booking, berth, hold, prodAct, closed,
                    merged, pir, cleaned, tidied, unit, unaffected, freeze, estateEmg,
                    badClaim, badClass, badPromote, badVerdict, emgWaited, refusedDirty,
-                   badUnaffected>>
+                   badUnaffected, badBooking>>
 
 \* The estate: a person toggles freeze and emergency on issue #1.
 Freeze ==
@@ -721,7 +762,7 @@ Freeze ==
                    stgHealthy, hold, prodAct, prodDeployed, verdict, uat, healthy,
                    closed, served, merged, pir, cleaned, tidied, unit, unaffected,
                    estateEmg, badClaim, badClass, badPromote, badVerdict, emgWaited,
-                   refusedDirty, badUnaffected>>
+                   refusedDirty, badUnaffected, badBooking>>
 
 Estate ==
     /\ estateEmg' = ~estateEmg
@@ -729,11 +770,11 @@ Estate ==
                    stgHealthy, hold, prodAct, prodDeployed, verdict, uat, healthy,
                    closed, served, merged, pir, cleaned, tidied, unit, unaffected,
                    freeze, badClaim, badClass, badPromote, badVerdict, emgWaited,
-                   refusedDirty, badUnaffected>>
+                   refusedDirty, badUnaffected, badBooking>>
 
 Next ==
     \/ \E p \in PRs : Label(p) \/ DeclareEmergency(p) \/ ResolveClass(p) \/ MarkReady(p)
-                   \/ AddRelease(p) \/ Watch(p) \/ Request(p) \/ Book(p)
+                   \/ AddRelease(p) \/ AddSchedule(p) \/ Watch(p) \/ Request(p) \/ Book(p)
                    \/ Cancel(p) \/ Reap(p) \/ Activate(p) \/ LockRefusal(p)
                    \/ DeployStaging(p) \/ StagingHealthy(p) \/ Hold(p) \/ Observe(p)
                    \/ Accept(p) \/ Promote(p) \/ DeployProduction(p) \/ Converge(p)
@@ -781,7 +822,7 @@ NoRefusedClaim == badClaim = FALSE
 \* defect this file exists to avoid. Over `tidied` it still binds every path.
 CleanIsClean ==
     \A p \in PRs : tidied[p] =>
-        (life[p] = {} /\ ~berth[p] /\ ~prodAct[p] /\ ~release[p] /\ ~stgDeployed[p]
+        (life[p] = {} /\ ~berth[p] /\ ~prodAct[p] /\ release[p] = "none" /\ ~stgDeployed[p]
          /\ ~stgHealthy[p] /\ ~prodDeployed[p] /\ ~hold[p]
          /\ verdict[p] = "none" /\ ~uat[p] /\ ~healthy[p] /\ booking[p] = "none")
 
@@ -820,10 +861,14 @@ LockRefusalResets == refusedDirty = FALSE
 \* touches a unit                                                 [UnaffectedMerges]
 UnaffectedNeverDeploys == badUnaffected = FALSE
 
+\* no queued window without a person's release:schedule present when it was
+\* booked: the scheduler answers an ask, it never invents one   [ScheduleBooks]
+NoInventedBooking == badBooking = FALSE
+
 Safety ==
     /\ TypeOK /\ NoDeployWithTwoClasses /\ OneLifecycle /\ NoDraftDeployed
     /\ NoUnbookedDeploy /\ AtMostOneHolder /\ NoRefusedClaim /\ BerthHasCause
     /\ CleanIsClean /\ MergedHasRecord /\ EmergencyNeverWaits
     /\ NoPromoteUnderHold /\ VerdictOnHealthy /\ LockRefusalResets
-    /\ NoTombstoneOnMerged /\ UnaffectedNeverDeploys
+    /\ NoTombstoneOnMerged /\ UnaffectedNeverDeploys /\ NoInventedBooking
 =============================================================================
