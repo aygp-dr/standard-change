@@ -143,9 +143,12 @@ jobs:
     needs: staging
     runs-on: ubuntu-latest
     environment: production
+    # The second identity's token is in this ONE step's env, not the job's:
+    # the steps before it run the PR's own scripts (ephemeral.sh from the
+    # head), and a job-level secret is in their environment too. Owner,
+    # 2026-12-16 (hq 20261216-093745-77826, option A).
     env:
-      GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
-      APPROVER_TOKEN: ${{ secrets.APPROVER_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@v4
         with: {ref: "${{ github.event.pull_request.head.sha }}"}
@@ -153,6 +156,9 @@ jobs:
         with: {node-version: '22'}
       - run: ./change/ephemeral.sh production
       - name: approve, merge this head, post the PIR
+        env:
+          GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
+          APPROVER_TOKEN: ${{ secrets.APPROVER_TOKEN }}
         run: |
           if [ -n "${APPROVER_TOKEN:-}" ] && GH_TOKEN="$APPROVER_TOKEN" gh pr review "$PR" --approve \
                --body "Approved by the second identity under its standing delegation: gates green, staging and production (ephemeral, in Actions) healthy on \`${HEAD::7}\`." >/dev/null 2>&1; then
