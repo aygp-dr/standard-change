@@ -1,8 +1,19 @@
 name: labeller
-on: [pull_request_target]
+# pull_request, not pull_request_target (owner, 2026-12-15, hq 20261215-180724-90971).
+# GitHub blocks pull_request_target on public repos by default and the owner
+# keeps that block; every run here was a startup_failure from 2026-12-15 until
+# this change. A same-repo pull_request run gets the write token declared
+# below; a fork's run would get a read-only one, so forks are skipped outright.
+# Trade-off: the run reads .github/labeler.yml from the PR's merge ref, so a
+# collaborator's PR can change how it is labelled. release:skip no longer
+# relies on the labels alone (unaffected.sh reads the diff, #151).
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
 permissions: {contents: read, pull-requests: write}
 jobs:
   label:
+    if: github.event.pull_request.head.repo.full_name == github.repository
     runs-on: ubuntu-latest
     steps:
       - uses: actions/labeler@v5
