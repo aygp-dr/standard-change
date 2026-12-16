@@ -1,0 +1,6 @@
+Timeline: 2026-12-15 drydock saw the schedule-model TLC run (pid 14511) LISTEN on *:54142 and *:54143; run killed at 55 min. The subagent's JAVA_TOOL_OPTIONS (-Djava.rmi.server.hostname=127.0.0.1, -Dcom.sun.management.jmxremote=false) did not help: hostname only changes the advertised address. 2026-12-16: jcmd Thread.print on a tiny model showed 'RMI TCP Accept-0' starting with model checking; javap shows 'FPSet extends java.rmi.server.UnicastRemoteObject'.
+Reproduction (tiny spec T.tla, Next == x' = (x+1) % N):
+  java -cp tla2tools.jar tlc2.TLC -workers 1 -deadlock T              -> lsof LISTEN *:64873
+  java -cp tla2tools.jar tla/LoopbackTLC.java -workers 1 -deadlock T  -> lsof LISTEN 127.0.0.1:65502
+  N=50000 through the launcher: exit 0, 'No error has been found', 50000 distinct states.
+Not run here: check.sh / cross_check.py full models (heavy; yard lock).
