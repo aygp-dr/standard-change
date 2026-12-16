@@ -1,0 +1,3 @@
+Timeline: drydock architecture review 2026-12-15 flagged APPROVER_TOKEN readable by PR head scripts. Read main's release.yml: skip/end/failed check out main (scripts from main); only production checks out the PR head with the secret in job env. Moved the secret to the approve step's env.
+Residual, not fixed here: a pull_request run uses the PR's own workflow file, so anyone with push access can still edit release.yml to read the secret. Bounded by collaborators-only PR creation (2026-12-15) and the token's scope (option A).
+Reproduction: git show origin/main:.github/workflows/release.yml | grep -n APPROVER -> production job lines 147-148 job-level before; after, only inside the 'approve, merge this head' step.
