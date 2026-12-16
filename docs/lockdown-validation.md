@@ -50,7 +50,7 @@ watches `approve`.
 
 | step | command | expected |
 |---|---|---|
-| V3.1 | parse `release.yml`; list jobs whose env holds `APPROVER_TOKEN` | `skip` and `approve` only (both run main's scripts or `gh`) |
+| V3.1 | parse `release.yml`; list jobs whose env reads `secrets.APPROVER_TOKEN` and what each checks out | `skip`, `end`, `failed` (check out main) and `approve` (checks out nothing); never `claim`, `staging` or `production` |
 | V3.2 | next `release:start` run | jobs claim, staging, production, approve; approve has no checkout step |
 | V3.3 | `gh api repos/aygp-dr/standard-change/actions/secrets` | `APPROVER_TOKEN` listed, with its `updated_at` |
 
