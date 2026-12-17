@@ -1,0 +1,2 @@
+Timeline: needed to run check.sh under the yard rule (<= ncpu/2 = 5 workers); it hard-coded auto.
+Reproduction: grep -n TLC_WORKERS tla/check.sh; default unchanged (auto).
