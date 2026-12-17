@@ -28,6 +28,8 @@ RULES = ["DraftGuard", "WindowGuard", "FreezeGuard", "EstateGuard", "BerthGuard"
          "HoldGuard", "HealthyBeforeVerdict", "LockResets", "UnaffectedMerges"]
 JAR = os.environ.get("TLA2TOOLS",
       str(pathlib.Path.home() / "ghq/github.com/aygp-dr/tla-plus-tutorial/tla2tools.jar"))
+# TLC through a launcher that binds its RMI endpoint to 127.0.0.1 (see the file).
+LOOPBACK = str(pathlib.Path(__file__).resolve().parent.parent / "tla" / "LoopbackTLC.java")
 BOUND = int(os.environ.get("LABEL_BOUND", "12"))  # the 14-rule machine has 25M states; a slice by default
 
 def tlc(rule):
@@ -46,7 +48,7 @@ def tlc(rule):
         # run killed for memory (2026-09-14, tla/check.sh's own comment).
         # This script had the same exposure and hadn't been given the fix.
         heap = os.environ.get("TLC_HEAP", "3g")
-        out = subprocess.run(["java", f"-Xmx{heap}", "-XX:+UseParallelGC", "-cp", JAR, "tlc2.TLC",
+        out = subprocess.run(["java", f"-Xmx{heap}", "-XX:+UseParallelGC", "-cp", JAR, LOOPBACK,
                               "-workers", "auto", "-cleanup", name],
                              cwd=td, capture_output=True, text=True).stdout
     m = re.search(r"Invariant (\w+) is violated", out)

@@ -6,9 +6,12 @@ set -eu
 JAR="${TLA2TOOLS:-$HOME/ghq/github.com/aygp-dr/tla-plus-tutorial/tla2tools.jar}"
 [ -f "$JAR" ] || { echo "tla2tools.jar not found; set TLA2TOOLS"; exit 1; }
 cd "$(dirname "$0")"
+# TLC binds an RMI endpoint on every interface unless launched through this
+# (see the file); owner rule is loopback-only listeners.
+LAUNCH="$PWD/LoopbackTLC.java"
 # Bounded heap: the fourteen-rule label model has 25M states, and an unbounded
 # JVM under a loaded desktop got the whole gate killed for memory (2026-09-14).
-run() { java -Xmx${TLC_HEAP:-3g} -XX:+UseParallelGC -cp "$JAR" tlc2.TLC -workers auto -cleanup "$1" 2>&1; }
+run() { java -Xmx${TLC_HEAP:-3g} -XX:+UseParallelGC -cp "$JAR" "$LAUNCH" -workers auto -cleanup "$1" 2>&1; }
 
 # Guard4b's negative run must ALSO disable ProdFirst. The two guards are not
 # independent: MainMoved withdraws inProd when main outruns a change, so with
