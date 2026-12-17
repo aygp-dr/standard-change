@@ -16,7 +16,13 @@
 # so no staging:* or production:* observation label is written: guard 4 reads
 # those as facts about the real estate (gate.yml, the contract-gate comment).
 #
-# Exit: 0 healthy; 1 smoke failed; 7 health failed; 5 never came up; 2 usage.
+# With IMAGE_DIGEST set, the estate is that image (change/images.sh run), not
+# this checkout's tree, and a third check is added: the running container is
+# that digest and its revision label is HEAD (ADR 0007). Production is handed
+# the digest staging proved; it never builds.
+#
+# Exit: 0 healthy; 1 smoke failed; 7 health failed; 5 never came up;
+#       3 the container is not the image it was handed; 2 usage.
 set -eu
 env="${1:?usage: ephemeral.sh <staging|production>}"
 case "$env" in staging | production) ;; *)
@@ -30,10 +36,14 @@ PORTS_REGISTRY="${PORTS_REGISTRY:-${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ephemeral-port
 export PORTS_REGISTRY
 ./router/generate.sh >/dev/null
 ./change/ports.sh alloc >/dev/null
-trap './change/ports.sh stop >/dev/null 2>&1 || true; ./change/ports.sh free >/dev/null 2>&1 || true' EXIT INT TERM
-./change/ports.sh run-apps
+trap './change/ports.sh stop >/dev/null 2>&1 || true; CHANGE_ENV="$env" ./change/images.sh stop; ./change/ports.sh free >/dev/null 2>&1 || true' EXIT INT TERM
 # shellcheck source=/dev/null
 . ./.env.ports
+if [ -n "${IMAGE_DIGEST:-}" ]; then
+  CHANGE_ENV="$env" BASE_PORT="$BASE_PORT" ./change/images.sh run "$IMAGE_DIGEST"
+else
+  ./change/ports.sh run-apps
+fi
 url="http://127.0.0.1:$BASE_PORT"
 sha=$(git rev-parse --short HEAD) # the same spelling ports.sh hands BUILD_SHA
 
@@ -53,4 +63,8 @@ echo "== smoke"
 CHANGE_ENV="$env" ./gates/smoke.sh "$url" || exit 1
 echo "== health"
 ./gates/health.sh "$url" "$sha" || exit 7
+if [ -n "${IMAGE_DIGEST:-}" ]; then
+  echo "== image"
+  CHANGE_ENV="$env" ./change/images.sh verify "$IMAGE_DIGEST" "$sha" || exit 3
+fi
 echo "== $env healthy on $sha (ephemeral: this machine, this job)"

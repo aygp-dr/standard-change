@@ -7,7 +7,8 @@ error that makes a bad state unreachable passes every invariant. Two
 independent transcriptions that agree on the size of the reachable space AND
 on which invariant each rule protects are much harder to be wrong together.
 
-For each of the fifteen rules, and for the machine with every rule on:
+For each rule label_sim.py shares with Labels.tla, and for the machine with
+every rule on (TLC_WORKERS caps TLC's workers on a shared box; default auto):
 
   TLC        flips the constant in Labels.cfg, model-checks, reads the named
              invariant (or "No error") and the distinct-state count.
@@ -25,7 +26,8 @@ TLA = ROOT / "tla"
 RULES = ["DraftGuard", "WindowGuard", "FreezeGuard", "EstateGuard", "BerthGuard",
          "ClassGuard", "LifecycleExclusive", "ReapFreesBerth", "SettleClears",
          "ReapSparesInFlight", "RecordOnMerge", "EmergencyPreempts",
-         "HoldGuard", "HealthyBeforeVerdict", "LockResets", "UnaffectedMerges"]
+         "HoldGuard", "HealthyBeforeVerdict", "LockResets", "UnaffectedMerges",
+         "ScheduleBooks"]
 JAR = os.environ.get("TLA2TOOLS",
       str(pathlib.Path.home() / "ghq/github.com/aygp-dr/tla-plus-tutorial/tla2tools.jar"))
 # TLC through a launcher that binds its RMI endpoint to 127.0.0.1 (see the file).
@@ -49,7 +51,7 @@ def tlc(rule):
         # This script had the same exposure and hadn't been given the fix.
         heap = os.environ.get("TLC_HEAP", "3g")
         out = subprocess.run(["java", f"-Xmx{heap}", "-XX:+UseParallelGC", "-cp", JAR, LOOPBACK,
-                              "-workers", "auto", "-cleanup", name],
+                              "-workers", os.environ.get("TLC_WORKERS", "auto"), "-cleanup", name],
                              cwd=td, capture_output=True, text=True).stdout
     m = re.search(r"Invariant (\w+) is violated", out)
     verdict = f"violated {m.group(1)}" if m else ("holds" if "No error has been found" in out else "ERROR")

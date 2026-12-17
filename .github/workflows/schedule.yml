@@ -1,0 +1,97 @@
+name: schedule
+# release:schedule -- "book me the next window" (ADR 0007).
+#
+# BOOK. A person's release:schedule label: the change's deploy groups are read
+# from its app:* labels (groups.sh), and schedule.sh block places a window
+# behind the last open one. The store is refs/idp/schedule ON THE FORGE, written
+# by lease, so a runner and a host share one calendar and a lost race is
+# refused, not merged. The label is consumed; release:scheduled answers it.
+#
+# DRAIN. Every ten minutes, on dispatch, and when a release ends: change/drain.sh
+# starts the window covering now by dispatching release.yml with the PR and
+# the window, or closes it expired or refused-freeze. Cron is best effort and
+# runs late; the floor in drain.sh is why a late drain lapses a window instead
+# of starting a release that cannot finish inside it.
+#
+# NOT a person's release:start. The drain may answer an intent, never invent
+# one: it starts only windows that a release:schedule (or a designated booking
+# a person dispatched) put there.
+on:
+  pull_request:
+    types: [labeled]
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+    inputs:
+      op: {description: "drain | book | freeze", required: true, default: drain}
+      pr: {description: "book: pull request", required: false, default: ""}
+      at: {description: "book: designated start, ISO 8601 UTC (e.g. 2026-12-16T19:00:00Z)", required: false, default: ""}
+      minutes: {description: "book: window length", required: false, default: "30"}
+      start: {description: "freeze: start, ISO 8601 UTC", required: false, default: ""}
+      end: {description: "freeze: end, ISO 8601 UTC", required: false, default: ""}
+      reason: {description: "freeze: why", required: false, default: ""}
+permissions: {contents: write, pull-requests: write, issues: write, actions: write}
+env:
+  GH_REPO: ${{ github.repository }}
+  GH_TOKEN: ${{ github.token }}
+  SCHEDULE_REMOTE: origin
+
+# Scripts come from the BASE branch (main for every real PR), never the PR's
+# head: a change must not be able to rewrite how it is booked.
+jobs:
+  book:
+    if: >-
+      (github.event_name == 'pull_request' && github.event.label.name == 'release:schedule'
+       && github.event.pull_request.head.repo.full_name == github.repository)
+      || (github.event_name == 'workflow_dispatch' && inputs.op == 'book')
+    runs-on: ubuntu-latest
+    concurrency: {group: schedule-store, cancel-in-progress: false}
+    env:
+      PR: ${{ inputs.pr || github.event.pull_request.number }}
+      AT: ${{ inputs.at }}
+      MINUTES: ${{ inputs.minutes || '30' }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ github.event.pull_request.base.ref || github.ref_name }}"}
+      - name: book the next window
+        run: |
+          gh pr edit "$PR" --remove-label release:schedule >/dev/null 2>&1 || true
+          groups=$(./change/groups.sh "$PR" | tr '\n' ' ' | sed 's/ *$//')
+          if [ -z "$groups" ]; then
+            gh pr comment "$PR" --body "Refused: \`release:schedule\` books a window for deploy groups, and this PR carries no \`app:*\` label, so it has none. If it touches no app, say \`release:skip\`; if the labeller has not run, set the \`app:*\` labels by hand with \`labeler:skip\`."
+            exit 3
+          fi
+          set -- block "$PR" "$groups" "$MINUTES"; [ -n "$AT" ] && set -- "$@" --at "$AT"
+          i=0
+          until out=$(./change/schedule.sh "$@" 2>&1); do
+            rc=$?; i=$((i + 1))
+            [ "$rc" = 9 ] && [ "$i" -lt 5 ] && { echo "lost the race for the schedule; retrying"; sleep 3; continue; }
+            gh pr comment "$PR" --body "Refused: the schedule would not book this (exit $rc):
+          \`\`\`
+          $out
+          \`\`\`"
+            exit "$rc"
+          done
+          id=$(cat .change-event-id)
+          w=$(./change/schedule.sh show | jq -r --arg i "$id" '.windows[]|select(.id==$i)|"\(.start) .. \(.end)"')
+          gh pr comment "$PR" --body "Booked \`$id\` for \`$groups\`: $w (UTC). The drain starts it when it opens; \`release:end\` withdraws it."
+          echo "$out"
+
+  freeze:
+    if: github.event_name == 'workflow_dispatch' && inputs.op == 'freeze'
+    runs-on: ubuntu-latest
+    concurrency: {group: schedule-store, cancel-in-progress: false}
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ github.event.pull_request.base.ref || github.ref_name }}"}
+      - env: {S: "${{ inputs.start }}", E: "${{ inputs.end }}", WHY: "${{ inputs.reason }}"}
+        run: ./change/schedule.sh freeze "$S" "$E" "$WHY"
+
+  drain:
+    if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.op == 'drain')
+    runs-on: ubuntu-latest
+    concurrency: {group: schedule-drain, cancel-in-progress: false}
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ github.event.pull_request.base.ref || github.ref_name }}"}
+      - run: ./change/drain.sh

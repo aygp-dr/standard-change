@@ -3,6 +3,15 @@ name: release
 # release:skip or release:end and this workflow acts on the label event;
 # nobody has to run change/scheduler.sh for it (ADR 0006).
 #
+# A RELEASE STARTS TWO WAYS. A person's release:start label, or the schedule's
+# drain (schedule.yml) dispatching this workflow with the PR and the window it
+# booked. Both take the berth below; the dispatch also closes its window.
+#
+# BUILD ONCE, PROMOTE BY DIGEST (ADR 0007). The head is built into one image
+# (change/images.sh), pushed to ghcr as sha-<short>, and staging and production
+# both run THAT digest; production never builds. :production moves only after
+# production is healthy, and :production-previous is the rollback target.
+#
 # release:start deploys to an EPHEMERAL estate: change/ephemeral.sh brings
 # apps/* up on a port block inside the runner, as "staging" and then as
 # "production", smokes it and checks every route serves the head. GitHub's
@@ -18,7 +27,11 @@ name: release
 on:
   pull_request:
     types: [labeled]
-permissions: {contents: write, pull-requests: write, issues: write, deployments: write, checks: read}
+  workflow_dispatch:
+    inputs:
+      pr: {description: "pull request number", required: true}
+      window: {description: "schedule window id (schedule.yml's drain)", required: false, default: ""}
+permissions: {contents: write, pull-requests: write, issues: write, deployments: write, checks: read, packages: read, actions: write}
 # ONE BERTH. Every release:start run shares the group "berth", so one change
 # is in the estate at a time; every other label event gets a group of its own
 # and waits for nothing. GitHub keeps ONE pending run per group and cancels an
@@ -26,13 +39,13 @@ permissions: {contents: write, pull-requests: write, issues: write, deployments:
 # and one waits displaces the waiting one. That is the gap a release queue
 # fills (release:schedule); until then, say start again.
 concurrency:
-  group: ${{ github.event.label.name == 'release:start' && 'berth' || format('release-{0}', github.run_id) }}
+  group: ${{ (github.event_name == 'workflow_dispatch' || github.event.label.name == 'release:start') && 'berth' || format('release-{0}', github.run_id) }}
   cancel-in-progress: false
 env:
   GH_REPO: ${{ github.repository }}
-  PR: ${{ github.event.pull_request.number }}
-  HEAD: ${{ github.event.pull_request.head.sha }}
-  BASE: ${{ github.event.pull_request.base.ref }}
+  PR: ${{ inputs.pr || github.event.pull_request.number }}
+  WINDOW: ${{ inputs.window }}
+  IMAGE_REPO: ghcr.io/${{ github.repository }}
 
 jobs:
   skip:
@@ -42,6 +55,7 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
       APPROVER_TOKEN: ${{ secrets.APPROVER_TOKEN }}
+      HEAD: ${{ github.event.pull_request.head.sha }}
     steps:
       - uses: actions/checkout@v4
         with: {ref: main}
@@ -82,18 +96,32 @@ jobs:
 
   # ---- release:start ---------------------------------------------------------
   claim:
-    if: github.event.label.name == 'release:start'
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'release:start'
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ github.token }}
+    outputs:
+      head: ${{ steps.pr.outputs.head }}
+      short: ${{ steps.pr.outputs.short }}
     steps:
+      # A dispatch carries only the PR number, so the head is read here and
+      # every later job deploys THIS sha, whatever is pushed meanwhile.
+      - id: pr
+        name: the head being released
+        run: |
+          j=$(gh pr view "$PR" --json state,headRefOid,baseRefName)
+          [ "$(printf '%s' "$j" | jq -r .state)" = OPEN ] || { echo "::error::#$PR is not open"; exit 2; }
+          head=$(printf '%s' "$j" | jq -r .headRefOid)
+          { echo "head=$head"; echo "short=${head::7}"; echo "base=$(printf '%s' "$j" | jq -r .baseRefName)"; } >> "$GITHUB_OUTPUT"
+          { echo "HEAD=$head"; echo "BASE=$(printf '%s' "$j" | jq -r .baseRefName)"; } >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
-        with: {ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0}
+        with: {ref: "${{ steps.pr.outputs.head }}", fetch-depth: 0}
       # Saying start again after a failure starts clean: the last release's
       # ending is about a release that is over (driver.sh's sweep, 0b).
       - name: consume the intent
         run: |
-          gh pr edit "$PR" --remove-label release:start --add-label release:started >/dev/null
+          gh pr edit "$PR" --remove-label release:start --remove-label release:scheduled --add-label release:started >/dev/null 2>&1 \
+            || gh pr edit "$PR" --add-label release:started >/dev/null
           for l in release:ended release:failed release:abandoned; do
             gh pr edit "$PR" --remove-label "$l" >/dev/null 2>&1 || true
           done
@@ -128,40 +156,85 @@ jobs:
             sleep 20
           done
 
-  staging:
+  # Built once, by the only job that may write packages. A sha-<short> that
+  # already exists is not rebuilt: its digest is the answer (images.sh).
+  build:
     needs: claim
     runs-on: ubuntu-latest
-    environment: staging
+    permissions: {contents: read, packages: write}
+    outputs:
+      digest: ${{ steps.b.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
-        with: {ref: "${{ github.event.pull_request.head.sha }}"}
-      - uses: actions/setup-node@v4
-        with: {node-version: '22'}
-      - run: ./change/ephemeral.sh staging
+        with: {ref: "${{ needs.claim.outputs.head }}"}
+      - run: printf '%s' "$T" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env: {T: "${{ github.token }}"}
+      - id: b
+        env: {SHORT: "${{ needs.claim.outputs.short }}"}
+        # Assign first: `echo "x=$(cmd)"` reports success when cmd fails, which
+        # sent an empty digest downstream on the first run (#154).
+        run: |
+          d=$(./change/images.sh build "$SHORT")
+          case "$d" in sha256:*) ;; *) echo "::error::no digest for sha-$SHORT"; exit 1 ;; esac
+          echo "digest=$d" >> "$GITHUB_OUTPUT"
+
+  staging:
+    needs: [claim, build]
+    runs-on: ubuntu-latest
+    environment: staging
+    env:
+      IMAGE_DIGEST: ${{ needs.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ needs.claim.outputs.head }}"}
+      - run: printf '%s' "$T" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env: {T: "${{ github.token }}"}
+      # A release runs the image or nothing: an empty digest must not fall
+      # back to running the source tree (it did, once, on #154).
+      - run: case "$IMAGE_DIGEST" in sha256:*) ./change/ephemeral.sh staging ;; *) echo "::error::no image digest"; exit 3 ;; esac
 
   production:
-    needs: staging
+    needs: [claim, build, staging]
     runs-on: ubuntu-latest
     environment: production
+    permissions: {contents: write, pull-requests: write, issues: write, deployments: write, packages: write}
     env:
       GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
       APPROVER_TOKEN: ${{ secrets.APPROVER_TOKEN }}
+      HEAD: ${{ needs.claim.outputs.head }}
+      IMAGE_DIGEST: ${{ needs.build.outputs.digest }}
     steps:
       - uses: actions/checkout@v4
-        with: {ref: "${{ github.event.pull_request.head.sha }}"}
-      - uses: actions/setup-node@v4
-        with: {node-version: '22'}
-      - run: ./change/ephemeral.sh production
-      - name: approve, merge this head, post the PIR
+        with: {ref: "${{ needs.claim.outputs.head }}"}
+      - run: printf '%s' "$T" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+        env: {T: "${{ github.token }}"}
+      - run: case "$IMAGE_DIGEST" in sha256:*) ./change/ephemeral.sh production ;; *) echo "::error::no image digest"; exit 3 ;; esac
+      # :production moves before the merge, and moves BACK if the merge does
+      # not happen: the tag must never name a build main does not contain
+      # (sim/queue_sim.py, rule Rollback; the gap StartOnClean closes).
+      - name: promote the digest, then merge this head
         run: |
+          prev=$(./change/images.sh previous 2>/dev/null || true)
+          before=$(docker buildx imagetools inspect "$IMAGE_REPO:production" --format '{{json .Manifest.Digest}}' 2>/dev/null | tr -d '"' || true)
+          ./change/images.sh promote "$IMAGE_DIGEST"
+          echo "PREVIOUS=${before:-none}" >> "$GITHUB_ENV"
           if [ -n "${APPROVER_TOKEN:-}" ] && GH_TOKEN="$APPROVER_TOKEN" gh pr review "$PR" --approve \
-               --body "Approved by the second identity under its standing delegation: gates green, staging and production (ephemeral, in Actions) healthy on \`${HEAD::7}\`." >/dev/null 2>&1; then
-            approval="aygp-dr, under its standing delegation"
+               --body "Approved by the second identity under its standing delegation: gates green, staging and production (ephemeral, in Actions) healthy on \`${HEAD::7}\`, image \`$IMAGE_DIGEST\`." >/dev/null 2>&1; then
+            echo "APPROVAL=aygp-dr, under its standing delegation" >> "$GITHUB_ENV"
           else
-            approval="NONE: no APPROVER_TOKEN secret, or the second identity was refused"
+            echo "APPROVAL=NONE: no APPROVER_TOKEN secret, or the second identity was refused" >> "$GITHUB_ENV"
           fi
           # --match-head-commit: merge THE head that was deployed, or nothing.
-          gh pr merge "$PR" --squash --delete-branch --match-head-commit "$HEAD"
+          if ! gh pr merge "$PR" --squash --delete-branch --match-head-commit "$HEAD"; then
+            if [ -n "$before" ]; then
+              docker buildx imagetools create -t "$IMAGE_REPO:production" "$IMAGE_REPO@$before" >/dev/null
+              [ -n "$prev" ] && docker buildx imagetools create -t "$IMAGE_REPO:production-previous" "$IMAGE_REPO@$prev" >/dev/null
+              echo "::error::merge refused; :production restored to $before"
+            fi
+            exit 1
+          fi
+      - name: post the PIR
+        run: |
           gh pr edit "$PR" --remove-label release:started >/dev/null 2>&1 || true
           run="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
           {
@@ -170,18 +243,40 @@ jobs:
             echo "| | |"
             echo "|---|---|"
             echo "| build | \`${HEAD::7}\` |"
+            echo "| image | \`$IMAGE_REPO@$IMAGE_DIGEST\` (built once; staging and production ran this digest) |"
+            echo "| rollback target | \`:production-previous\` = \`$PREVIOUS\` |"
+            echo "| window | ${WINDOW:-none: release:start} |"
             echo "| staging | ephemeral, in the runner: smoke and health green |"
             echo "| production | ephemeral, in the runner: smoke and health green |"
-            echo "| approval | $approval |"
+            echo "| approval | $APPROVAL |"
             echo "| run | $run |"
             echo
             echo "The estates existed for one job each. They show this build starts, serves and crawls clean; they are not observations of the host estate. The merge is the record."
           } > "$RUNNER_TEMP/pir.md"
           gh pr comment "$PR" --body-file "$RUNNER_TEMP/pir.md"
 
+  # The window a dispatch came from is closed whatever happened (CLAUDE.md:
+  # schedule.sh close in an always() step), and the drain is asked to look
+  # again so the next window does not wait for cron.
+  close:
+    needs: [claim, build, staging, production]
+    if: always() && github.event_name == 'workflow_dispatch' && inputs.window != ''
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SCHEDULE_REMOTE: origin
+    steps:
+      - uses: actions/checkout@v4
+        with: {ref: "${{ github.ref_name }}"}
+      - name: close the window
+        run: |
+          case "${{ needs.production.result }}" in success) r=completed ;; *) r=failed ;; esac
+          ./change/schedule.sh close "$WINDOW" "$r"
+          gh workflow run schedule.yml -f op=drain || true
+
   failed:
-    needs: [claim, staging, production]
-    if: failure() && github.event.label.name == 'release:start'
+    needs: [claim, build, staging, production]
+    if: failure() && (github.event_name == 'workflow_dispatch' || github.event.label.name == 'release:start')
     runs-on: ubuntu-latest
     env:
       GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}

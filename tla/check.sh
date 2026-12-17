@@ -11,7 +11,7 @@ cd "$(dirname "$0")"
 LAUNCH="$PWD/LoopbackTLC.java"
 # Bounded heap: the fourteen-rule label model has 25M states, and an unbounded
 # JVM under a loaded desktop got the whole gate killed for memory (2026-09-14).
-run() { java -Xmx${TLC_HEAP:-3g} -XX:+UseParallelGC -cp "$JAR" "$LAUNCH" -workers auto -cleanup "$1" 2>&1; }
+run() { java -Xmx${TLC_HEAP:-3g} -XX:+UseParallelGC -cp "$JAR" "$LAUNCH" -workers "${TLC_WORKERS:-auto}" -cleanup "$1" 2>&1; }
 
 # Guard4b's negative run must ALSO disable ProdFirst. The two guards are not
 # independent: MainMoved withdraws inProd when main outruns a change, so with
@@ -65,7 +65,7 @@ if run One | grep -q 'No error has been found'; then echo 'PASS'
 else echo 'FAIL'; exit 1; fi
 
 # The LABEL NAMESPACE (Labels.tla): three axes plus the estate, transcribed
-# from the scripts. Sixteen constants, one per rule; each negative run flips one
+# from the scripts. Eighteen constants, one per rule; each negative run flips one
 # and TLC must name the invariant that rule protects. sim/cross_check.py runs
 # the same questions against sim/label_sim.py and requires agreement.
 #
@@ -98,8 +98,9 @@ labels_negative HealthyBeforeVerdict VerdictOnHealthy
 labels_negative LockResets         LockRefusalResets
 labels_negative MergeIsTheTombstone NoTombstoneOnMerged
 labels_negative UnaffectedMerges   UnaffectedNeverDeploys
+labels_negative ScheduleBooks      NoInventedBooking
 
-printf '== labels positive: all seventeen rules on .................... '
+printf '== labels positive: all eighteen rules on ..................... '
 if run Labels | grep -q 'No error has been found'; then echo 'PASS'
 else echo 'FAIL'; run Labels | grep -E 'Error' | head -5; exit 1; fi
 
