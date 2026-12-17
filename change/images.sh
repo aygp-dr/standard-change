@@ -38,6 +38,10 @@ build)
   docker push -q "$IMG:sha-$s" >&2
   d=$(docker image inspect "$IMG:sha-$s" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep "^$IMG@" | head -1 | cut -d@ -f2)
   [ -n "$d" ] || { echo "pushed sha-$s but no digest came back" >&2; exit 1; }
+  # Print a digest only once the registry serves it: a release must never be
+  # handed an image that exists on this runner alone.
+  r=$(digest_of "$IMG@$d") || r=""
+  [ "$r" = "$d" ] || { echo "registry does not serve $IMG@$d (got '${r:-nothing}')" >&2; exit 1; }
   echo "$d"
   ;;
 run)
