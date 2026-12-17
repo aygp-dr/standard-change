@@ -11,7 +11,7 @@ cd "$(dirname "$0")"
 LAUNCH="$PWD/LoopbackTLC.java"
 # Bounded heap: the fourteen-rule label model has 25M states, and an unbounded
 # JVM under a loaded desktop got the whole gate killed for memory (2026-09-14).
-run() { java -Xmx${TLC_HEAP:-3g} -XX:+UseParallelGC -cp "$JAR" "$LAUNCH" -workers auto -cleanup "$1" 2>&1; }
+run() { java -Xmx${TLC_HEAP:-3g} -XX:+UseParallelGC -cp "$JAR" "$LAUNCH" -workers "${TLC_WORKERS:-auto}" -cleanup "$1" 2>&1; }
 
 # Guard4b's negative run must ALSO disable ProdFirst. The two guards are not
 # independent: MainMoved withdraws inProd when main outruns a change, so with
