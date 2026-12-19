@@ -43,6 +43,8 @@ Each rule below answers a failure that happened in practice:
 - **B2. A build that was not published does not exist.** Where a build is pushed to a registry, the pipeline reads the digest back from the registry before any environment may use it.
 - **B3. Fail closed.** Capture a command's output before reporting it, so its failure fails the step (`d=$(build) && echo "digest=$d"`, never `echo "digest=$(build)"`). An empty or malformed build id MUST stop the deploy; there is no fallback to "whatever is in the working tree".
 - **B4. Every environment says what it runs.** Every response carries a build header, `x-build: <sha>`, and `GET /health` returns `200` with a body naming the same sha. A deploy is not done until the environment's URL answers with the sha that was promoted.
+  - **The names are fixed: `x-build` and `/health`, the same in every repository.** The reason is the test: one smoke suite, and one deploy check, can assert "the header `x-build` equals the sha I promoted, and `/health` names it" against any app without first reading that app's documentation. A per-app name (`x-<app>-build`, declared in the repository) keeps what already ships, and costs every suite and every tool a lookup that can be wrong or missing.
+  - **An app that already ships its own names adds the standard ones; it need not remove its own.** A header such as `x-<app>-build`, or a path such as `/healthz`, MAY stay as an alias for whatever reads it today. The alias MUST carry the same sha, and tests assert the standard names only. Header names are case-insensitive (`X-Build` is `x-build`); the sha is the full commit sha, lower case.
 
 ## 4. What differs per environment: configuration only
 
@@ -86,7 +88,7 @@ Maturity: an early repository MAY adopt the mock tier only (sections 2–5 and 7
 
 Checklist:
 
-- [ ] `x-build` header and `/health` naming the sha (B4)
+- [ ] `x-build` header and `/health` naming the sha, under those names; an older name kept only as an alias (B4)
 - [ ] configuration read at start-up; dev-only tooling behind it (C1–C3)
 - [ ] staging and production as separate loopback instances with ports from the registry and separate state (M1–M4)
 - [ ] one script that promotes a sha to an environment and waits for it (M3, G3)
