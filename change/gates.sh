@@ -18,7 +18,7 @@
 #                GATE_APP_ID where that app has another id.
 #   local/       only those posted by a person's account. gates/report.sh
 #                posts them from a host with a person's token; one posted by
-#                a bot did not come from there.
+#                a bot did not come from there, and reads as not green.
 #
 # WHAT THIS DOES NOT ESTABLISH. Every workflow in a repository reports as the
 # same app, so a workflow on any branch that grants itself checks: write can
@@ -33,7 +33,7 @@
 #
 # Output: a JSON array, the latest result per gate (or per local/ context).
 #   gates:  [{name, status, conclusion, started_at}]
-#   local:  [{context, state, by}]
+#   local:  [{context, state, by}]   state is "not-a-person" where a bot posted last
 # Exit: 0 read; 1 the forge could not be read (nothing is printed); 2 usage.
 set -eu
 R="${GH_REPO:-${GITHUB_REPOSITORY:-aygp-dr/standard-change}}"
@@ -61,11 +61,13 @@ if [ "$mode" = gates ]; then
     | map({name, status, conclusion, started_at})'
 else
   raw=$(gh api "repos/$R/commits/$sha/statuses?per_page=100" --paginate --jq '.[]') || exit 1
-  # Latest per context FIRST, then who posted it: a bot's later report on a
-  # context removes that context, it does not uncover a person's earlier one.
+  # Latest per context FIRST, then who posted it. A bot's later report does
+  # not uncover a person's earlier one, and it does not make the context
+  # vanish either: dropping it would let any bot erase a person's red, and
+  # the callers count "none failing". It stays, as a state that is not green.
   printf '%s\n' "$raw" | jq -s '
     [.[] | select(.context | startswith("local/"))]
     | group_by(.context) | map(max_by(.created_at // ""))
-    | map(select(.creator.type == "User"))
-    | map({context, state, by: .creator.login})'
+    | map({context, by: .creator.login,
+           state: (if .creator.type == "User" then .state else "not-a-person" end)})'
 fi

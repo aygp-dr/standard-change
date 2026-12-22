@@ -200,16 +200,20 @@ LSELF=$(printf '%s' "$LOCALS" | jq '[.[]|select(.context=="local/gate-selftest" 
 # stricter than one that does not; it is wrong in the direction that looks
 # safe, which is why it survived.
 _CUR=$(GH_REPO="$R" ./change/gates.sh "$HEADSHA")
+# ALL FOUR, not "none of those found is red": one green gate with none red
+# is not four green gates.
+HAVE=$(printf '%s' "$_CUR" | jq 'length')
 BAD=$(printf '%s' "$_CUR" | jq '[.[]|select(.conclusion!="success")]|length')
 SELF=$(printf '%s' "$_CUR" \
         | jq '[.[]|select(.name=="gate-selftest")|select(.conclusion=="success")]|length')
 if [ "$LBAD" -eq 0 ] && [ "$LOK" -ge 3 ] && [ "$LSELF" -ge 1 ]; then
   ok "gates green on $SHA — $LOK local/ contexts, gate-selftest among them"
   ok "measured on a host, not by CI, and the contexts say so"
-elif [ "$BAD" -eq 0 ] && [ "$SELF" -ge 1 ]; then
+elif [ "$HAVE" -eq 4 ] && [ "$BAD" -eq 0 ] && [ "$SELF" -ge 1 ]; then
   ok "all four gates green, self-test passed"
 else
   [ "$SELF" -ge 1 ] || die "gate-selftest did not pass and no local/ self-test either; gate results are void"
+  [ "$HAVE" -eq 4 ] || die "only $HAVE of the 4 gates reported on $SHA, and no complete local/ report either"
   die "$BAD gate(s) not green on $SHA, and no complete local/ report either"
 fi
 

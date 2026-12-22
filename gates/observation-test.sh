@@ -43,6 +43,7 @@ guard4:foreign-app:refused
 guard4:no-gates:refused
 guard4:local-by-person:authorized
 guard4:local-by-bot:refused
+guard4:local-red-then-bot:refused
 production-first:current:authorized
 production-first:stale-marker:refused
 production-first:no-record:refused

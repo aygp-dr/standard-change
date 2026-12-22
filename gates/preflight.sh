@@ -80,6 +80,7 @@ else
   bad=99
 fi
 self=$(printf '%s' "$runs" | jq '[.[]|select(.name=="gate-selftest" and .conclusion=="success")]|length')
+have=$(printf '%s' "$runs" | jq 'length')
 
 # AND SUPERSEDED IS NOT CURRENT. Every query below takes the LATEST check run
 # per name -- group_by(.name)|map(max_by(.started_at)) -- rather than counting
@@ -128,6 +129,10 @@ elif [ "$bad" -gt 0 ] && [ "$failed" -eq 0 ] && [ "$notrun" -gt 0 ]; then
   note "exit 4 blocks, because 'I could not check' is not 'it passed' and is"
   note "not 'it failed' either. Verifying on this host instead and calling it"
   note "guard 2 would be substituting a measurement nobody asked for."
+elif [ "$bad" -eq 0 ] && [ "$have" -lt 4 ]; then
+  no "only $have of the 4 gates have reported on $short. Not red -- not there." 4
+  note "none of those found is red, and that is not the same as four green:"
+  note "a gate that waits on the self-test has no check run until it starts."
 elif [ "$bad" -eq 0 ] && [ "$self" -ge 1 ]; then
   yes "lint and the tests pass — on THIS head, $short, not on an earlier one"
   note "gate-selftest passed too, so those results are worth something:"
