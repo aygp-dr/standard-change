@@ -46,6 +46,13 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      # land.yml lands only a change to main (change/land.sh). Say so here,
+      # where the person is looking, instead of failing over there.
+      - name: a change to main
+        run: |
+          [ "$BASE" = main ] && exit 0
+          echo "::error::#$PR is a change to '$BASE', not to main; release:skip lands only a change to main"
+          exit 6
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: {ref: main, persist-credentials: false}
       # land.yml waits up to 30 minutes for the gates to report on the head,
@@ -88,6 +95,15 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      # land.yml lands only a change to main (change/land.sh). Refused here,
+      # before the verb is consumed and before two estates are run for a
+      # change that could not land.
+      - name: a change to main
+        run: |
+          [ "$BASE" = main ] && exit 0
+          gh pr comment "$PR" --body "Refused: this is a change to \`$BASE\`, not to \`main\`. Only a change to \`main\` is released here. When its base has merged and this points at \`main\`, say \`release:start\` again."
+          gh pr edit "$PR" --remove-label release:start >/dev/null
+          exit 6
       # The credential stays in this checkout: guard 0 below runs `git fetch
       # origin`.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
