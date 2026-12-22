@@ -1,0 +1,44 @@
+{
+  "check_runs": [
+    {
+      "name": "gate-selftest",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-01T09:50:00Z",
+      "app": {
+        "id": 15368,
+        "slug": "github-actions"
+      }
+    },
+    {
+      "name": "lint",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-01T09:50:00Z",
+      "app": {
+        "id": 15368,
+        "slug": "github-actions"
+      }
+    },
+    {
+      "name": "test",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-01T09:50:00Z",
+      "app": {
+        "id": 15368,
+        "slug": "github-actions"
+      }
+    },
+    {
+      "name": "e2e",
+      "status": "completed",
+      "conclusion": "success",
+      "started_at": "2026-12-01T09:50:00Z",
+      "app": {
+        "id": 15368,
+        "slug": "github-actions"
+      }
+    }
+  ]
+}

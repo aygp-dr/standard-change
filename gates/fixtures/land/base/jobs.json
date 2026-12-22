@@ -1,0 +1,34 @@
+{
+  "jobs": [
+    {
+      "name": "skip",
+      "status": "completed",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "end",
+      "status": "completed",
+      "conclusion": "skipped"
+    },
+    {
+      "name": "claim",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "staging",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "production",
+      "status": "completed",
+      "conclusion": "success"
+    },
+    {
+      "name": "land",
+      "status": "in_progress",
+      "conclusion": null
+    }
+  ]
+}

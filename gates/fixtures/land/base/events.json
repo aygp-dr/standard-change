@@ -1,0 +1,46 @@
+[
+  {
+    "event": "labeled",
+    "label": {
+      "name": "release:start"
+    },
+    "actor": {
+      "login": "some-app[bot]",
+      "type": "Bot"
+    },
+    "created_at": "2026-12-01T09:00:00Z"
+  },
+  {
+    "event": "labeled",
+    "label": {
+      "name": "release:start"
+    },
+    "actor": {
+      "login": "a-person",
+      "type": "User"
+    },
+    "created_at": "2026-12-01T10:00:00Z"
+  },
+  {
+    "event": "labeled",
+    "label": {
+      "name": "release:started"
+    },
+    "actor": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    },
+    "created_at": "2026-12-01T10:00:20Z"
+  },
+  {
+    "event": "labeled",
+    "label": {
+      "name": "release:skip"
+    },
+    "actor": {
+      "login": "a-person",
+      "type": "User"
+    },
+    "created_at": "2026-12-01T10:00:00Z"
+  }
+]

@@ -1,0 +1,19 @@
+{
+  "state": "OPEN",
+  "isDraft": false,
+  "headRefOid": "1111111111111111111111111111111111111111",
+  "headRefName": "feat/thing",
+  "baseRefName": "main",
+  "isCrossRepository": false,
+  "labels": [
+    {
+      "name": "release:started"
+    },
+    {
+      "name": "release:skip"
+    },
+    {
+      "name": "itil:standard"
+    }
+  ]
+}
