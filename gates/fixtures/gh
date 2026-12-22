@@ -37,7 +37,7 @@ answer() {
 case "${1:-}" in
   pr)
     case "${2:-}" in
-      view)    jq -r "$filter" "$FIX/pr.json" ;;
+      view)    answer pr ;;
       # Each write is recorded with the token it was made with, so a test can
       # tell the second identity's acts from the workflow's own.
       edit|comment|merge|review)

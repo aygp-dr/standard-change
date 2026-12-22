@@ -41,7 +41,7 @@ forge:
 | it requires | read from |
 |---|---|
 | the run is on `main` | the run's own ref |
-| the change is open, not a draft, from this repository, to `main`, and at the head named | the pull request |
+| the change is open, not a draft, from this repository, to `main`, and at the head named | the pull request, read at once and, for `release:skip`, again after the wait for the gates |
 | a `release.yml` run, started by a pull request event on that head and branch, is not over; the job that hands over is running in the attempt named; and the run was run by the account that started it | the workflow run and its jobs, read at once and again just before anything is approved or merged |
 | the last label that run's starter added before it was created is the verb, added at most a minute before, by a person's account with write or admin | the pull request's events; the account's role |
 | the change's base has not been changed since the word | the pull request's events |
@@ -51,9 +51,9 @@ forge:
 A label says a word but not which build it was said of, and `release:skip`
 stays on a change after a refusal. The run is what ties the word to a head:
 it carries the head the label event saw, and it can only be used while it is
-still running. A finished run lands nothing, and only the account that
-started a run can run it again, so an old word cannot be replayed against a
-later push. A person who cancels the run while `release:skip` waits for the
+still running. A finished run lands nothing, and a run that is run again
+lands only if the account that started it ran it again, so an old word
+cannot be replayed against a later push. A person who cancels the run while `release:skip` waits for the
 gates has taken the word back: the run is read again before the merge.
 
 For `release:start`, where the run also vouches for the estates:
