@@ -1,0 +1,13 @@
+Timeline
+- 2026-12-22: read the six places that read guard 2. Each had its own query; none asked who wrote a result; guard4.sh, activate.sh and preflight.sh read the first page only (30 check runs).
+- Wrote change/gates.sh. First version put --paginate before the path, which the fixture stub (gates/fixtures/gh, matches on $2) could not answer; moved the path first.
+- Pinning the app alone did nothing in guard4.sh: another app's runs were filtered out, none remained, and "how many are not green" was zero. Added the requirement that all four are present. The fixture no-gates records that hole.
+- The first self-test claimed local-by-bot was authorized by the pre-#16 guard "because it did not ask who reported". It was authorized through the no-gates hole instead (the stub did not answer the old status path). Replaced with a check that local-by-bot differs from the authorized local-by-person only in who posted.
+- unaffected.sh: found that the no-gates fallback runs the pull request's gates/report.sh; in Actions that is beside the second identity's token. It now refuses there.
+
+Reproduction
+- ./gates/observation-test.sh               -> observation-test: 14/14 cases, 0 failure(s)
+- ./gates/observation-test.sh --selftest    -> the suite detects #16 and an unpinned reporter
+- GH_REPO=aygp-dr/standard-change ./change/gates.sh 101517e16873f43b983972bdc62e206e669d1e35 -> four gates, completed, success
+- GATE_APP_ID=1 (same command)              -> []
+- Cell: macOS, /bin/sh and dash, jq 1.7, gh as the PR author. Baseline reds unchanged by this commit: gates/shellcheck.sh 6 findings, gates/shfmt.sh, gates/shebang.sh 1, label-audit 15.
