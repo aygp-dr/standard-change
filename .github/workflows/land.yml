@@ -49,9 +49,11 @@ jobs:
     # is refused before it starts. change/land.sh refuses one too, loudly: a
     # skipped job would read as a run that had nothing to say.
     environment: approver
+    # release:skip waits up to 30 minutes for the gates to report.
+    timeout-minutes: 45
     # The merge and branch delete; the approval, labels and comments; the
-    # check runs; the release run and its jobs.
-    permissions: {contents: write, pull-requests: write, checks: read, actions: read}
+    # label events; the check runs; the release run and its jobs.
+    permissions: {contents: write, pull-requests: write, issues: read, checks: read, actions: read}
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
