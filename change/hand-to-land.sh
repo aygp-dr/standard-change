@@ -29,7 +29,7 @@ ATTEMPT="${GITHUB_RUN_ATTEMPT:-1}"
 R="${GH_REPO:-${GITHUB_REPOSITORY:-aygp-dr/standard-change}}"
 TRIES="${HAND_WAIT_TRIES:-180}"
 NAP="${HAND_WAIT_SLEEP:-15}"
-# How many looks before a run that has not appeared at all is given up on.
+# How many looks IN A ROW may find no run of that name before it is given up on.
 ABSENT="${HAND_ABSENT_TRIES:-12}"
 title="land $VERB #$PR $HEAD $RUN.$ATTEMPT"
 
@@ -51,10 +51,22 @@ echo "started on main: $title"
 # retry above, when the first ask did register) queues a second run behind
 # the first, and that one is refused once the first has merged the change.
 i=0
+unseen=0
 while :; do
   sleep "$NAP"
-  found=$(gh api "repos/$R/actions/workflows/land.yml/runs?event=workflow_dispatch&branch=main&per_page=100" \
-    --jq '.workflow_runs[]' | jq -s -c --arg t "$title" '[.[] | select(.display_title == $t)]') || found='[]'
+  i=$((i + 1))
+  [ "$i" -le "$TRIES" ] || {
+    echo "::error::land.yml has not finished after $((TRIES * NAP / 60)) minutes"
+    exit 4
+  }
+  # A look that fails is not a look that found nothing: one refused request
+  # after the run has been seen must not end the wait as "never appeared".
+  listed=$(gh api "repos/$R/actions/workflows/land.yml/runs?event=workflow_dispatch&branch=main&per_page=100" \
+    --jq '.workflow_runs[]') || {
+    echo "could not list land.yml's runs; looking again"
+    continue
+  }
+  found=$(printf '%s\n' "$listed" | jq -s -c --arg t "$title" '[.[] | select(.display_title == $t)]')
   count=$(printf '%s' "$found" | jq 'length')
   landed=$(printf '%s' "$found" | jq -r '[.[] | select(.conclusion == "success")] | first | .html_url // empty')
   running=$(printf '%s' "$found" | jq '[.[] | select(.status != "completed")] | length')
@@ -62,17 +74,17 @@ while :; do
     echo "land.yml: success  $landed"
     exit 0
   fi
-  if [ "$count" -gt 0 ] && [ "$running" = 0 ]; then
+  if [ "$count" = 0 ]; then
+    unseen=$((unseen + 1))
+    [ "$unseen" -lt "$ABSENT" ] || {
+      echo "::error::land.yml never appeared on main as '$title'"
+      exit 4
+    }
+    continue
+  fi
+  unseen=0
+  if [ "$running" = 0 ]; then
     echo "::error::the landing was refused or failed: $(printf '%s' "$found" | jq -r '[.[].html_url] | join(" ")')"
     exit 1
   fi
-  i=$((i + 1))
-  if [ "$count" = 0 ] && [ "$i" -ge "$ABSENT" ]; then
-    echo "::error::land.yml never appeared on main as '$title'"
-    exit 4
-  fi
-  [ "$i" -lt "$TRIES" ] || {
-    echo "::error::land.yml has not finished after $((TRIES * NAP / 60)) minutes"
-    exit 4
-  }
 done

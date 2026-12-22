@@ -67,8 +67,8 @@ start~from a fork~refused~another repository~.pr.isCrossRepository = true
 start~to another branch~refused~not a change to main~.pr.baseRefName = "release"
 start~no release in flight~refused~no release:started~.pr.labels |= map(select(.name != "release:started"))
 start~a label that only contains the name~refused~no release:started~.pr.labels |= map(if .name == "release:started" then .name = "x release:started y" else . end)
-skip~no word on the change~refused~no release:skip~.pr.labels |= map(select(.name != "release:skip"))
-skip~a label that only contains the name~refused~no release:skip~.pr.labels |= map(if .name == "release:skip" then .name = "x release:skip y" else . end)
+skip~no word on the change~refused~release:skip is not on~.pr.labels |= map(select(.name != "release:skip"))
+skip~a label that only contains the name~refused~release:skip is not on~.pr.labels |= map(if .name == "release:skip" then .name = "x release:skip y" else . end)
 start~another workflow vouches~refused~not the release~.run.path = ".github/workflows/gate.yml"
 start~the run was started by hand~refused~not by this change's label~.run.event = "workflow_dispatch"
 start~the run released another build~refused~released 2222222~.run.head_sha = "$OTHER"
@@ -81,17 +81,21 @@ start~the handing job has finished~refused~the land job is 'success'~.jobs.jobs 
 skip~the run was for another label~refused~the skip job is 'skipped'~.jobs.jobs |= map(if .name == "skip" then .conclusion = "skipped" else . end)
 start~the word came from a workflow~refused~nobody said release:start~.events |= map(if .label.name == "release:start" and .actor.login == "a-person" then .actor = {login: "github-actions[bot]", type: "Bot"} else . end)
 skip~the word came from a workflow~refused~nobody said release:skip~.events |= map(if .label.name == "release:skip" then .actor = {login: "github-actions[bot]", type: "Bot"} else . end)
-start~the word came from an app~refused~not a person's account~.run.actor = {login: "some-app[bot]", type: "Bot"} | .run.created_at = "2026-12-01T09:00:03Z"
+start~the word came from an app~refused~not a person's account~.run.actor = {login: "some-app[bot]", type: "Bot"} | .run.triggering_actor = .run.actor | .run.created_at = "2026-12-01T09:00:03Z"
+start~the run was run again by a workflow~refused~was run again by github-actions[bot]~.run.triggering_actor = {login: "github-actions[bot]", type: "Bot"}
 start~the word came after the run~refused~nobody said release:start~.events |= map(if .label.name == "release:start" and .actor.login == "a-person" then .created_at = "2026-12-01T10:05:00Z" else . end)
 start~the run answers a later label~refused~nobody said release:start~.events += [{event: "labeled", label: {name: "itil:standard"}, actor: {login: "a-person", type: "User"}, created_at: "2026-12-01T10:00:02Z"}]
+start~the word was said a minute before the run~landed~~.events |= map(select(.label.name != "release:skip") | if .label.name == "release:start" and .actor.login == "a-person" then .created_at = "2026-12-01T09:59:03Z" else . end)
+start~the word was said a minute and a second before~refused~61s after~.events |= map(select(.label.name != "release:skip") | if .label.name == "release:start" and .actor.login == "a-person" then .created_at = "2026-12-01T09:59:02Z" else . end)
 start~the word is an old one~refused~603s after~.events |= map(select(.label.name != "release:skip") | if .label.name == "release:start" and .actor.login == "a-person" then .created_at = "2026-12-01T09:50:00Z" else . end)
 skip~the word is an old one~refused~603s after~.events |= map(select(.label.name != "release:start" or .actor.login != "a-person") | if .label.name == "release:skip" then .created_at = "2026-12-01T09:50:00Z" else . end)
 skip~a workflow added the label again~refused~added to #42 again~.events += [{event: "labeled", label: {name: "release:skip"}, actor: {login: "github-actions[bot]", type: "Bot"}, created_at: "2026-12-01T10:00:30Z"}]
 start~said by someone who cannot write~refused~may not write here~.collaborators["a-person"] = "read"
 skip~said by someone who cannot write~refused~may not write here~.collaborators["a-person"] = "read"
+start~the base was changed before the word~landed~~.events += [{event: "base_ref_changed", actor: {login: "a-person", type: "User"}, created_at: "2026-12-01T09:00:00Z"}]
 start~the base was changed after the word~refused~the base of #42 was changed~.events += [{event: "base_ref_changed", actor: {login: "github-actions[bot]", type: "Bot"}, created_at: "2026-12-01T10:00:01Z"}]
 start~the base was changed by a merged parent~refused~the base of #42 was changed~.events += [{event: "automatic_base_change_succeeded", actor: {login: "a-person", type: "User"}, created_at: "2026-12-01T10:00:00Z"}]
-start~more files than can be listed~refused~too many to check~.pr.changedFiles = 3000
+start~3000 files, every one listed~refused~too many to check~.files = [range(3000) | {filename: "docs/f\(.)"}] | .pr.changedFiles = 3000
 start~fewer files listed than changed~refused~too many to check~.pr.changedFiles = 5
 skip~fewer files listed than changed~refused~too many to check~.pr.changedFiles = 5
 start~production failed~refused~the production job is 'failure'~.jobs.jobs |= map(if .name == "production" then .conclusion = "failure" else . end)
@@ -102,6 +106,8 @@ start~two production jobs~refused~the production job is 'success,success'~.jobs.
 start~the change alters a workflow~refused~alters the process~.files += [{filename: ".github/workflows/release.yml"}] | .pr.changedFiles = 3
 start~the change alters a gate~refused~alters the process~.files += [{filename: "gates/smoke.sh"}] | .pr.changedFiles = 3
 start~the change alters a router script~refused~alters the process~.files += [{filename: "router/generate.sh"}] | .pr.changedFiles = 3
+start~the change alters the router itself~refused~alters the process~.files += [{filename: "router/server.js"}] | .pr.changedFiles = 3
+start~the change regenerates router/routes.json~landed~~.files += [{filename: "router/routes.json"}] | .pr.changedFiles = 3
 start~the change alters the Makefile~refused~alters the process~.files += [{filename: "Makefile"}] | .pr.changedFiles = 3
 start~the change moves a script out~refused~alters the process~.files += [{filename: "apps/plp/ephemeral.sh", previous_filename: "change/ephemeral.sh"}] | .pr.changedFiles = 3
 start~a gate is red~refused~3 of 4~.checks.check_runs |= map(if .name == "e2e" then .conclusion = "failure" else . end)
@@ -111,6 +117,10 @@ skip~a gate is red~refused~gates not green~.checks.check_runs |= map(if .name ==
 skip~a gate never reports~refused~3 of 4~.checks.check_runs |= map(select(.name != "lint"))
 skip~the gates were reported by another app~refused~0 of 4~.checks.check_runs |= map(.app.id = 99999)
 skip~the labeller found an app~refused~unaffected with app:plp~.pr.labels += [{name: "app:plp"}]
+skip~changes a file beside the apps, in none of them~landed~~.files += [{filename: "apps/README.md"}] | .pr.changedFiles = 3
+skip~touches the mock~refused~touches the deployable estate~.files += [{filename: "external/mock/server.js"}] | .pr.changedFiles = 3
+skip~touches an app, a person said labeler:skip, and it is off again~refused~touches the deployable estate~.files += [{filename: "shared/oneui.js"}] | .pr.changedFiles = 3 | .events += [{event: "labeled", label: {name: "labeler:skip"}, actor: {login: "a-person", type: "User"}, created_at: "2026-12-01T09:59:00Z"}]
+skip~touches an app, a person said labeler:skip, then a workflow did~refused~touches the deployable estate~.files += [{filename: "shared/oneui.js"}] | .pr.changedFiles = 3 | .pr.labels += [{name: "labeler:skip"}] | .events += [{event: "labeled", label: {name: "labeler:skip"}, actor: {login: "a-person", type: "User"}, created_at: "2026-12-01T09:58:00Z"}, {event: "labeled", label: {name: "labeler:skip"}, actor: {login: "github-actions[bot]", type: "Bot"}, created_at: "2026-12-01T09:59:00Z"}]
 skip~touches an app, and no label says so~refused~touches the deployable estate~.files += [{filename: "apps/plp/src/server.js"}] | .pr.changedFiles = 3
 skip~touches an app, and a bot that may write said labeler:skip~refused~touches the deployable estate~.files += [{filename: "shared/oneui.js"}] | .pr.changedFiles = 3 | .pr.labels += [{name: "labeler:skip"}] | .collaborators["some-app[bot]"] = "write" | .events += [{event: "labeled", label: {name: "labeler:skip"}, actor: {login: "some-app[bot]", type: "Bot"}, created_at: "2026-12-01T09:59:00Z"}]
 skip~touches an app, and a reader said labeler:skip~refused~touches the deployable estate~.files += [{filename: "shared/oneui.js"}] | .pr.changedFiles = 3 | .pr.labels += [{name: "labeler:skip"}] | .events += [{event: "labeled", label: {name: "labeler:skip"}, actor: {login: "a-reader", type: "User"}, created_at: "2026-12-01T09:59:00Z"}]
@@ -199,6 +209,57 @@ while IFS='~' read -r verb name want reason change <&3; do
   report "$verb" "$name" "$want" "$got" "$why" "$out"
 done 3<"$WORK/cases"
 
+# AND THEN IT CHANGED. The run and the events are read twice, the second
+# time just before anything is approved or merged. Here the second read
+# differs from the first: the fixture gives the stub two answers in order.
+late() { # late <verb> <name> <reason> <jobs|events> <jq change for the second read>
+  n=$((n + 1))
+  fx="$WORK/$n"
+  mkdir "$fx"
+  build "$fx" "$1" .
+  mkdir "$fx/$4.d"
+  cp "$fx/$4.json" "$fx/$4.d/1.json"
+  jq "$5" "$fx/$4.json" >"$fx/$4.d/2.json"
+  rc=0
+  out=$(FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GITHUB_ACTIONS=true GITHUB_RUN_ID=999 \
+    GITHUB_REF=refs/heads/main GH_TOKEN=workflow-token APPROVER_TOKEN=second-token \
+    GUARD4_WRITES="$fx/writes" LAND_WAIT_TRIES=2 LAND_WAIT_SLEEP=0 \
+    ./change/land.sh "$1" 42 "$HEAD" 777 1 2>&1) || rc=$?
+  got=$(outcome "$fx" "$rc")
+  why=ok
+  printf '%s' "$out" | grep -qF -- "$3" || why="refused, but not for '$3'"
+  report "$1" "$2" refused "$got" "$why" "$out"
+}
+late skip "the run was cancelled while the gates ran" "the skip job is 'cancelled'" jobs \
+  '.jobs |= map(if .name == "skip" then .conclusion = "cancelled" else . end)'
+late skip "a workflow added the label again while the gates ran" "added to #42 again" events \
+  '. + [{event: "labeled", label: {name: "release:skip"}, actor: {login: "github-actions[bot]", type: "Bot"}, created_at: "2026-12-01T10:10:00Z"}]'
+late start "the run was cancelled before the approval" "the land job is 'cancelled'" jobs \
+  '.jobs |= map(if .name == "land" then .conclusion = "cancelled" else . end)'
+
+# What the caller passes is checked before it is used as part of a request.
+usage_case() { # usage_case <name> <args...>
+  n=$((n + 1))
+  fx="$WORK/$n"
+  mkdir "$fx"
+  build "$fx" start .
+  name="$1"
+  shift
+  rc=0
+  out=$(FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GITHUB_ACTIONS=true GITHUB_REF=refs/heads/main \
+    GH_TOKEN=workflow-token APPROVER_TOKEN=second-token GUARD4_WRITES="$fx/writes" \
+    ./change/land.sh "$@" 2>&1) || rc=$?
+  got=$(outcome "$fx" "$rc")
+  why=ok
+  [ "$rc" = 2 ] || why="exit $rc, not 2"
+  report start "$name" refused "$got" "$why" "$out"
+}
+usage_case "a verb that is not one" land 42 "$HEAD" 777 1
+usage_case "a pull request that is not a number" start 42/../43 "$HEAD" 777 1
+usage_case "a head that is not a commit id" start 42 main 777 1
+usage_case "a run that is not a number" start 42 "$HEAD" 777/jobs 1
+usage_case "an attempt that is not a number" start 42 "$HEAD" 777 latest
+
 # change/unaffected.sh, called directly, as the host scheduler calls it and
 # as release.yml did. With no gates on the forge it used to check out the
 # pull request's head and run that head's gates/report.sh; in Actions that
@@ -228,37 +289,57 @@ direct "unaffected.sh alone: a label that only contains the name" "no release:sk
   '.pr.labels |= map(if .name == "release:skip" then .name = "x release:skip y" else . end)' 42
 
 # change/hand-to-land.sh: what the release run concludes from what it finds
-# on main. The stub answers the list of land.yml runs from land-runs.json.
-hand() { # hand <name> <exit wanted> <land-runs.json as jq>
+# on main, look after look. Each argument after the reason is what one look
+# at the list of land.yml's runs returns (jq), or the word FAIL for a look
+# that is refused; the last one repeats.
+hand() { # hand <name> <landed|refused|never> <phrase it must print> <look>...
   n=$((n + 1))
   fx="$WORK/$n"
-  mkdir "$fx"
-  jq -n "$3" >"$fx/land-runs.json"
-  [ "$2" != refused-to-start ] || : >"$fx/dispatch-refused"
+  mkdir "$fx" "$fx/land-runs.d"
+  name="$1"
+  wanted="$2"
+  phrase="$3"
+  shift 3
+  k=0
+  for look in "$@"; do
+    k=$((k + 1))
+    case "$look" in
+      FAIL) : >"$fx/land-runs.d/$k.fail" ;;
+      REFUSED-TO-START) : >"$fx/dispatch-refused" && jq -n '{workflow_runs: []}' >"$fx/land-runs.d/$k.json" ;;
+      *) jq -n "{workflow_runs: $look}" >"$fx/land-runs.d/$k.json" ;;
+    esac
+  done
   rc=0
   out=$(FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GITHUB_RUN_ID=777 GITHUB_RUN_ATTEMPT=1 \
     GH_TOKEN=workflow-token GUARD4_WRITES="$fx/writes" \
-    HAND_WAIT_TRIES=3 HAND_ABSENT_TRIES=2 HAND_WAIT_SLEEP=0 HAND_START_SLEEP=0 \
+    HAND_WAIT_TRIES=6 HAND_ABSENT_TRIES=2 HAND_WAIT_SLEEP=0 HAND_START_SLEEP=0 \
     ./change/hand-to-land.sh start 42 "$HEAD" 2>&1) || rc=$?
   want=0
-  case "$2" in landed) ;; refused) want=1 ;; *) want=4 ;; esac
+  case "$wanted" in landed) ;; refused) want=1 ;; *) want=4 ;; esac
   got=refused
   [ "$rc" = 0 ] && got=landed
   why=ok
   [ "$rc" = "$want" ] || why="exit $rc, not $want"
+  printf '%s' "$out" | grep -qF -- "$phrase" || why="${why#ok}; did not say '$phrase'"
   asked=$(grep -c "^workflow run land.yml .*-f verb=start -f pr=42 -f head=$HEAD -f run=777 -f attempt=1" "$fx/writes" || true)
   [ "$asked" -ge 1 ] || why="land.yml was not asked for with this run's inputs"
-  wanted=refused
-  [ "$2" = landed ] && wanted=landed
+  [ "$wanted" = landed ] || wanted=refused
   report hand "$name" "$wanted" "$got" "$why" "$out"
 }
 T="land start #42 $HEAD 777.1"
-hand "the landing succeeded" landed "{workflow_runs: [{display_title: \"$T\", status: \"completed\", conclusion: \"success\", html_url: \"u\"}]}"
-hand "the landing was refused" refused "{workflow_runs: [{display_title: \"$T\", status: \"completed\", conclusion: \"failure\", html_url: \"u\"}]}"
-hand "asked twice: one landed, the later one was refused" landed "{workflow_runs: [{display_title: \"$T\", status: \"completed\", conclusion: \"failure\", html_url: \"u2\"}, {display_title: \"$T\", status: \"completed\", conclusion: \"success\", html_url: \"u1\"}]}"
-hand "only another change's landing is there" never "{workflow_runs: [{display_title: \"land start #43 $HEAD 778.1\", status: \"completed\", conclusion: \"success\", html_url: \"u\"}]}"
-hand "the landing never finishes" never "{workflow_runs: [{display_title: \"$T\", status: \"in_progress\", conclusion: null, html_url: \"u\"}]}"
-hand "land.yml cannot be started" refused-to-start "{workflow_runs: []}"
+ok_="[{display_title: \"$T\", status: \"completed\", conclusion: \"success\", html_url: \"u1\"}]"
+no_="[{display_title: \"$T\", status: \"completed\", conclusion: \"failure\", html_url: \"u2\"}]"
+going="[{display_title: \"$T\", status: \"in_progress\", conclusion: null, html_url: \"u\"}]"
+other="[{display_title: \"land start #43 $HEAD 778.1\", status: \"completed\", conclusion: \"success\", html_url: \"u\"}]"
+hand "the landing succeeded" landed "land.yml: success" "$ok_"
+hand "the landing was refused" refused "refused or failed" "$no_"
+hand "asked twice: one landed, the later one was refused" landed "land.yml: success" "${no_%]}, ${ok_#[}"
+hand "it appears on the second look, then lands" landed "land.yml: success" "[]" "$going" "$ok_"
+hand "seen running, two looks are refused, then it lands" landed "land.yml: success" "$going" FAIL FAIL "$ok_"
+hand "it drops out of the list for one look, twice" landed "land.yml: success" "[]" "$going" "[]" "$ok_"
+hand "only another change's landing is there" never "never appeared" "$other"
+hand "the landing never finishes" never "has not finished" "$going"
+hand "land.yml cannot be started" never "could not start" REFUSED-TO-START
 
 # THE WORKFLOWS THEMSELVES. land.sh is only as good as the file that calls
 # it, and the token is only out of a branch's reach if land.yml is the one
@@ -282,7 +363,7 @@ workflow_rules() { # workflow_rules <dir>; prints one line per finding
     echo "land-environment: the land job does not name the environment approver"
   # What a caller controls may appear in three places: the run's name, the
   # concurrency group, and the right-hand side of an environment variable.
-  if grep -E '\$\{\{[^}]*(inputs\.|github\.event\.|github\.head_ref|github\.ref_name)' "$land" |
+  if grep -E '\$\{\{[^}]*(inputs|github\.event|github\.head_ref|github\.ref_name)' "$land" |
     grep -Evq '^(run-name: |  group: land-\$\{\{ inputs\.pr \}\}$|      [A-Z_]+: \$\{\{ inputs\.[a-z]+ \}\}$)'; then
     echo "land-input-in-script: something the caller controls reaches land.yml as text, not as an environment variable"
   fi
@@ -324,6 +405,10 @@ rule_case() { # rule_case <name> <rule expected, or none> <file> <sed expression
     's|"\$VERB" "\$PR"|"${{ inputs.verb }}" "${{ inputs.pr }}"|'
   rule_case "an input by its longer name is written in" land-input-in-script land.yml \
     's|"\$VERB" "\$PR"|"${{ github.event.inputs.verb }}" "$PR"|'
+  rule_case "an input by index is written in" land-input-in-script land.yml \
+    's|"\$VERB" "\$PR"|"$VERB" "${{ inputs['"'"'pr'"'"'] }}"|'
+  rule_case "every input at once is written in" land-input-in-script land.yml \
+    's|"\$VERB" "\$PR"|"$VERB" "${{ toJSON(inputs) }}"|'
 }
 
 if [ "$SELFTEST" = 1 ]; then
