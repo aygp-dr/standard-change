@@ -22,12 +22,21 @@ case "${1:-}" in
   pr)
     case "${2:-}" in
       view)    jq -r "$filter" "$FIX/pr.json" ;;
+      # Each write is recorded with the token it was made with, so a test can
+      # tell the second identity's acts from the workflow's own.
       edit|comment|merge|review)
-               printf '%s\n' "$*" >> "${GUARD4_WRITES:-/dev/null}" ;;
+               printf '%s [as:%s]\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}" ;;
       *)       echo "gh stub: unhandled 'pr $2'" >&2; exit 1 ;;
     esac ;;
+  workflow)
+    # `gh workflow run`: recorded like a write. A fixture with a file named
+    # dispatch-refused makes it fail, as the forge does for a workflow it
+    # cannot find on the default branch.
+    printf '%s [as:%s]\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}"
+    if [ -f "$FIX/dispatch-refused" ]; then echo "gh stub: HTTP 404" >&2; exit 1; fi ;;
   api)
     case "${2:-}" in
+      */actions/workflows/*/runs*) jq -r "$filter" "$FIX/land-runs.json" ;;
       */actions/runs/*/jobs*) jq -r "$filter" "$FIX/jobs.json" ;;
       */actions/runs/*)       jq -r "$filter" "$FIX/run.json" ;;
       */issues/*/events*)     jq -r "$filter" "$FIX/events.json" ;;

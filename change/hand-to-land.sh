@@ -10,11 +10,16 @@
 # pull request is red when the landing was refused and the `failed` job can
 # end the release. The run is found by its name, which land.yml builds from
 # its inputs; the API does not return the inputs of a run. This run's own id
-# and attempt are among them, so the name is this handing-over's and no
-# earlier one's. For release:start they also name the run that vouches.
+# and attempt are among them, so an earlier handing-over has another name.
+# Someone else can start land.yml with the same inputs and so the same name;
+# their run passes or fails change/land.sh on the same record, so reading it
+# as this one's result is reading the same verdict.
+#
+# The run and attempt are also what change/land.sh checks: it lands only
+# while this run is still in progress with this job running.
 #
 # Exit: 0 landed; 1 the landing run failed or was refused; 4 it did not
-#       finish in time, or never appeared; 2 usage.
+#       finish in time, never appeared, or could not be started; 2 usage.
 set -eu
 VERB="${1:?usage: hand-to-land.sh skip|start <pr> <head>}"
 PR="${2:?pr}"
@@ -24,6 +29,8 @@ ATTEMPT="${GITHUB_RUN_ATTEMPT:-1}"
 R="${GH_REPO:-${GITHUB_REPOSITORY:-aygp-dr/standard-change}}"
 TRIES="${HAND_WAIT_TRIES:-180}"
 NAP="${HAND_WAIT_SLEEP:-15}"
+# How many looks before a run that has not appeared at all is given up on.
+ABSENT="${HAND_ABSENT_TRIES:-12}"
 title="land $VERB #$PR $HEAD $RUN.$ATTEMPT"
 
 # A workflow renamed or added by the merge just before cannot be started for
@@ -36,28 +43,36 @@ until gh workflow run land.yml --repo "$R" --ref main \
     echo "::error::could not start land.yml on main"
     exit 4
   }
-  sleep 15
+  sleep "${HAND_START_SLEEP:-15}"
 done
 echo "started on main: $title"
 
+# Every run with this title counts, not only the newest: asking twice (the
+# retry above, when the first ask did register) queues a second run behind
+# the first, and that one is refused once the first has merged the change.
 i=0
 while :; do
   sleep "$NAP"
-  found=$(gh api "repos/$R/actions/workflows/land.yml/runs?event=workflow_dispatch&branch=main&per_page=50" \
-    --jq '.workflow_runs[]' | jq -s -c --arg t "$title" \
-    '[.[] | select(.display_title == $t)] | max_by(.created_at) // {}') || found='{}'
-  status=$(printf '%s' "$found" | jq -r '.status // "absent"')
-  url=$(printf '%s' "$found" | jq -r '.html_url // empty')
-  if [ "$status" = completed ]; then
-    conclusion=$(printf '%s' "$found" | jq -r .conclusion)
-    echo "land.yml: $conclusion  $url"
-    [ "$conclusion" = success ] && exit 0
-    echo "::error::the landing was refused or failed: $url"
+  found=$(gh api "repos/$R/actions/workflows/land.yml/runs?event=workflow_dispatch&branch=main&per_page=100" \
+    --jq '.workflow_runs[]' | jq -s -c --arg t "$title" '[.[] | select(.display_title == $t)]') || found='[]'
+  count=$(printf '%s' "$found" | jq 'length')
+  landed=$(printf '%s' "$found" | jq -r '[.[] | select(.conclusion == "success")] | first | .html_url // empty')
+  running=$(printf '%s' "$found" | jq '[.[] | select(.status != "completed")] | length')
+  if [ -n "$landed" ]; then
+    echo "land.yml: success  $landed"
+    exit 0
+  fi
+  if [ "$count" -gt 0 ] && [ "$running" = 0 ]; then
+    echo "::error::the landing was refused or failed: $(printf '%s' "$found" | jq -r '[.[].html_url] | join(" ")')"
     exit 1
   fi
   i=$((i + 1))
+  if [ "$count" = 0 ] && [ "$i" -ge "$ABSENT" ]; then
+    echo "::error::land.yml never appeared on main as '$title'"
+    exit 4
+  fi
   [ "$i" -lt "$TRIES" ] || {
-    echo "::error::land.yml is '$status' after $((TRIES * NAP / 60)) minutes ${url:+($url)}"
+    echo "::error::land.yml has not finished after $((TRIES * NAP / 60)) minutes"
     exit 4
   }
 done

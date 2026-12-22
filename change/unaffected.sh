@@ -24,13 +24,13 @@ cd "$(dirname "$0")/.."
 say() { gh pr comment "$PR" --repo "$R" --body "$1" >/dev/null 2>&1 || true; }
 j=$(gh pr view "$PR" --repo "$R" --json state,isDraft,headRefOid,headRefName,labels)
 [ "$(printf '%s' "$j" | jq -r .state)" = OPEN ] || { echo "#$PR is not open"; exit 2; }
-labels=$(printf '%s' "$j" | jq -r '[.labels[].name]|join(" ")')
 full_sha=$(printf '%s' "$j" | jq -r '.headRefOid')
 sha=$(printf '%s' "$full_sha" | cut -c1-7)
-case " $labels " in *" release:skip "*) ;; *) echo "no release:skip on #$PR"; exit 2 ;; esac
+# Exact names: a label CALLED "x release:skip y" is not release:skip.
+printf '%s' "$j" | jq -e '.labels | any(.name == "release:skip")' >/dev/null || { echo "no release:skip on #$PR"; exit 2; }
 if [ -n "$WANT" ] && [ "$WANT" != "$full_sha" ]; then echo "#$PR is at $sha, not at $(printf '%s' "$WANT" | cut -c1-7): the head moved"; exit 3; fi
 if [ "$(printf '%s' "$j" | jq -r .isDraft)" = true ]; then echo "#$PR is a draft"; exit 3; fi
-units=$(printf '%s\n' $labels | grep '^app:' | tr '\n' ' ' || true)
+units=$(printf '%s' "$j" | jq -r '[.labels[].name | select(startswith("app:"))] | join(" ")')
 if [ -n "$units" ]; then
   say "Refused: \`release:skip\` says the estate is untouched, and the labeller attached \`${units% }\` from the diff. Both cannot be true. A person removes the label that is wrong: withdraw \`release:skip\` and say \`release:start\`, or explain in the PR why the labeller is wrong and fix the labeller."
   echo "refused: unaffected with $units"; exit 3
