@@ -18,6 +18,22 @@ for a in "$@"; do
   prev="$a"
 done
 
+# answer <name>: the fixture's <name>.json through the caller's filter. With a
+# directory <name>.d the answer changes from one read to the next: 1.json,
+# 2.json, ...; the last one repeats; a file N.fail makes that read fail, as a
+# refused request does. That is how a test says "and then it changed".
+answer() {
+  if [ -d "$FIX/$1.d" ]; then
+    look=$(($(cat "$FIX/$1.d/looks" 2>/dev/null || echo 0) + 1))
+    echo "$look" > "$FIX/$1.d/looks"
+    if [ -f "$FIX/$1.d/$look.fail" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
+    while [ "$look" -gt 1 ] && [ ! -f "$FIX/$1.d/$look.json" ]; do look=$((look - 1)); done
+    jq -r "$filter" "$FIX/$1.d/$look.json"
+  else
+    jq -r "$filter" "$FIX/$1.json"
+  fi
+}
+
 case "${1:-}" in
   pr)
     case "${2:-}" in
@@ -36,10 +52,10 @@ case "${1:-}" in
     if [ -f "$FIX/dispatch-refused" ]; then echo "gh stub: HTTP 404" >&2; exit 1; fi ;;
   api)
     case "${2:-}" in
-      */actions/workflows/*/runs*) jq -r "$filter" "$FIX/land-runs.json" ;;
-      */actions/runs/*/jobs*) jq -r "$filter" "$FIX/jobs.json" ;;
+      */actions/workflows/*/runs*) answer land-runs ;;
+      */actions/runs/*/jobs*) answer jobs ;;
       */actions/runs/*)       jq -r "$filter" "$FIX/run.json" ;;
-      */issues/*/events*)     jq -r "$filter" "$FIX/events.json" ;;
+      */issues/*/events*)     answer events ;;
       */pulls/*/files*)       jq -r "$filter" "$FIX/files.json" ;;
       # collaborators.json maps a login to its role; a login that is not in it
       # has none, which is what the forge says of an account it does not know.

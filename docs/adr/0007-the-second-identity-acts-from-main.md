@@ -42,8 +42,8 @@ forge:
 |---|---|
 | the run is on `main` | the run's own ref |
 | the change is open, not a draft, from this repository, to `main`, and at the head named | the pull request |
-| a `release.yml` run, started by a pull request's label event on that head and branch, is still in progress, and the job that hands over is running in the attempt named | the workflow run and its jobs |
-| the last label that run's starter added before it was created is the verb, added at most five minutes before, by a person's account with write or admin | the pull request's events; the account's role |
+| a `release.yml` run, started by a pull request event on that head and branch, is not over; the job that hands over is running in the attempt named; and the run was run by the account that started it | the workflow run and its jobs, read at once and again just before anything is approved or merged |
+| the last label that run's starter added before it was created is the verb, added at most a minute before, by a person's account with write or admin | the pull request's events; the account's role |
 | the change's base has not been changed since the word | the pull request's events |
 | every changed file could be listed | the pull request's file count against the list |
 | all four gates are green on that head, reported by the app that runs the workflows | `change/gates.sh` |
@@ -51,15 +51,17 @@ forge:
 A label says a word but not which build it was said of, and `release:skip`
 stays on a change after a refusal. The run is what ties the word to a head:
 it carries the head the label event saw, and it can only be used while it is
-still running. A finished run lands nothing, so an old word cannot be
-replayed against a later push.
+still running. A finished run lands nothing, and only the account that
+started a run can run it again, so an old word cannot be replayed against a
+later push. A person who cancels the run while `release:skip` waits for the
+gates has taken the word back: the run is read again before the merge.
 
 For `release:start`, where the run also vouches for the estates:
 
 | it requires | read from |
 |---|---|
 | `claim`, `staging` and `production` each succeeded, once, in the attempt named | the run's jobs |
-| the change alters nothing under `.github/`, `change/` or `gates/`, no script in `router/`, and not the `Makefile` | the pull request's files |
+| the change alters nothing under `.github/`, `change/` or `gates/`, nothing in `router/` but the generated `routes.json`, and not the `Makefile` | the pull request's files |
 
 The last row changes what a person can do. A release run executes the pull
 request's own copy of the workflow and the scripts, so a change to them
@@ -72,8 +74,8 @@ For `release:skip`, where a person says the estate is untouched:
 
 | it requires | read from |
 |---|---|
-| nothing under `apps/`, `shared/` or `external/` is changed, unless a person said `labeler:skip` | the pull request's files and events |
-| the label was not added again, by anyone, after the person said it | the pull request's events |
+| nothing in an app's directory, `shared/` or `external/mock/` is changed (what the labeller derives `app:*` from), unless a person said `labeler:skip` and it is still on | the pull request's files and events |
+| the label was not added again, by anyone, after the person said it | the pull request's events, read at once and again after the wait for the gates |
 | no `app:*` label | `change/unaffected.sh` |
 
 `change/gates.sh` is the one read of the gates. It returns the latest result
@@ -111,7 +113,9 @@ flowchart LR
    through `land.yml`.
 3. Settings, by the owner: restrict the `approver` environment to `main`,
    put the token there, delete the repository secret, and decide what may
-   change `main` (see the first limit below).
+   change `main` (see the first limit below). The environment takes no
+   reviewer and no wait timer: the release run waits 45 minutes for the
+   landing and reads a longer wait as a failure.
 
 Until step 3 the token is still a repository secret and step 2 protects
 nothing by itself; it only makes step 3 possible without stopping releases.
@@ -128,7 +132,8 @@ nothing by itself; it only makes step 3 possible without stopping releases.
 - A change that alters the process and an app cannot be released in Actions
   as one change.
 - A person who adds another label in the seconds between saying the verb and
-  the run being created is refused, and says the verb again.
+  the run being created is refused, and says the verb again. So is anyone
+  whose run the forge creates more than a minute after the label.
 
 ## What this does not establish
 
@@ -150,7 +155,14 @@ nothing by itself; it only makes step 3 possible without stopping releases.
   the same job as the smoke that judges it. The process rule keeps a change
   from rewriting its judge in the open.
 - **`release:skip` on a process change** is a person's word and the gates
-  that change itself defines.
+  that change itself defines. The run that heard it is also that change's
+  own copy of `release.yml`. `main`'s copy listens to label events only; a
+  copy that listens to more gets runs from the person's other activity, and
+  then only the one-minute window stands between such a run and a push made
+  after the word.
+- **Two pull requests from one branch.** A run belongs to a head and a
+  branch, not to a pull request. If a person says the verb on both within a
+  minute, the run from one is accepted for the other. It is the same build.
 - **A run on a doctored base.** A release run merges the head into the
   change's base at that moment. The base must be `main` when landing and
   must not have changed since the word; a base changed before the word and

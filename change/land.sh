@@ -17,19 +17,21 @@
 #
 #   the change               open, not a draft, from this repository, to
 #                            main, and at the head named.
-#   the run that heard it    release.yml, started by a pull request's label
-#                            event on that head and branch, STILL RUNNING,
-#                            with the job that hands over in progress in the
-#                            attempt named. A label can sit on a change for
-#                            days and says nothing about which build it was
-#                            said of; the run does. A finished run lands
-#                            nothing, so an old word cannot be replayed.
+#   the run that heard it    release.yml, started by a pull request event on
+#                            that head and branch, STILL RUNNING, with the
+#                            job that hands over in progress in the attempt
+#                            named, and run by the account that started it.
+#                            A label can sit on a change for days and says
+#                            nothing about which build it was said of; the
+#                            run does. A finished run lands nothing, and
+#                            only its starter can run it again. This is read
+#                            twice: first, and again just before acting.
 #   a person said the word   the last label the run's starter added before
 #                            the run was created is the verb, added no more
-#                            than five minutes before it, by a person's
-#                            account that may write here. The change's base
-#                            has not been changed since. A workflow's token
-#                            is a bot, and its label events start no run.
+#                            than a minute before it, by a person's account
+#                            that may write here. The change's base has not
+#                            been changed since. A workflow's token is a
+#                            bot, and its label events start no run.
 #   the gates passed on it   change/gates.sh: all four, green, reported by
 #                            the app that runs this repository's workflows.
 #
@@ -38,18 +40,20 @@
 #   the estates were green   claim, staging and production each succeeded,
 #                            once, in the attempt named.
 #   it ran main's process    the change alters nothing under .github/,
-#                            change/ or gates/, no script in router/, and not
-#                            the Makefile. A run started by a pull request
-#                            executes the pull request's copy of all of
-#                            these, so a change to them vouches for itself.
-#                            Such a change lands by release:skip.
+#                            change/ or gates/, nothing in router/ but the
+#                            generated routes.json, and not the Makefile. A
+#                            run started by a pull request executes the pull
+#                            request's copy of all of these, so a change to
+#                            them vouches for itself. Such a change lands by
+#                            release:skip.
 #
 # and for release:skip, where a person says the estate is untouched:
 #
-#   the diff agrees          nothing under apps/, shared/ or external/,
-#                            unless a person said labeler:skip. The app:*
-#                            labels say the same, but a label can be removed
-#                            by anything that can write to the change.
+#   the diff agrees          nothing in an app's directory, shared/ or
+#                            external/mock/ (what the labeller derives app:*
+#                            from), unless a person said labeler:skip. The
+#                            app:* labels say the same, but a label can be
+#                            removed by anything that can write to the change.
 #
 # WHAT THIS DOES NOT ESTABLISH.
 # - This script is main's, and so is everything it calls. Whatever can change
@@ -63,7 +67,10 @@
 #   that judges it. The process rule keeps a change from rewriting its judge
 #   in the open; it is not a sandbox.
 # - release:skip on a change to the process is a person's word and the gates
-#   that change itself defines.
+#   that change itself defines. Its run is also that change's own copy of
+#   release.yml: one that listens to more than label events gets runs from
+#   the person's other activity, and only the one-minute window stands
+#   between such a run and a push made after the word.
 # - With no token for the second identity, the merge is still made, by the
 #   workflow's own token, and the PIR says no approval was recorded.
 #
@@ -87,12 +94,15 @@ cd "$(dirname "$0")/.."
 # What a release run executes from the pull request before it gives a
 # verdict: the labeller's control-plane paths (change/label-owners.tsv), the
 # scripts in router/ (ephemeral.sh and the gates run router/generate.sh
-# first), and the Makefile.
-PROCESS='^(\.github|change|gates)/|^router/[^/]+\.sh$|^Makefile$'
+# first, and ports.sh starts router/server.js), and the Makefile.
+# router/routes.json is generated from the apps and changes with them.
+PROCESS='^(\.github|change|gates|router)/|^Makefile$'
+GENERATED='^router/routes\.json$'
 # What the labeller derives app:* from (.github/labeler.yml).
-ESTATE='^(apps|shared|external)/'
-# How long after a label event its run may be created and still be its answer.
-WINDOW="${LAND_WORD_WINDOW:-300}"
+ESTATE='^apps/[^/]+/|^shared/|^external/mock/'
+# How many seconds after a label event its run may be created and still be
+# its answer. Observed: three to four.
+WINDOW="${LAND_WORD_WINDOW:-60}"
 TRIES="${LAND_WAIT_TRIES:-90}"
 NAP="${LAND_WAIT_SLEEP:-20}"
 
@@ -140,7 +150,7 @@ has_label() { printf '%s' "$j" | jq -e --arg l "$1" '.labels | any(.name == $l)'
 [ "$(field .headRefOid)" = "$HEAD" ] ||
   refuse "#$PR is at $(field .headRefOid | cut -c1-7), not at $short: the head moved"
 if [ "$VERB" = skip ]; then
-  has_label release:skip || refuse "no release:skip on #$PR"
+  has_label release:skip || refuse "release:skip is not on #$PR"
   handing=skip
 else
   has_label release:started || refuse "no release:started on #$PR: no release is in flight"
@@ -148,8 +158,29 @@ else
 fi
 
 # --- the run that heard the word ----------------------------------------------
-run=$(gh api "repos/$R/actions/runs/$RUN") || unreadable "run $RUN"
 runf() { printf '%s' "$run" | jq -r "$1"; }
+# One word per job of that name: its conclusion, or its status while it has none.
+job() {
+  printf '%s\n' "$jobs" | jq -s -r --arg n "$1" \
+    '[.[] | select(.name == $n) | .conclusion // .status] | join(",")'
+}
+# live: the run is not over, and the job that hands over is running in the
+# attempt named. Read at once, and read AGAIN just before anything is
+# approved or merged: release:skip can wait half an hour for the gates, and
+# a person who cancels the run in that time has taken the word back.
+live() {
+  run=$(gh api "repos/$R/actions/runs/$RUN") || unreadable "run $RUN"
+  [ "$(runf .run_attempt)" = "$ATTEMPT" ] ||
+    refuse "run $RUN is at attempt $(runf .run_attempt), not $ATTEMPT"
+  [ "$(runf .status)" != completed ] ||
+    refuse "run $RUN is over: a finished run lands nothing"
+  jobs=$(gh api "repos/$R/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
+    --paginate --jq '.jobs[]') || unreadable "the jobs of run $RUN"
+  got=$(job "$handing")
+  [ "$got" = in_progress ] ||
+    refuse "run $RUN attempt $ATTEMPT: the $handing job is '${got:-absent}', not in progress, so this is not that run handing over"
+}
+live
 [ "$(runf .path)" = .github/workflows/release.yml ] ||
   refuse "run $RUN is $(runf .path), not the release"
 [ "$(runf .event)" = pull_request ] ||
@@ -158,25 +189,18 @@ runf() { printf '%s' "$run" | jq -r "$1"; }
   refuse "run $RUN released $(runf .head_sha | cut -c1-7), not $short"
 [ "$(runf .head_branch)" = "$(field .headRefName)" ] ||
   refuse "run $RUN is for the branch $(runf .head_branch), not this change's"
-[ "$(runf .run_attempt)" = "$ATTEMPT" ] ||
-  refuse "run $RUN is at attempt $(runf .run_attempt), not $ATTEMPT"
-[ "$(runf .status)" = in_progress ] ||
-  refuse "run $RUN is $(runf .status), not in progress: a finished run lands nothing"
-jobs=$(gh api "repos/$R/actions/runs/$RUN/attempts/$ATTEMPT/jobs?per_page=100" \
-  --paginate --jq '.jobs[]') || unreadable "the jobs of run $RUN"
-# One word per job of that name: its conclusion, or its status while it has none.
-job() {
-  printf '%s\n' "$jobs" | jq -s -r --arg n "$1" \
-    '[.[] | select(.name == $n) | .conclusion // .status] | join(",")'
-}
-got=$(job "$handing")
-[ "$got" = in_progress ] ||
-  refuse "run $RUN attempt $ATTEMPT: the $handing job is '${got:-absent}', not in progress, so this is not that run handing over"
+# A run can be run again, and keeps its starter and its creation time when
+# it is. Only the starter running it again is the starter asking again.
+[ "$(runf .triggering_actor.login)" = "$(runf .actor.login)" ] ||
+  refuse "run $RUN was run again by $(runf .triggering_actor.login), not by $(runf .actor.login) who started it"
 
 # --- a person said the word, and this run is its answer -----------------------
-events=$(gh api "repos/$R/issues/$PR/events?per_page=100" --paginate --jq '.[]') ||
-  unreadable "the events of #$PR"
-events=$(printf '%s\n' "$events" | jq -s -c .)
+read_events() {
+  events=$(gh api "repos/$R/issues/$PR/events?per_page=100" --paginate --jq '.[]') ||
+    unreadable "the events of #$PR"
+  events=$(printf '%s\n' "$events" | jq -s -c .)
+}
+read_events
 ev() { printf '%s' "$events" | jq -r "$@"; }
 may_write() {
   role=$(gh api "repos/$R/collaborators/$1/permission" --jq .permission 2>/dev/null) || role=none
@@ -201,11 +225,13 @@ gap=$(jq -n --arg a "$said" --arg b "$(runf .created_at)" '($b | fromdateiso8601
   refuse "run $RUN was created ${gap}s after release:$VERB was said; it is not that word's run"
 # release:skip stays on the change. If the label was added again after the
 # word, by anyone, the label that is on the change is not the person's.
-if [ "$VERB" = skip ]; then
+# Asked now, and again after the wait for the gates.
+not_said_again() {
   later=$(ev --arg at "$said" \
     '[.[] | select(.event == "labeled" and .label.name == "release:skip" and .created_at > $at)] | length')
   [ "$later" = 0 ] || refuse "release:skip was added to #$PR again after $who said it; say it again"
-fi
+}
+[ "$VERB" != skip ] || not_said_again
 # A run started while the change pointed at another base merged that base's
 # copy of the workflow, not main's.
 moved=$(ev --arg at "$said" '[.[] | select(.event == "base_ref_changed" or .event == "automatic_base_change_succeeded")
@@ -223,7 +249,7 @@ if [ "$changed" -ge 3000 ] || [ "$listed" != "$changed" ]; then
   refuse "#$PR changes $changed files and $listed could be listed: too many to check"
 fi
 paths=$(printf '%s\n' "$files" | jq -s -r '.[] | .filename, (.previous_filename // empty)')
-touching() { printf '%s\n' "$paths" | grep -E "$1" | head -5 | tr '\n' ' ' | sed 's/ $//' || true; }
+touching() { printf '%s\n' "$paths" | grep -E "$1" | grep -Ev "$GENERATED" | head -5 | tr '\n' ' ' | sed 's/ $//' || true; }
 
 # --- release:start: the estates, and whose process judged them -----------------
 if [ "$VERB" = start ]; then
@@ -235,7 +261,7 @@ if [ "$VERB" = start ]; then
 
   process=$(touching "$PROCESS")
   if [ -n "$process" ]; then
-    tell "Not landed: this change alters the release process itself (\`$process\`), and a release run executes the pull request's own copy of that process, so the run cannot vouch for it. Split the change: the part under \`.github/\`, \`change/\` or \`gates/\`, a script in \`router/\` or the \`Makefile\` lands by \`release:skip\`."
+    tell "Not landed: this change alters the release process itself (\`$process\`), and a release run executes the pull request's own copy of that process, so the run cannot vouch for it. Split the change: the part under \`.github/\`, \`change/\`, \`gates/\` or \`router/\` (other than the generated \`routes.json\`), or the \`Makefile\`, lands by \`release:skip\`."
     refuse "#$PR alters the process that vouches for it: $process"
   fi
 
@@ -247,6 +273,7 @@ if [ "$VERB" = start ]; then
     exit 4
   fi
 
+  live
   # Only the second identity approves. With no token for it, nothing does:
   # the workflow's own token is not a reviewer.
   if [ -n "${APPROVER_TOKEN:-}" ] &&
@@ -312,4 +339,9 @@ while :; do
   fi
   sleep "$NAP"
 done
+# The wait may have been long. Is the run still handing over, and is the
+# label on the change still the one the person added?
+live
+read_events
+not_said_again
 as_second ./change/unaffected.sh "$PR" "$HEAD"
