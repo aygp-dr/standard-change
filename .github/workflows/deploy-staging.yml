@@ -17,7 +17,8 @@ jobs:
     environment: staging
     env: {GH_TOKEN: "${{ github.token }}", PR: "${{ github.event.pull_request.number }}"}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {persist-credentials: false}
       - run: ./change/queue.sh claim "$PR"          # guards 0 and 1
       - run: ./gates/preflight.sh staging           # guard 3
       - run: ./change/lock.sh acquire "$PR" staging

@@ -43,8 +43,10 @@ jobs:
       GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
       APPROVER_TOKEN: ${{ secrets.APPROVER_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
-        with: {ref: main}
+      # The credential stays in this checkout: unaffected.sh runs `git fetch
+      # origin` when the forge reports no gates on the head.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {ref: main, persist-credentials: true}
       # unaffected.sh exits 4 while the gates are still running on the head.
       # The scheduler retried that every tick; here the job retries, for up to
       # 30 minutes, then fails and says so.
@@ -64,8 +66,8 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
     steps:
-      - uses: actions/checkout@v4
-        with: {ref: main}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {ref: main, persist-credentials: false}
       # A change production:healthy says the REAL production serves is settled
       # and merged, never closed, and settle.sh has to measure the estate to do
       # that. A runner cannot, so that case is left for the host's scheduler.
@@ -87,8 +89,10 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
-        with: {ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0}
+      # The credential stays in this checkout: guard 0 below runs `git fetch
+      # origin`.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {ref: "${{ github.event.pull_request.head.sha }}", fetch-depth: 0, persist-credentials: true}
       # Saying start again after a failure starts clean: the last release's
       # ending is about a release that is over (driver.sh's sweep, 0b).
       - name: consume the intent
@@ -133,9 +137,9 @@ jobs:
     runs-on: ubuntu-latest
     environment: staging
     steps:
-      - uses: actions/checkout@v4
-        with: {ref: "${{ github.event.pull_request.head.sha }}"}
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {ref: "${{ github.event.pull_request.head.sha }}", persist-credentials: false}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: {node-version: '22'}
       - run: ./change/ephemeral.sh staging
 
@@ -147,9 +151,9 @@ jobs:
       GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
       APPROVER_TOKEN: ${{ secrets.APPROVER_TOKEN }}
     steps:
-      - uses: actions/checkout@v4
-        with: {ref: "${{ github.event.pull_request.head.sha }}"}
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {ref: "${{ github.event.pull_request.head.sha }}", persist-credentials: false}
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: {node-version: '22'}
       - run: ./change/ephemeral.sh production
       - name: approve, merge this head, post the PIR
@@ -186,8 +190,8 @@ jobs:
     env:
       GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
     steps:
-      - uses: actions/checkout@v4
-        with: {ref: main}
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {ref: main, persist-credentials: false}
       # The claim job refuses with its own comment and clears release:started;
       # only a failure after the claim reaches abort.sh, which closes the
       # change `failed`: it never served anywhere but a runner.
