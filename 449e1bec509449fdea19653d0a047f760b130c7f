@@ -1,0 +1,11 @@
+Timeline
+- 2026-12-22: second review pass. Confirmed the first hole closed; found a regression in hand-to-land.sh (the reviewer ran it: seen in progress three times, one failed call, exit 4 "never appeared") and three ways to land after a person had stopped.
+- The suite passed 92/92 on the first run after these changes; each new case was then checked by removing the check it is for.
+- 53 checks removed one at a time across land.sh, gates.sh, unaffected.sh and hand-to-land.sh; every removal was noticed (1 to 6 cases each). Two hand-to-land cases were tightened first, because as first written a single failed look and a run dropping out of the list once would not have been told apart from the correct behaviour.
+- Not removed: unaffected.sh's refusal to re-run the gates in Actions (without it the script creates a worktree and runs the gate suite).
+
+Reproduction
+- ./gates/land-test.sh             -> land-test: 93/93 cases, 0 failure(s)
+- the removal list and its output are in the pull request
+- Not run: land.yml and hand-to-land.sh against the forge.
+- Cell: macOS, /bin/sh, jq 1.7.
