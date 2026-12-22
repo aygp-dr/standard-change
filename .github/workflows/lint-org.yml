@@ -14,14 +14,43 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: {fetch-depth: 0, persist-credentials: false}
       - name: install vale
+        # Downloaded to a file and checked against a pinned sha256 before it is
+        # unpacked: sha256sum exits non-zero on a mismatch, so the step fails and
+        # nothing is extracted. The digest is the one the release publishes in
+        # vale_3.13.0_checksums.txt. Change VALE_VERSION and VALE_SHA256 together.
+        env:
+          VALE_VERSION: "3.13.0"
+          VALE_SHA256: "4378ee4bc7c2493760826270e55d5569cda35d7c89582e9fdc3070e2a1089193"
         run: |
-          curl -sL https://github.com/errata-ai/vale/releases/download/v3.13.0/vale_3.13.0_Linux_64-bit.tar.gz | tar xz -C /usr/local/bin vale
+          tarball="$RUNNER_TEMP/vale_${VALE_VERSION}_Linux_64-bit.tar.gz"
+          curl -fsSL -o "$tarball" "https://github.com/errata-ai/vale/releases/download/v${VALE_VERSION}/vale_${VALE_VERSION}_Linux_64-bit.tar.gz"
+          echo "${VALE_SHA256}  ${tarball}" | sha256sum --check --strict -
+          tar xzf "$tarball" -C /usr/local/bin vale
           vale --version
       - name: the org files this pull request changes
         id: files
+        # The base ref and the file names are data, never script text: the ref
+        # arrives through env and the names are read NUL-delimited from git.
+        # `make lint-org` takes FILES as one space-separated word list and its
+        # recipe hands that list to a shell, so a name that form cannot carry
+        # (a space, a quote, `$`, `;`, a leading dash: anything outside
+        # A-Za-z0-9._/-) is refused here, by name, and the step fails.
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          LC_ALL: C
         run: |
-          files=$(git diff --name-only --diff-filter=AM "origin/${{ github.base_ref }}...HEAD" -- '*.org' | tr '\n' ' ')
+          files=''
+          while IFS= read -r -d '' name; do
+            case "$name" in
+              -*|*[!A-Za-z0-9._/-]*)
+                printf '::error::lint-org cannot take this org file name (allowed: A-Za-z0-9._/- and no leading dash). Rename it: %q\n' "$name"
+                exit 1 ;;
+            esac
+            files="$files$name "
+          done < <(git diff -z --name-only --diff-filter=AM "origin/$BASE_REF...HEAD" -- '*.org')
           echo "list=$files" >> "$GITHUB_OUTPUT"
           echo "changed: ${files:-none}"
       - name: lint-org
-        run: make lint-org FILES="${{ steps.files.outputs.list }}"
+        env:
+          FILES: ${{ steps.files.outputs.list }}
+        run: make lint-org FILES="$FILES"
