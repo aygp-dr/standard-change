@@ -1,0 +1,14 @@
+Timeline
+- 2026-12-22: owner chose "code first, settings after" for the second identity's token.
+- First plan was one change that also rewired release.yml. It could not have landed itself: its own release:skip run would execute its copy of release.yml and ask main for a land.yml that is not there yet. Split: this change adds land.yml without anything depending on it; the next switches release.yml over.
+- land.sh first let the workflow's own token attempt the approval when no second identity's token was present. Restored the earlier rule: only the second identity approves.
+- land-test.sh: a table inside $(cat <<EOF) broke on the quotes in the reasons (bash 3.2); the table is now written to a file. One case ("the word came from an app") was refused for the wrong reason and the suite said so; the base fixture now records an earlier word from an app so the case is one change.
+- Removed twelve checks from land.sh and gates.sh in turn; the suite failed each time (1 to 5 cases).
+
+Reproduction
+- ./gates/land-test.sh             -> land-test: 39/39 cases, 0 failure(s)
+- ./gates/land-test.sh --selftest  -> asked for the opposite of all 39 rows, and all 39 failed
+- dash gates/land-test.sh          -> 38/38 before the direct unaffected.sh case was added; not re-run under dash after
+- ./gates/docs-lint.py             -> 118 org files, 19 md files, 0 findings
+- Not run: land.yml and hand-to-land.sh against the forge. gmake audit-selftest fails locally for want of the hypothesis module, as on the base branch.
+- Cell: macOS, /bin/sh, jq 1.7. The suite took 126 s wall for 2.8 s of CPU on a busy machine: process start-up, not the scripts.
