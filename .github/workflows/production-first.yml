@@ -13,10 +13,11 @@ name: production-first
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
-permissions: {contents: read, pull-requests: read}
+permissions: {contents: read}
 jobs:
   production-first:
     runs-on: ubuntu-latest
+    permissions: {contents: read, pull-requests: read}
     env: {GH_TOKEN: "${{ github.token }}", PR: "${{ github.event.pull_request.number }}"}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

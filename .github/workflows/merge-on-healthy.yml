@@ -2,11 +2,14 @@ name: merge-on-healthy
 on:
   pull_request:
     types: [labeled]
-permissions: {contents: write, pull-requests: write}
+permissions: {contents: read}
 jobs:
   merge:
     if: github.event.label.name == 'production:healthy'
     runs-on: ubuntu-latest
+    # contents: write is release.sh's merge; pull-requests: write is the
+    # labels and comments.
+    permissions: {contents: write, pull-requests: write}
     env: {GH_TOKEN: "${{ github.token }}", PR: "${{ github.event.pull_request.number }}"}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

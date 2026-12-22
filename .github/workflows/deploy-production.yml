@@ -2,11 +2,16 @@ name: deploy-production
 on:
   pull_request:
     types: [labeled]
-permissions: {contents: write, pull-requests: write, deployments: write, issues: write}
+permissions: {contents: read}
 jobs:
   deploy:
     if: github.event.label.name == 'deploy:production'
     runs-on: ubuntu-latest
+    # contents: write is release.sh's merge. pull-requests: write is the labels
+    # and comments. issues: write is lock.sh's record in the estate issue and
+    # release.sh's note on the queue issue. deployments: write is carried over
+    # unchanged because the job names an environment.
+    permissions: {contents: write, pull-requests: write, deployments: write, issues: write}
     concurrency: {group: production, cancel-in-progress: false}
     environment: production          # require reviewers here for itil:normal
     env: {GH_TOKEN: "${{ github.token }}", PR: "${{ github.event.pull_request.number }}"}

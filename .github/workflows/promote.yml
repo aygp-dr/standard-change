@@ -2,7 +2,7 @@ name: promote
 on:
   pull_request:
     types: [labeled]
-permissions: {contents: read, pull-requests: write, checks: read}
+permissions: {contents: read}
 jobs:
   promote:
     # THE RULE: staging:smoke lands deploy:production. staging:passed, the
@@ -15,6 +15,9 @@ jobs:
     # later. Promotion fires on whichever of smoke and uat lands last.
     if: github.event.label.name == 'staging:smoke' || github.event.label.name == 'staging:uat'
     runs-on: ubuntu-latest
+    # checks: read is guard 2's read of the check runs; pull-requests: write
+    # lands deploy:production and the comment.
+    permissions: {contents: read, pull-requests: write, checks: read}
     env: {GH_TOKEN: "${{ github.token }}", PR: "${{ github.event.pull_request.number }}"}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0

@@ -18,7 +18,9 @@ name: release
 on:
   pull_request:
     types: [labeled]
-permissions: {contents: write, pull-requests: write, issues: write, deployments: write, checks: read}
+# The floor. A job that writes declares its own grant, and a job-level block
+# replaces this one, so each restates contents.
+permissions: {contents: read}
 # ONE BERTH. Every release:start run shares the group "berth", so one change
 # is in the estate at a time; every other label event gets a group of its own
 # and waits for nothing. GitHub keeps ONE pending run per group and cancels an
@@ -38,6 +40,8 @@ jobs:
   skip:
     if: github.event.label.name == 'release:skip'
     runs-on: ubuntu-latest
+    # unaffected.sh: reads the check runs, comments, merges and deletes the branch.
+    permissions: {contents: write, pull-requests: write, checks: read}
     concurrency: {group: "release-skip-${{ github.event.pull_request.number }}", cancel-in-progress: true}
     env:
       GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
@@ -63,6 +67,9 @@ jobs:
   end:
     if: github.event.label.name == 'release:end'
     runs-on: ubuntu-latest
+    # abort.sh: comments, clears labels, marks this head's deployments failed,
+    # and releases the lock recorded in the estate issue.
+    permissions: {contents: read, pull-requests: write, issues: write, deployments: write}
     env:
       GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
     steps:
@@ -86,6 +93,8 @@ jobs:
   claim:
     if: github.event.label.name == 'release:start'
     runs-on: ubuntu-latest
+    # Labels and refusal comments, and guard 2's read of the check runs.
+    permissions: {contents: read, pull-requests: write, checks: read}
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
@@ -135,6 +144,9 @@ jobs:
   staging:
     needs: claim
     runs-on: ubuntu-latest
+    # No step here calls the API. deployments: write is carried over unchanged
+    # because the job names an environment.
+    permissions: {contents: read, deployments: write}
     environment: staging
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -146,6 +158,9 @@ jobs:
   production:
     needs: staging
     runs-on: ubuntu-latest
+    # The merge and branch delete, the label and the PIR comment. deployments:
+    # write is carried over unchanged because the job names an environment.
+    permissions: {contents: write, pull-requests: write, deployments: write}
     environment: production
     env:
       GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
@@ -187,6 +202,8 @@ jobs:
     needs: [claim, staging, production]
     if: failure() && github.event.label.name == 'release:start'
     runs-on: ubuntu-latest
+    # abort.sh, as in `end`.
+    permissions: {contents: read, pull-requests: write, issues: write, deployments: write}
     env:
       GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
     steps:
