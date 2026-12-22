@@ -24,8 +24,9 @@
 #                            A label can sit on a change for days and says
 #                            nothing about which build it was said of; the
 #                            run does. A finished run lands nothing, and
-#                            only its starter can run it again. This is read
-#                            twice: first, and again just before acting.
+#                            one run again lands only if its starter ran it
+#                            again. This is read twice: first, and again
+#                            just before acting.
 #   a person said the word   the last label the run's starter added before
 #                            the run was created is the verb, added no more
 #                            than a minute before it, by a person's account
@@ -135,20 +136,25 @@ as_second() {
   refuse "land runs from main only, and this is '${GITHUB_REF:-no ref}'"
 
 # --- the change, as the forge has it ------------------------------------------
-j=$(gh pr view "$PR" --repo "$R" \
-  --json state,isDraft,headRefOid,headRefName,baseRefName,isCrossRepository,labels,changedFiles) ||
-  unreadable "#$PR"
 field() { printf '%s' "$j" | jq -r "$1"; }
 # A label is on the change if a label has exactly that name. Joining the
 # names with spaces and looking for " name " also finds a label CALLED
 # "x release:skip y".
 has_label() { printf '%s' "$j" | jq -e --arg l "$1" '.labels | any(.name == $l)' >/dev/null; }
-[ "$(field .state)" = OPEN ] || refuse "#$PR is not open"
-[ "$(field .baseRefName)" = main ] || refuse "#$PR is not a change to main"
-[ "$(field .isCrossRepository)" = false ] || refuse "#$PR comes from another repository"
-[ "$(field .isDraft)" = false ] || refuse "#$PR is a draft"
-[ "$(field .headRefOid)" = "$HEAD" ] ||
-  refuse "#$PR is at $(field .headRefOid | cut -c1-7), not at $short: the head moved"
+# Read at once, and for release:skip read AGAIN after the wait for the gates:
+# a change can be pointed at another branch while this waits.
+read_change() {
+  j=$(gh pr view "$PR" --repo "$R" \
+    --json state,isDraft,headRefOid,headRefName,baseRefName,isCrossRepository,labels,changedFiles) ||
+    unreadable "#$PR"
+  [ "$(field .state)" = OPEN ] || refuse "#$PR is not open"
+  [ "$(field .baseRefName)" = main ] || refuse "#$PR is not a change to main"
+  [ "$(field .isCrossRepository)" = false ] || refuse "#$PR comes from another repository"
+  [ "$(field .isDraft)" = false ] || refuse "#$PR is a draft"
+  [ "$(field .headRefOid)" = "$HEAD" ] ||
+    refuse "#$PR is at $(field .headRefOid | cut -c1-7), not at $short: the head moved"
+}
+read_change
 if [ "$VERB" = skip ]; then
   has_label release:skip || refuse "release:skip is not on #$PR"
   handing=skip
@@ -311,7 +317,8 @@ fi
 # removed by a workflow is as absent as one the labeller never added. A
 # person who said labeler:skip has taken the labeller's finding on themselves.
 estate=$(touching "$ESTATE")
-if [ -n "$estate" ]; then
+estate_waived() {
+  [ -n "$estate" ] || return 0
   waiver=$(ev -c '[.[] | select(.event == "labeled" and .label.name == "labeler:skip")] | max_by(.created_at) // {}')
   waived_by=$(printf '%s' "$waiver" | jq -r '.actor.login // empty')
   if ! has_label labeler:skip ||
@@ -320,7 +327,8 @@ if [ -n "$estate" ]; then
     tell "Not merged: \`release:skip\` says the estate is untouched, and this change alters \`$estate\`. Withdraw \`release:skip\` and say \`release:start\`, or say \`labeler:skip\` if the labeller's finding is wrong for this change."
     refuse "#$PR touches the deployable estate: $estate"
   fi
-fi
+}
+estate_waived
 
 # The gates may still be running: the label can land seconds after the push,
 # and a gate that waits on the self-test may have no check run until the
@@ -339,9 +347,12 @@ while :; do
   fi
   sleep "$NAP"
 done
-# The wait may have been long. Is the run still handing over, and is the
-# label on the change still the one the person added?
+# The wait may have been long. Is the run still handing over, is the change
+# still the change that was checked, and are the labels on it still the ones
+# the person added?
 live
+read_change
 read_events
 not_said_again
+estate_waived
 as_second ./change/unaffected.sh "$PR" "$HEAD"

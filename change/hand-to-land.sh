@@ -31,6 +31,8 @@ TRIES="${HAND_WAIT_TRIES:-180}"
 NAP="${HAND_WAIT_SLEEP:-15}"
 # How many looks IN A ROW may find no run of that name before it is given up on.
 ABSENT="${HAND_ABSENT_TRIES:-12}"
+# How many looks in a row may fail before the wait is given up as unreadable.
+UNREAD="${HAND_UNREAD_TRIES:-20}"
 title="land $VERB #$PR $HEAD $RUN.$ATTEMPT"
 
 # A workflow renamed or added by the merge just before cannot be started for
@@ -52,6 +54,7 @@ echo "started on main: $title"
 # the first, and that one is refused once the first has merged the change.
 i=0
 unseen=0
+unread=0
 while :; do
   sleep "$NAP"
   i=$((i + 1))
@@ -63,9 +66,15 @@ while :; do
   # after the run has been seen must not end the wait as "never appeared".
   listed=$(gh api "repos/$R/actions/workflows/land.yml/runs?event=workflow_dispatch&branch=main&per_page=100" \
     --jq '.workflow_runs[]') || {
+    unread=$((unread + 1))
+    [ "$unread" -lt "$UNREAD" ] || {
+      echo "::error::could not list land.yml's runs $unread times in a row; its result is not known"
+      exit 4
+    }
     echo "could not list land.yml's runs; looking again"
     continue
   }
+  unread=0
   found=$(printf '%s\n' "$listed" | jq -s -c --arg t "$title" '[.[] | select(.display_title == $t)]')
   count=$(printf '%s' "$found" | jq 'length')
   landed=$(printf '%s' "$found" | jq -r '[.[] | select(.conclusion == "success")] | first | .html_url // empty')

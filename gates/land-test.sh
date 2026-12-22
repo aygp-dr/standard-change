@@ -83,6 +83,7 @@ start~the word came from a workflow~refused~nobody said release:start~.events |=
 skip~the word came from a workflow~refused~nobody said release:skip~.events |= map(if .label.name == "release:skip" then .actor = {login: "github-actions[bot]", type: "Bot"} else . end)
 start~the word came from an app~refused~not a person's account~.run.actor = {login: "some-app[bot]", type: "Bot"} | .run.triggering_actor = .run.actor | .run.created_at = "2026-12-01T09:00:03Z"
 start~the run was run again by a workflow~refused~was run again by github-actions[bot]~.run.triggering_actor = {login: "github-actions[bot]", type: "Bot"}
+start~the starter took the verb off, and never put it on~refused~nobody said release:start~.events |= map(if .label.name == "release:start" and .actor.login == "a-person" then .event = "unlabeled" else . end)
 start~the word came after the run~refused~nobody said release:start~.events |= map(if .label.name == "release:start" and .actor.login == "a-person" then .created_at = "2026-12-01T10:05:00Z" else . end)
 start~the run answers a later label~refused~nobody said release:start~.events += [{event: "labeled", label: {name: "itil:standard"}, actor: {login: "a-person", type: "User"}, created_at: "2026-12-01T10:00:02Z"}]
 start~the word was said a minute before the run~landed~~.events |= map(select(.label.name != "release:skip") | if .label.name == "release:start" and .actor.login == "a-person" then .created_at = "2026-12-01T09:59:03Z" else . end)
@@ -212,11 +213,11 @@ done 3<"$WORK/cases"
 # AND THEN IT CHANGED. The run and the events are read twice, the second
 # time just before anything is approved or merged. Here the second read
 # differs from the first: the fixture gives the stub two answers in order.
-late() { # late <verb> <name> <reason> <jobs|events> <jq change for the second read>
+late() { # late <verb> <name> <reason> <jobs|events|pr> <jq change for the second read> [jq change to the base]
   n=$((n + 1))
   fx="$WORK/$n"
   mkdir "$fx"
-  build "$fx" "$1" .
+  build "$fx" "$1" "${6:-.}"
   mkdir "$fx/$4.d"
   cp "$fx/$4.json" "$fx/$4.d/1.json"
   jq "$5" "$fx/$4.json" >"$fx/$4.d/2.json"
@@ -234,6 +235,11 @@ late skip "the run was cancelled while the gates ran" "the skip job is 'cancelle
   '.jobs |= map(if .name == "skip" then .conclusion = "cancelled" else . end)'
 late skip "a workflow added the label again while the gates ran" "added to #42 again" events \
   '. + [{event: "labeled", label: {name: "release:skip"}, actor: {login: "github-actions[bot]", type: "Bot"}, created_at: "2026-12-01T10:10:00Z"}]'
+late skip "the change was pointed at another branch while the gates ran" "not a change to main" pr \
+  '.baseRefName = "somewhere-else"'
+late skip "labeler:skip was taken off while the gates ran" "touches the deployable estate" pr \
+  '.labels |= map(select(.name != "labeler:skip"))' \
+  '.files += [{filename: "shared/oneui.js"}] | .pr.changedFiles = 3 | .pr.labels += [{name: "labeler:skip"}] | .events += [{event: "labeled", label: {name: "labeler:skip"}, actor: {login: "a-person", type: "User"}, created_at: "2026-12-01T09:59:00Z"}]'
 late start "the run was cancelled before the approval" "the land job is 'cancelled'" jobs \
   '.jobs |= map(if .name == "land" then .conclusion = "cancelled" else . end)'
 
@@ -312,7 +318,7 @@ hand() { # hand <name> <landed|refused|never> <phrase it must print> <look>...
   rc=0
   out=$(FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GITHUB_RUN_ID=777 GITHUB_RUN_ATTEMPT=1 \
     GH_TOKEN=workflow-token GUARD4_WRITES="$fx/writes" \
-    HAND_WAIT_TRIES=6 HAND_ABSENT_TRIES=2 HAND_WAIT_SLEEP=0 HAND_START_SLEEP=0 \
+    HAND_WAIT_TRIES=6 HAND_ABSENT_TRIES=2 HAND_UNREAD_TRIES=3 HAND_WAIT_SLEEP=0 HAND_START_SLEEP=0 \
     ./change/hand-to-land.sh start 42 "$HEAD" 2>&1) || rc=$?
   want=0
   case "$wanted" in landed) ;; refused) want=1 ;; *) want=4 ;; esac
@@ -339,6 +345,7 @@ hand "seen running, two looks are refused, then it lands" landed "land.yml: succ
 hand "it drops out of the list for one look, twice" landed "land.yml: success" "[]" "$going" "[]" "$ok_"
 hand "only another change's landing is there" never "never appeared" "$other"
 hand "the landing never finishes" never "has not finished" "$going"
+hand "seen once, then three looks in a row are refused" never "3 times in a row" "$going" FAIL FAIL FAIL
 hand "land.yml cannot be started" never "could not start" REFUSED-TO-START
 
 if [ "$SELFTEST" = 1 ]; then
