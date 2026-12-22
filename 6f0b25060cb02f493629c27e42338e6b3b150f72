@@ -1,0 +1,13 @@
+Timeline
+- 2026-12-22: review findings, in the order fixed: release:skip not bound to a head; a finished release run could be named again; the run not bound to the change's base; label names matched as substrings; the 3000-file cap; app:* removable by a workflow; router/generate.sh and the Makefile outside the process paths; hand-to-land.sh reading only the newest run of its name.
+- The fix for the first three is one requirement: the run that heard the word is still in progress with its handing job running. That also made release:skip need a run id, so land.yml cannot land anything when started by hand.
+- First window cases were refused for the wrong reason ("nobody said"): with the word moved back, the person's other label became the last one before the run. The cases now remove that other event.
+- 33 checks removed one at a time. 31 were noticed at once. Two were not, because another check refused the same input: the person's-account test on labeler:skip (a bot has no role either) and unaffected.sh's exact label name (land.sh refuses first). Cases were added for each (a bot with a role; unaffected.sh called alone) and both removals are now noticed. A 34th, the refusal to re-run gates in Actions, was not removed: without it the script creates a worktree and runs the gate suite. Its case requires the phrase only that branch prints.
+- Not fixed here, stated in ADR 0007: main can be changed by a workflow's own token; the gates can be forged by a workflow with checks: write.
+
+Reproduction
+- ./gates/land-test.sh             -> land-test: 72/72 cases, 0 failure(s)
+- ./gates/land-test.sh --selftest  -> asked for another outcome on all rows, and all failed (run at 70 rows; not re-run at 72)
+- the mutation list and its output are in the pull request
+- Not run: land.yml and hand-to-land.sh against the forge.
+- Cell: macOS, /bin/sh, jq 1.7.
