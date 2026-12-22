@@ -1,0 +1,8 @@
+Timeline
+- 2026-12-22: an independent read-only review of the branch found that "all four present" had reached guard4.sh only, and that dropping a bot-posted local/ context let a bot erase a person's failure (run by the reviewer against the stub: ok=3, bad=0 with the bot's post; bad=1 without).
+
+Reproduction
+- ./gates/observation-test.sh            -> observation-test: 15/15 cases, 0 failure(s)
+- ./gates/observation-test.sh --selftest -> the suite detects #16 and an unpinned reporter
+- with gates.sh local dropping bot-latest contexts again -> 14/15 (local-red-then-bot is authorized)
+- Not exercised by any test: promote.yml's loop, activate.sh and preflight.sh (no fixture drives them); the change was read, and the workflow parses.
