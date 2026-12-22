@@ -1,0 +1,8 @@
+Timeline
+- 2026-12-22: third review pass over 449e1be: nothing of medium severity or above; four low items, fixed here.
+- The new hand-to-land case first listed one failed look and expected the failure to repeat; the stub repeats the last ANSWER, not the last failure, so the case said "has not finished". It now lists three failed looks.
+
+Reproduction
+- ./gates/land-test.sh -> land-test: 97/97 cases, 0 failure(s)
+- removing each of: the labeled filter, the second read of the change, the second waiver test, the bound on failed looks -> 96/97, 95/97, 96/97, 96/97
+- Not run: land.yml and hand-to-land.sh against the forge.
