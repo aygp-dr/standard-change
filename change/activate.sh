@@ -178,8 +178,10 @@ step "guard 2 — gates green on THIS head sha"
 # the issue. NO BYPASS is preserved: this still refuses unless something green
 # exists, it just accepts the other admissible kind of green.
 HEADSHA=$(gh pr view "$PR" --repo "$R" --json headRefOid -q .headRefOid)
-LOCALS=$(gh api "repos/$R/commits/$HEADSHA/status" \
-  --jq '[.statuses[]|select(.context|startswith("local/"))]' 2>/dev/null || echo '[]')
+# Both reads go through change/gates.sh, which also pins WHO reported: check
+# runs from the app that runs this repository's workflows, local/ statuses
+# from a person's account.
+LOCALS=$(GH_REPO="$R" ./change/gates.sh local "$HEADSHA" 2>/dev/null || echo '[]')
 LOK=$(printf '%s' "$LOCALS"  | jq '[.[]|select(.state=="success")]|length' 2>/dev/null || echo 0)
 LBAD=$(printf '%s' "$LOCALS" | jq '[.[]|select(.state!="success")]|length' 2>/dev/null || echo 0)
 LSELF=$(printf '%s' "$LOCALS" | jq '[.[]|select(.context=="local/gate-selftest" and .state=="success")]|length' 2>/dev/null || echo 0)
@@ -197,11 +199,8 @@ LSELF=$(printf '%s' "$LOCALS" | jq '[.[]|select(.context=="local/gate-selftest" 
 # that had already been replaced. A guard that reads a stale attempt is not
 # stricter than one that does not; it is wrong in the direction that looks
 # safe, which is why it survived.
-_runs() { gh api "repos/$R/commits/$HEADSHA/check-runs" \
-            --jq '[.check_runs|group_by(.name)|map(max_by(.started_at))|.[]]'; }
-_CUR=$(_runs)
-BAD=$(printf '%s' "$_CUR" \
-        | jq '[.[]|select(.name|test("^(gate-selftest|lint|test|e2e)$"))|select(.conclusion!="success")]|length')
+_CUR=$(GH_REPO="$R" ./change/gates.sh "$HEADSHA")
+BAD=$(printf '%s' "$_CUR" | jq '[.[]|select(.conclusion!="success")]|length')
 SELF=$(printf '%s' "$_CUR" \
         | jq '[.[]|select(.name=="gate-selftest")|select(.conclusion=="success")]|length')
 if [ "$LBAD" -eq 0 ] && [ "$LOK" -ge 3 ] && [ "$LSELF" -ge 1 ]; then

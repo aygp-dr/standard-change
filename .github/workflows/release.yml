@@ -125,9 +125,7 @@ jobs:
         run: |
           i=0
           while :; do
-            g=$(gh api "repos/$GH_REPO/commits/$HEAD/check-runs?per_page=100" --jq '
-                  [.check_runs[] | select(.name|test("^(gate-selftest|lint|test|e2e)$"))]
-                  | group_by(.name) | map(max_by(.started_at))')
+            g=$(./change/gates.sh "$HEAD")
             n=$(printf '%s' "$g" | jq length)
             busy=$(printf '%s' "$g" | jq '[.[]|select(.status!="completed")]|length')
             red=$(printf '%s' "$g" | jq -r '[.[]|select(.status=="completed" and .conclusion!="success")|.name]|join(", ")')

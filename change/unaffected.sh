@@ -1,5 +1,5 @@
 #!/bin/sh
-# unaffected.sh <pr> -- release:skip: nothing to release, so merge.
+# unaffected.sh <pr> [head] -- release:skip: nothing to release, so merge.
 #
 # A person's claim that the deployable estate is not touched by this change.
 # The claim is checked against the labeller's finding: a change carrying any
@@ -10,9 +10,15 @@
 # the merge is then the forge's act and the PIR says: no deployment, by
 # declaration, and the labeller agreed. Rule UnaffectedMerges (2026-09-15).
 #
-# Exit: 0 merged; 3 refused (app:* present, or draft); 4 gates not green; 2 usage.
+# With [head], the change must still be AT that commit (change/land.sh names
+# the head it checked). Either way the merge names the head whose gates were
+# read here, so a push between the read and the merge merges nothing.
+#
+# Exit: 0 merged; 3 refused (app:* present, draft, or the head moved);
+#       4 gates not green; 2 usage.
 set -eu
-PR="${1:?usage: unaffected.sh <pr>}"
+PR="${1:?usage: unaffected.sh <pr> [head]}"
+WANT="${2:-}"
 R="${GH_REPO:-${GITHUB_REPOSITORY:-aygp-dr/standard-change}}"; export GH_REPO="$R"
 cd "$(dirname "$0")/.."
 say() { gh pr comment "$PR" --repo "$R" --body "$1" >/dev/null 2>&1 || true; }
@@ -22,6 +28,7 @@ labels=$(printf '%s' "$j" | jq -r '[.labels[].name]|join(" ")')
 full_sha=$(printf '%s' "$j" | jq -r '.headRefOid')
 sha=$(printf '%s' "$full_sha" | cut -c1-7)
 case " $labels " in *" release:skip "*) ;; *) echo "no release:skip on #$PR"; exit 2 ;; esac
+if [ -n "$WANT" ] && [ "$WANT" != "$full_sha" ]; then echo "#$PR is at $sha, not at $(printf '%s' "$WANT" | cut -c1-7): the head moved"; exit 3; fi
 if [ "$(printf '%s' "$j" | jq -r .isDraft)" = true ]; then echo "#$PR is a draft"; exit 3; fi
 units=$(printf '%s\n' $labels | grep '^app:' | tr '\n' ' ' || true)
 if [ -n "$units" ]; then
@@ -35,10 +42,8 @@ fi
 # README merge took 15+ minutes of every core on a shared box (#135,
 # 2026-12-15). release:start never paid that: promote.yml reads CI. Now
 # neither does release:skip. Same gates, same head, one place they ran.
-gates=$(gh api "repos/$R/commits/$full_sha/check-runs?per_page=100" \
-  --jq '[.check_runs[] | select(.name|test("^(gate-selftest|lint|test|e2e)$"))]
-        | group_by(.name) | map(max_by(.started_at)) | map({name, status, conclusion})' \
-  2>/dev/null || echo '[]')
+# The read is change/gates.sh, which counts only what GitHub Actions reported.
+gates=$(./change/gates.sh "$full_sha" 2>/dev/null || echo '[]')
 names=$(printf '%s' "$gates" | jq -r 'map(.name) | sort | join(" ")')
 if [ "$names" = "e2e gate-selftest lint test" ]; then
   # Still running is "not yet", not "red", and says nothing: the label stays
@@ -51,6 +56,15 @@ if [ "$names" = "e2e gate-selftest lint test" ]; then
     echo "gates not green on $sha"; exit 4
   fi
   gate_source="CI, on the forge"
+elif [ -n "${GITHUB_ACTIONS:-}" ]; then
+  # IN ACTIONS THE GATES ARE NEVER RE-RUN HERE. The branch below checks out
+  # the pull request's head and runs ITS gates/report.sh, and in Actions this
+  # process holds the second identity's token: a change that removed gate.yml
+  # would reach this line with nothing on the forge and have its own script
+  # run beside that token. On a host the person running the scheduler already
+  # holds every token there is; in a runner the token is the thing protected.
+  say "Not merged: the gates did not report on \`$sha\` (found: ${names:-none}; reported by GitHub Actions). In Actions they are not re-run in their place. \`release:skip\` waives the estate, never the gates."
+  echo "gates did not report on $sha, and are not re-run in Actions"; exit 4
 else
   # NOTHING ON THE FORGE: CI did not run on this head (issue #34, GitHub
   # stopped scheduling jobs). Only then are the gates run here.
@@ -91,7 +105,7 @@ else
   approval="NONE -- the second identity's approval was refused: $(printf '%s' "$approve_err" | grep -v -e '^hint:' -e '^  ' | head -1)"
   echo "approval refused: $approve_err" >&2
 fi
-gh pr merge "$PR" --repo "$R" --squash --delete-branch >/dev/null
+gh pr merge "$PR" --repo "$R" --squash --delete-branch --match-head-commit "$full_sha" >/dev/null
 say "## Post-implementation review -- unaffected
 
 | | |

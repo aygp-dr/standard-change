@@ -87,8 +87,10 @@ def audit(repo):
             add((UNAVAIL, f"guard 2 in {f}", e)); continue
         import base64
         txt = base64.b64decode(body).decode("utf-8", "replace")
+        # The query lives in change/gates.sh since the reporter was pinned;
+        # a workflow that calls it evaluates guard 2.
         add((OK, f"guard 2 in {f}", "check-runs queried")
-            if "check-runs" in txt else
+            if "check-runs" in txt or "change/gates.sh" in txt else
             (FINDING, f"guard 2 in {f}",
              "no check-run query — guard 2 is not evaluated on this path"))
 

@@ -31,9 +31,9 @@ jobs:
         # ten minutes for the latest runs to finish, then require success.
         run: |
           sha="${{ github.event.pull_request.head.sha }}"
-          latest() { gh api "repos/${{ github.repository }}/commits/$sha/check-runs?per_page=100" \
-                       --jq '[.check_runs[] | select(.name|test("^(gate-selftest|lint|test|e2e)$"))]
-                             | group_by(.name) | map(max_by(.started_at))'; }
+          # change/gates.sh: the latest run per gate, counted only when the
+          # app that runs this repository's workflows reported it.
+          latest() { ./change/gates.sh "$sha"; }
           for i in $(seq 1 60); do
             pending=$(latest | jq '[.[] | select(.status != "completed")] | length')
             [ "$pending" -eq 0 ] && break
