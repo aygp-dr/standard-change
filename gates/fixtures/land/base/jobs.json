@@ -29,6 +29,11 @@
       "name": "land",
       "status": "in_progress",
       "conclusion": null
+    },
+    {
+      "name": "failed",
+      "status": "queued",
+      "conclusion": null
     }
   ]
 }

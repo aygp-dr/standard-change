@@ -16,6 +16,7 @@ cannot read is not a repo that passed.
 """
 import argparse
 import json
+import re
 import subprocess
 import sys
 
@@ -89,8 +90,9 @@ def audit(repo):
         txt = base64.b64decode(body).decode("utf-8", "replace")
         # The query lives in change/gates.sh since the reporter was pinned;
         # a workflow that calls it evaluates guard 2.
+        # A call, not a mention: `./change/gates.sh "$sha"`.
         add((OK, f"guard 2 in {f}", "check-runs queried")
-            if "check-runs" in txt or "change/gates.sh" in txt else
+            if "check-runs" in txt or re.search(r'\./change/gates\.sh\s+"?\$', txt) else
             (FINDING, f"guard 2 in {f}",
              "no check-run query — guard 2 is not evaluated on this path"))
 

@@ -24,13 +24,13 @@ cd "$(dirname "$0")/.."
 say() { gh pr comment "$PR" --repo "$R" --body "$1" >/dev/null 2>&1 || true; }
 j=$(gh pr view "$PR" --repo "$R" --json state,isDraft,headRefOid,headRefName,labels)
 [ "$(printf '%s' "$j" | jq -r .state)" = OPEN ] || { echo "#$PR is not open"; exit 2; }
-labels=$(printf '%s' "$j" | jq -r '[.labels[].name]|join(" ")')
 full_sha=$(printf '%s' "$j" | jq -r '.headRefOid')
 sha=$(printf '%s' "$full_sha" | cut -c1-7)
-case " $labels " in *" release:skip "*) ;; *) echo "no release:skip on #$PR"; exit 2 ;; esac
+# Exact names: a label CALLED "x release:skip y" is not release:skip.
+printf '%s' "$j" | jq -e '.labels | any(.name == "release:skip")' >/dev/null || { echo "no release:skip on #$PR"; exit 2; }
 if [ -n "$WANT" ] && [ "$WANT" != "$full_sha" ]; then echo "#$PR is at $sha, not at $(printf '%s' "$WANT" | cut -c1-7): the head moved"; exit 3; fi
 if [ "$(printf '%s' "$j" | jq -r .isDraft)" = true ]; then echo "#$PR is a draft"; exit 3; fi
-units=$(printf '%s\n' $labels | grep '^app:' | tr '\n' ' ' || true)
+units=$(printf '%s' "$j" | jq -r '[.labels[].name | select(startswith("app:"))] | join(" ")')
 if [ -n "$units" ]; then
   say "Refused: \`release:skip\` says the estate is untouched, and the labeller attached \`${units% }\` from the diff. Both cannot be true. A person removes the label that is wrong: withdraw \`release:skip\` and say \`release:start\`, or explain in the PR why the labeller is wrong and fix the labeller."
   echo "refused: unaffected with $units"; exit 3
@@ -94,9 +94,10 @@ fi
 # approving its own PR, and the change merged with no review and nothing on
 # the ticket saying so. It still does not block -- release:skip is a person's
 # intent and the gates are the check -- but the PIR now says what happened.
-# In Actions there is no keychain: the second identity's token comes from the
-# APPROVER_TOKEN secret (release.yml). Unset there, the approval is refused
-# and the PIR says so; the merge still happens, as it does here on a refusal.
+# In Actions there is no keychain: the second identity's token is handed in
+# as APPROVER_TOKEN by land.yml, the one workflow that holds it (ADR 0007).
+# Unset there, the approval is refused and the PIR says so; the merge still
+# happens, as it does here on a refusal.
 approver_token="${APPROVER_TOKEN:-$(gh auth token --user aygp-dr 2>/dev/null || true)}"
 if approve_err=$(GH_TOKEN="$approver_token" gh pr review "$PR" --repo "$R" --approve \
      --body "Approved by the second identity under its standing delegation: \`release:skip\`, no \`app:*\` from the labeller, gates green on \`$sha\`. No deployment is owed." 2>&1 >/dev/null); then
