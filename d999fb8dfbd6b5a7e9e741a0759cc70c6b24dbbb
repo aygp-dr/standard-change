@@ -1,0 +1,11 @@
+Timeline
+- 2026-12-22: written first as part of the change that adds land.yml, then set aside as its own step: a change that both adds land.yml and makes release.yml depend on it cannot land itself by release:skip.
+- The workflow-file rules were added to gates/land-test.sh here, not in step 1, because until this change release.yml still named the secret and the first rule would have refused the tree it was added to.
+- The trigger mutation first used \n in a sed replacement, which BSD sed writes as the letter n. It still refused, for the right rule, but by accident; the mutation now replaces the trigger line.
+
+Reproduction
+- ./gates/land-test.sh             -> land-test: 44/44 cases, 0 failure(s)
+- ./gates/docs-lint.py             -> 118 org files, 19 md files, 0 findings
+- ruby -ryaml on release.yml and land.yml: skip and land hold contents: read, actions: write; production holds contents: read, deployments: write; only land.yml's job names a secret.
+- Not run: release.yml and land.yml on the forge. This change's own release:skip is the first run of both.
+- Cell: macOS, /bin/sh, jq 1.7.
