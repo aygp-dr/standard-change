@@ -1,6 +1,8 @@
 # ADR 0006: the forge hears the release verbs
 
-Date: 2026-12-15. Status: accepted (owner: "split it").
+Date: 2026-12-15. Status: accepted (owner: "split it"). The approval, the
+merge and the tokens are superseded by ADR 0007 (2026-12-22): `release.yml`
+names no secret and hands both acts to `land.yml` on `main`.
 
 ## Context
 
@@ -19,7 +21,7 @@ every verb can move.
 
 | verb | in Actions | what it does |
 |---|---|---|
-| `release:skip` | yes | `change/unaffected.sh`: gates green, no `app:*`, approve, merge, PIR. Retries while the gates run |
+| `release:skip` | yes | handed to `land.yml` on `main` (ADR 0007), which waits for the gates and runs `change/unaffected.sh`: gates green, no `app:*`, approve, merge, PIR |
 | `release:end`, not deployed | yes | `change/abort.sh`: closes the change `failed` |
 | `release:end`, `production:healthy` | no | left on for the host's scheduler: settling measures the host estate |
 | `release:start` | yes, on an ephemeral estate | below |
@@ -31,7 +33,7 @@ flowchart LR
   L[release:start] --> C[claim: consume the verb, on top of main, gates green]
   C --> S[staging job: ephemeral.sh staging]
   S --> P[production job: ephemeral.sh production]
-  P --> M[approve, merge this head, PIR]
+  P --> M[land.yml on main: approve, merge this head, PIR]
   C -. refused .-> R[comment, release:started removed]
   S -. failed .-> A[abort.sh: closed failed]
   P -. failed .-> A
@@ -58,7 +60,9 @@ estate. A verb is consumed by whichever acts first.
 - Tokens: with the `APPROVER_TOKEN` secret (the second identity), approval is
   recorded and the merge triggers `main-moved` and `trunk-audit`. Without it,
   the approval is recorded as refused and a merge by the default token
-  triggers no other workflow.
+  triggers no other workflow. Since ADR 0007 only `land.yml` names that
+  secret; `release:end` and a failed release are ended with the workflow's
+  own token.
 - An Actions release is evidence that the build starts, serves and crawls
   clean. It is not evidence about the host estate, and the PIR says so.
 - Guard 0 refuses a branch behind `main` instead of updating it: a push made

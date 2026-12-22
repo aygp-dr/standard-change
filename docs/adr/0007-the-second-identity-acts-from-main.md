@@ -1,7 +1,7 @@
 # ADR 0007: the second identity acts from main
 
 Date: 2026-12-22. Status: accepted (owner: "code first, settings after").
-Built in three steps; this change is the first.
+Built in three steps; the first two are code and are done.
 
 ## Context
 
@@ -131,5 +131,10 @@ check in `change/land.sh` was also removed in turn (twelve of them); the
 suite failed every time.
 `--selftest` asks for the opposite of every case and requires all to fail.
 `gates/observation-test.sh` gained four cases for who reported the gates.
-Not run: `land.yml` itself. A workflow can be started only once it is on
-`main`.
+With step 2 the suite also reads the workflow files: no workflow a pull
+request can start names a secret; `land.yml` is started by
+`workflow_dispatch` alone, names the environment `approver`, and takes its
+inputs as environment variables. Each rule is run against a copy with one
+line changed and must refuse it.
+Not run before step 1 merged: `land.yml` itself. A workflow can be started
+only once it is on `main`.

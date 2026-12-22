@@ -166,6 +166,73 @@ else
   }
 fi
 
+# THE WORKFLOWS THEMSELVES. land.sh is only as good as the file that calls
+# it, and the token is only out of a branch's reach if no workflow a pull
+# request can start names it. Four rules, read off the files; then the same
+# rules against copies with one line changed, each of which must be refused
+# for its own rule.
+# shellcheck disable=SC2016  # ${{ }} is the workflow's syntax, matched as text
+workflow_rules() { # workflow_rules <dir>; prints one line per finding
+  dir="$1"
+  for f in "$dir"/*.yml; do
+    if grep -Eq '^  pull_request(_target)?:|^on:.*pull_request' "$f" &&
+      grep -q 'secrets\.' "$f"; then
+      echo "secret-on-pull-request: $(basename "$f") can be started by a pull request and names a secret"
+    fi
+  done
+  land="$dir/land.yml"
+  triggers=$(awk '/^on:/ {on = 1; next} /^[^ #]/ {on = 0} on && /^  [a-z_]+:/ {sub(/:.*/, "", $1); print $1}' "$land" | tr '\n' ' ')
+  [ "$triggers" = "workflow_dispatch " ] ||
+    echo "land-triggers: land.yml is started by '${triggers% }', not by workflow_dispatch alone"
+  grep -Eq '^    environment: approver$' "$land" ||
+    echo "land-environment: the land job does not name the environment approver"
+  if grep -F '${{ inputs.' "$land" |
+    grep -Evq '^(run-name: |  group: land-\$\{\{ inputs\.pr \}\}$|      [A-Z_]+: \$\{\{ inputs\.[a-z]+ \}\}$)'; then
+    echo "land-input-in-script: an input reaches land.yml as text, not as an environment variable"
+  fi
+}
+
+rule_case() { # rule_case <name> <rule expected, or none> <file> <sed expression>
+  n=$((n + 1))
+  wf="$WORK/wf-$n"
+  mkdir "$wf"
+  cp .github/workflows/*.yml "$wf/"
+  [ -z "$3" ] || sed "$4" ".github/workflows/$3" >"$wf/$3"
+  found=$(workflow_rules "$wf")
+  if [ "$2" = none ]; then
+    [ -z "$found" ] && got=landed || got=refused
+    want=landed
+  else
+    printf '%s' "$found" | grep -q "^$2:" && got=refused || got=landed
+    want=refused
+  fi
+  expect="$want"
+  if [ "$SELFTEST" = 1 ]; then
+    case "$want" in landed) expect=refused ;; *) expect=landed ;; esac
+  fi
+  if [ "$got" = "$expect" ]; then
+    [ "$SELFTEST" = 1 ] || printf '  ok    %-5s %-40s %s\n' rule "$1" "$([ "$want" = landed ] && echo passes || echo refused)"
+  else
+    fails=$((fails + 1))
+    [ "$SELFTEST" = 1 ] || {
+      printf '  FAIL  %-5s %-40s wanted %s\n' rule "$1" "$2"
+      printf '%s\n' "$found" | sed 's/^/          /'
+    }
+  fi
+}
+# shellcheck disable=SC2016  # as above: the sed expressions carry ${{ }} as text
+{
+  rule_case "the workflows as they are" none "" ""
+  rule_case "release.yml names the token again" secret-on-pull-request release.yml \
+    's|^      GH_TOKEN: \${{ github.token }}$|      GH_TOKEN: ${{ secrets.APPROVER_TOKEN }}|'
+  rule_case "land.yml runs on pull requests" land-triggers land.yml \
+    's|^  workflow_dispatch:$|  pull_request:|'
+  rule_case "the land job names no environment" land-environment land.yml \
+    's|^    environment: approver$|    # environment: approver|'
+  rule_case "an input is written into the script" land-input-in-script land.yml \
+    's|"\$VERB" "\$PR"|"${{ inputs.verb }}" "${{ inputs.pr }}"|'
+}
+
 if [ "$SELFTEST" = 1 ]; then
   if [ "$fails" = "$n" ]; then
     echo "  land-test: asked for the opposite of all $n rows, and all $n failed; the harness can fail"

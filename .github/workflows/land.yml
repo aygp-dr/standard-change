@@ -4,10 +4,10 @@ name: land
 # release.yml hears the verbs on a pull request's label event, and a workflow
 # started by a pull request is read from the pull request. This one is started
 # on main, by release.yml or by hand, so the file that runs is main's and the
-# scripts it runs are main's. The `approver` environment is where the second
-# identity's token is to live: an environment restricted to main refuses a
-# job from any other ref. Until release.yml hands its two verbs here it still
-# approves and merges itself, and this workflow is started by hand.
+# scripts it runs are main's. It is the only workflow that names the second
+# identity's token (gates/land-test.sh refuses another), and the `approver`
+# environment is where that token is to live: an environment restricted to
+# main refuses a job from any other ref.
 #
 # Nothing the caller passes is believed. change/land.sh reads the pull
 # request, the label events, the release run and the gates from the forge and
