@@ -1,0 +1,12 @@
+Timeline
+- 2026-12-23: the rule against an input written into land.yml's script widened to a fifth rule, expression-in-script, over every workflow. It reads a run: body as the rest of the key's line and every following line indented deeper than the key (awk, no YAML library).
+- A first negative case used \n in a sed replacement to add a line; replaced, since sed implementations differ on that, by a case that changes an existing if: line after a script.
+- rule_case now fails a case whose sed expression matched no line. Without it, against main's workflows the eleven cases for this rule were refused by the findings already in the files, not by their own change.
+
+Reproduction
+- sh gates/land-test.sh -> 188/188 cases, 0 failure(s)
+- sh gates/land-test.sh --selftest -> all 188 failed; the harness can fail
+- the same suite over main's workflows (6531b14), in a copy -> 176/188; 'the workflows as they are' refused with 22 expression-in-script findings in seven files
+- parts of the rule removed one at a time: the one-line check -> 183/188; block lines never deeper -> 181/188; the body never ends -> 185/188 (the three cases that must pass); the body starts only at '- run:' -> 177/188; land.yml skipped -> 187/188
+- not caught by a case: removing the no-line-matched guard (188/188); it only acts when the files and the cases have drifted apart
+- shellcheck -S warning gates/land-test.sh -> clean; shfmt -ln posix -i 2 -ci -d -> 0 lines
