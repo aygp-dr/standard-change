@@ -194,7 +194,10 @@ said. `gates/observation-test.sh` gained cases for who reported the gates.
 With step 2 the suite also reads the workflow files: only `land.yml` names
 a secret; it is started by `workflow_dispatch` alone, names the environment
 `approver`, and takes what a caller controls only as environment variables.
-Each rule is run against a copy with one line changed and must refuse it.
+A fifth rule covers every workflow: no `run:` script has a `${{ }}`
+expression written into it; a value reaches a script as an environment
+variable. Each rule is run against a copy with one line changed and must
+refuse it.
 
 When this was written, `land.yml` and `hand-to-land.sh` had not run against
 the forge: a workflow can be started only once it is on `main`. They have
@@ -302,11 +305,41 @@ order: the workflow grants (`6f3636c`), step 1 (`0e82267`) and step 2
   to the workflow's token, a landing with something stacked stops, and one
   with nothing stacked is not affected.
 
-Still not observed on the forge: `release:start` through `land.yml`
-(`claim`, the two estates, then the `land` job handing over); the jobs of an
-attempt when only failed jobs are re-run (if those carried over are not
-listed, such a re-run is refused and the person says the verb again);
-`change/retarget.sh` moving a real pull request, and that one so moved
-survives the branch's deletion (relied on as documented); its reads about a
-branch made with a workflow's token; and an approval and a merge made with
-the second identity's token from the environment.
+Not observed on the forge when this section was written: `release:start`
+through `land.yml` (`claim`, the two estates, then the `land` job handing
+over); the jobs of an attempt when only failed jobs are re-run (if those
+carried over are not listed, such a re-run is refused and the person says
+the verb again); `change/retarget.sh` moving a real pull request, and that
+one so moved survives the branch's deletion (relied on as documented); its
+reads about a branch made with a workflow's token; and an approval and a
+merge made with the second identity's token from the environment. The next
+section says which of these has been seen since.
+
+## What the next two landings showed (2026-12-23)
+
+Two more changes landed later the same day, one by each verb.
+
+- **The fix for stacked changes landed by `release:skip`** as `b3a3a5e`
+  (#163): release run 51361833183, landing run 51361874137. `land.yml` runs
+  `main`'s scripts, so this landing ran the `change/land.sh` from before the
+  fix; the fix did not take part in its own landing.
+- **`release:start` went through `land.yml` for the first time** (#164, one
+  line of wording in one app page). Release run 51363417312, landing run
+  51363692766. The label was added at 15:02:41Z; `claim` finished at
+  15:03:03Z, `staging` at 15:03:23Z, `production` at 15:03:47Z, and the
+  change was merged at 15:04:21Z as `6531b14`: 100 seconds from the word to
+  `main`. The squash holds exactly the tree of the head, `ac1b9d2`. The PIR
+  comment was posted and `release:started` was removed after the merge.
+- **`change/retarget.sh` ran on the forge for the first time** in that
+  landing. Nothing was stacked on the change, so it read the list once with
+  the workflow's token, found it empty, moved nothing and asked nothing
+  else.
+- **The second identity still approved nothing.** `APPROVER_TOKEN` is still
+  empty. Both changes were merged by the workflow's own token, and the
+  second landing's log says `approval not recorded: no token`.
+
+Still not observed on the forge: `change/retarget.sh` moving a real pull
+request, and that one so moved survives the branch's deletion; its three
+reads about a branch made with a workflow's token; the jobs of an attempt
+when only failed jobs are re-run; and an approval and a merge made with the
+second identity's token from the environment.
