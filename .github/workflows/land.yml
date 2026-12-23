@@ -1,0 +1,72 @@
+name: land
+# THE SECOND IDENTITY ACTS FROM MAIN, AND ONLY FROM MAIN (ADR 0007).
+#
+# release.yml hears the verbs on a pull request's label event, and a workflow
+# started by a pull request is read from the pull request. This one is started
+# on main, by release.yml or by hand, so the file that runs is main's and the
+# scripts it runs are main's. The `approver` environment is where the second
+# identity's token is to live: an environment restricted to main refuses a
+# job from any other ref. Until release.yml hands its two verbs here it still
+# approves and merges itself, and this workflow is started by hand.
+#
+# Nothing the caller passes is believed. change/land.sh reads the pull
+# request, the label events, the release run and the gates from the forge and
+# refuses unless they agree. The inputs reach it as environment variables,
+# never as text in a script.
+run-name: "land ${{ inputs.verb }} #${{ inputs.pr }} ${{ inputs.head }} ${{ inputs.run }}.${{ inputs.attempt }}"
+on:
+  workflow_dispatch:
+    inputs:
+      verb:
+        description: "the word a person said: skip or start"
+        required: true
+        type: choice
+        options: [skip, start]
+      pr:
+        description: "pull request number"
+        required: true
+      head:
+        description: "the head commit the caller saw, all 40 characters"
+        required: true
+      run:
+        description: "the release run that heard the word; for start, the run that vouches for the estates"
+        required: false
+        default: "0"
+      attempt:
+        description: "that run's attempt"
+        required: false
+        default: "1"
+# The floor. The one job declares its own grant.
+permissions: {contents: read}
+# One landing per change at a time; a second waits for the first.
+concurrency:
+  group: land-${{ inputs.pr }}
+  cancel-in-progress: false
+jobs:
+  land:
+    runs-on: ubuntu-latest
+    # Once this environment is restricted to main, a job from any other ref
+    # is refused before it starts. change/land.sh refuses one too, loudly: a
+    # skipped job would read as a run that had nothing to say.
+    environment: approver
+    # release:skip waits up to 30 minutes for the gates to report.
+    timeout-minutes: 45
+    # The merge and branch delete; the approval, labels and comments; the
+    # label events; the check runs; the release run and its jobs.
+    permissions: {contents: write, pull-requests: write, issues: read, checks: read, actions: read}
+    env:
+      GH_REPO: ${{ github.repository }}
+      GH_TOKEN: ${{ github.token }}
+      APPROVER_TOKEN: ${{ secrets.APPROVER_TOKEN }}
+      VERB: ${{ inputs.verb }}
+      PR: ${{ inputs.pr }}
+      HEAD: ${{ inputs.head }}
+      RUN: ${{ inputs.run }}
+      ATTEMPT: ${{ inputs.attempt }}
+    steps:
+      # main's scripts, whatever the pull request says. No credential is left
+      # in the checkout: nothing here fetches or pushes with git.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {ref: main, persist-credentials: false}
+      - name: land, if the forge's record agrees (change/land.sh)
+        run: ./change/land.sh "$VERB" "$PR" "$HEAD" "$RUN" "$ATTEMPT"

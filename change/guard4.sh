@@ -131,18 +131,25 @@ fi
 # suite where it can run and posts commit statuses under local/. They are a real
 # measurement of this SHA -- the gates ran and each status was gated on an exit
 # code -- and they are prefixed so a reader can tell a host run from a CI run.
-lok=$(gh api "repos/$repo/commits/$head/status" \
-  --jq '[.statuses[]|select(.context|startswith("local/"))|select(.state=="success")]|length' 2>/dev/null || echo 0)
-lbad=$(gh api "repos/$repo/commits/$head/status" \
-  --jq '[.statuses[]|select(.context|startswith("local/"))|select(.state!="success")]|length' 2>/dev/null || echo 0)
-lself=$(gh api "repos/$repo/commits/$head/status" \
-  --jq '[.statuses[]|select(.context=="local/gate-selftest" and .state=="success")]|length' 2>/dev/null || echo 0)
+#
+# WHO REPORTED IS PART OF THE READ (change/gates.sh): check runs count only
+# from the app that runs this repository's workflows, local/ statuses only
+# from a person's account. And all four gates must be THERE: this used to ask
+# "how many are not green" of whatever it found, so a head with no gate runs
+# at all had zero that were not green, and passed.
+GATES="$(dirname "$0")/gates.sh"
+locals=$(GH_REPO="$repo" "$GATES" local "$head" 2>/dev/null || echo '[]')
+lok=$(printf '%s' "$locals" | jq '[.[]|select(.state=="success")]|length')
+lbad=$(printf '%s' "$locals" | jq '[.[]|select(.state!="success")]|length')
+lself=$(printf '%s' "$locals" | jq '[.[]|select(.context=="local/gate-selftest" and .state=="success")]|length')
 
-bad=$(gh api "repos/$repo/commits/$head/check-runs" \
-  --jq '[.check_runs[]|select(.name|test("^(gate-selftest|lint|test|e2e)$"))]|group_by(.name)|map(max_by(.started_at))|map(select(.conclusion!="success"))|length')
+runs=$(GH_REPO="$repo" "$GATES" "$head")
+have=$(printf '%s' "$runs" | jq 'length')
+bad=$(printf '%s' "$runs" | jq '[.[]|select(.conclusion!="success")]|length')
 if [ "$lbad" -eq 0 ] && [ "$lok" -ge 3 ] && [ "$lself" -ge 1 ]; then
   printf '  ok    %-16s %s\n' "gates" "$lok local/ contexts green on $short (host run, not CI)"
-elif [ "$bad" -eq 0 ]; then printf '  ok    %-16s %s\n' "check runs" "green on $short"
+elif [ "$have" -eq 4 ] && [ "$bad" -eq 0 ]; then printf '  ok    %-16s %s\n' "check runs" "green on $short"
+elif [ "$have" -ne 4 ]; then printf '  FAIL  %-16s %s\n' "check runs" "$have of 4 gates reported on $short by GitHub Actions"; rc=1
 else printf '  FAIL  %-16s %s\n' "check runs" "$bad not green on $short"; rc=1; fi
 
 # Each instrument's most recent record must be a pass, and it must name the

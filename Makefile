@@ -120,7 +120,8 @@ gate-selftest: docs-selftest  ## prove every gate can fail, then that it passes 
 	  || { ./gates/shebang.sh --selftest; echo "shebang policy cannot reject; its PASS is void"; exit 1; }
 	@./gates/labeller-test.py && ./tla/check.sh && $(MAKE) -s observation-selftest \
 	  && $(MAKE) -s audit-selftest && $(MAKE) -s pr-audit-selftest \
-	  && $(MAKE) -s label-model-selftest && $(MAKE) -s smoke-selftest
+	  && $(MAKE) -s label-model-selftest && $(MAKE) -s smoke-selftest \
+	  && $(MAKE) -s land-selftest
 
 # The smoke crawl's negative test, and the reason it exists. wget prints
 # "Found no broken links." after crawling NOTHING at all, so against a host
@@ -139,6 +140,13 @@ smoke-selftest:
 observation-selftest:
 	@./gates/observation-test.sh
 	@./gates/observation-test.sh --selftest
+
+# The second identity's approval and merge, run against one recorded change
+# with one fact falsified per case, offline. Then the harness itself: asked
+# for the opposite of every case, every case must fail.
+land-selftest:
+	@./gates/land-test.sh
+	@./gates/land-test.sh --selftest
 
 # The documents gate and its own negative test. A gate that cannot fail
 # verifies nothing, so the malformed fixture must be rejected.

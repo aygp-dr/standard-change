@@ -39,6 +39,11 @@ guard4:stale-marker:refused
 guard4:no-record:refused
 guard4:failed-rerun:refused
 guard4:uat-withdrawn:refused
+guard4:foreign-app:refused
+guard4:no-gates:refused
+guard4:local-by-person:authorized
+guard4:local-by-bot:refused
+guard4:local-red-then-bot:refused
 production-first:current:authorized
 production-first:stale-marker:refused
 production-first:no-record:refused
@@ -65,15 +70,49 @@ if [ "$SELFTEST" = 1 ]; then
   # reproducing #16 and its pass against the current guard is worth nothing.
   old="$FX/guard4-before-16.sh"
   got=$(verdict guard4 stale-marker "$old")
-  if [ "$got" = authorized ]; then
-    echo "  ok    stale-marker   the pre-#16 guard AUTHORIZES a build measured on 9d85a33"
-    echo "        so this suite can detect the defect; the current guard must refuse it"
-    echo "  observation-test: the suite detects #16"
-    exit 0
+  if [ "$got" != authorized ]; then
+    echo "  FAIL  stale-marker   the pre-#16 guard refused it. This fixture does not"
+    echo "        reproduce #16, so nothing here establishes that the fix fixed anything."
+    exit 1
   fi
-  echo "  FAIL  stale-marker   the pre-#16 guard refused it. This fixture does not"
-  echo "        reproduce #16, so nothing here establishes that the fix fixed anything."
-  exit 1
+  echo "  ok    stale-marker   the pre-#16 guard AUTHORIZES a build measured on 9d85a33"
+  echo "        so this suite can detect the defect; the current guard must refuse it"
+  # WHO REPORTED, AND WHETHER ANYTHING DID. Each of these cases has to be
+  # shown to refuse for the reason it is named for.
+  #   foreign-app, no-gates   the frozen guard asked neither who wrote a check
+  #                           run nor whether all four were there, so it must
+  #                           authorize both.
+  #   foreign-app             the current guard, told that the other app is
+  #                           the one that runs the workflows here, must
+  #                           authorize it: the reporter is all that is wrong.
+  #   local-by-bot            must differ from local-by-person, which is
+  #                           authorized, in who posted and in nothing else.
+  for c in foreign-app no-gates; do
+    got=$(verdict guard4 "$c" "$old")
+    if [ "$got" != authorized ]; then
+      echo "  FAIL  $c   the guard that asked neither question refused it; the case proves nothing"
+      exit 1
+    fi
+    echo "  ok    $c   authorized by the guard that asked neither question"
+  done
+  got=$(GATE_APP_ID=99999 verdict guard4 foreign-app ./change/guard4.sh)
+  if [ "$got" != authorized ]; then
+    echo "  FAIL  foreign-app   refused even with that app pinned: something else is wrong with the fixture"
+    exit 1
+  fi
+  echo "  ok    foreign-app   authorized once that app is the pinned one"
+  person="$FX/guard4/local-by-person"
+  bot="$FX/guard4/local-by-bot"
+  differ=$(diff -rq "$person" "$bot" | grep -c . || true)
+  same=$(jq -n --slurpfile a "$person/statuses.json" --slurpfile b "$bot/statuses.json" \
+    '($a[0] | map(del(.creator))) == ($b[0] | map(del(.creator)))')
+  if [ "$differ" != 1 ] || [ "$same" != true ] || [ "$(verdict guard4 local-by-person ./change/guard4.sh)" != authorized ]; then
+    echo "  FAIL  local-by-bot   it must differ from the authorized local-by-person only in who posted"
+    exit 1
+  fi
+  echo "  ok    local-by-bot   differs from the authorized local-by-person only in who posted"
+  echo "  observation-test: the suite detects #16 and an unpinned reporter"
+  exit 0
 fi
 
 for row in $CASES; do

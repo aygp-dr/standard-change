@@ -1,0 +1,40 @@
+{
+  "check_runs": [
+    {
+      "name": "gate-selftest",
+      "conclusion": "success",
+      "status": "completed",
+      "app": {
+        "id": 99999,
+        "slug": "some-other-app"
+      }
+    },
+    {
+      "name": "lint",
+      "conclusion": "success",
+      "status": "completed",
+      "app": {
+        "id": 99999,
+        "slug": "some-other-app"
+      }
+    },
+    {
+      "name": "test",
+      "conclusion": "success",
+      "status": "completed",
+      "app": {
+        "id": 99999,
+        "slug": "some-other-app"
+      }
+    },
+    {
+      "name": "e2e",
+      "conclusion": "success",
+      "status": "completed",
+      "app": {
+        "id": 99999,
+        "slug": "some-other-app"
+      }
+    }
+  ]
+}

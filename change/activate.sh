@@ -178,8 +178,10 @@ step "guard 2 — gates green on THIS head sha"
 # the issue. NO BYPASS is preserved: this still refuses unless something green
 # exists, it just accepts the other admissible kind of green.
 HEADSHA=$(gh pr view "$PR" --repo "$R" --json headRefOid -q .headRefOid)
-LOCALS=$(gh api "repos/$R/commits/$HEADSHA/status" \
-  --jq '[.statuses[]|select(.context|startswith("local/"))]' 2>/dev/null || echo '[]')
+# Both reads go through change/gates.sh, which also pins WHO reported: check
+# runs from the app that runs this repository's workflows, local/ statuses
+# from a person's account.
+LOCALS=$(GH_REPO="$R" ./change/gates.sh local "$HEADSHA" 2>/dev/null || echo '[]')
 LOK=$(printf '%s' "$LOCALS"  | jq '[.[]|select(.state=="success")]|length' 2>/dev/null || echo 0)
 LBAD=$(printf '%s' "$LOCALS" | jq '[.[]|select(.state!="success")]|length' 2>/dev/null || echo 0)
 LSELF=$(printf '%s' "$LOCALS" | jq '[.[]|select(.context=="local/gate-selftest" and .state=="success")]|length' 2>/dev/null || echo 0)
@@ -197,20 +199,21 @@ LSELF=$(printf '%s' "$LOCALS" | jq '[.[]|select(.context=="local/gate-selftest" 
 # that had already been replaced. A guard that reads a stale attempt is not
 # stricter than one that does not; it is wrong in the direction that looks
 # safe, which is why it survived.
-_runs() { gh api "repos/$R/commits/$HEADSHA/check-runs" \
-            --jq '[.check_runs|group_by(.name)|map(max_by(.started_at))|.[]]'; }
-_CUR=$(_runs)
-BAD=$(printf '%s' "$_CUR" \
-        | jq '[.[]|select(.name|test("^(gate-selftest|lint|test|e2e)$"))|select(.conclusion!="success")]|length')
+_CUR=$(GH_REPO="$R" ./change/gates.sh "$HEADSHA")
+# ALL FOUR, not "none of those found is red": one green gate with none red
+# is not four green gates.
+HAVE=$(printf '%s' "$_CUR" | jq 'length')
+BAD=$(printf '%s' "$_CUR" | jq '[.[]|select(.conclusion!="success")]|length')
 SELF=$(printf '%s' "$_CUR" \
         | jq '[.[]|select(.name=="gate-selftest")|select(.conclusion=="success")]|length')
 if [ "$LBAD" -eq 0 ] && [ "$LOK" -ge 3 ] && [ "$LSELF" -ge 1 ]; then
   ok "gates green on $SHA — $LOK local/ contexts, gate-selftest among them"
   ok "measured on a host, not by CI, and the contexts say so"
-elif [ "$BAD" -eq 0 ] && [ "$SELF" -ge 1 ]; then
+elif [ "$HAVE" -eq 4 ] && [ "$BAD" -eq 0 ] && [ "$SELF" -ge 1 ]; then
   ok "all four gates green, self-test passed"
 else
   [ "$SELF" -ge 1 ] || die "gate-selftest did not pass and no local/ self-test either; gate results are void"
+  [ "$HAVE" -eq 4 ] || die "only $HAVE of the 4 gates reported on $SHA, and no complete local/ report either"
   die "$BAD gate(s) not green on $SHA, and no complete local/ report either"
 fi
 

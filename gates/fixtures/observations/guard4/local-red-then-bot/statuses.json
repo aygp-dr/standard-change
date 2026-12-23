@@ -1,0 +1,47 @@
+[
+  {
+    "context": "local/gate-selftest",
+    "state": "success",
+    "created_at": "2026-09-14T10:00:00Z",
+    "creator": {
+      "login": "a-person",
+      "type": "User"
+    }
+  },
+  {
+    "context": "local/lint",
+    "state": "success",
+    "created_at": "2026-09-14T10:00:00Z",
+    "creator": {
+      "login": "a-person",
+      "type": "User"
+    }
+  },
+  {
+    "context": "local/test",
+    "state": "success",
+    "created_at": "2026-09-14T10:00:00Z",
+    "creator": {
+      "login": "a-person",
+      "type": "User"
+    }
+  },
+  {
+    "context": "local/e2e",
+    "state": "failure",
+    "created_at": "2026-09-14T10:00:00Z",
+    "creator": {
+      "login": "a-person",
+      "type": "User"
+    }
+  },
+  {
+    "context": "local/e2e",
+    "state": "success",
+    "created_at": "2026-09-14T10:05:00Z",
+    "creator": {
+      "login": "github-actions[bot]",
+      "type": "Bot"
+    }
+  }
+]

@@ -64,16 +64,23 @@ fi
 # them. This is the same reachability answer as the observation labels: the
 # measurement happens where it can, and is carried to the forge in the forge's
 # own vocabulary.
-locals=$(gh api "repos/$R/commits/$head/status" \
-  --jq '[.statuses[]|select(.context|startswith("local/"))]' 2>/dev/null || echo '[]')
+#
+# WHO REPORTED IS PART OF THE READ. change/gates.sh returns the latest result
+# per gate and counts a check run only from the app that runs this
+# repository's workflows, and a local/ status only from a person's account.
+locals=$(GH_REPO="$R" ./change/gates.sh local "$head" 2>/dev/null || echo '[]')
 lok=$(printf '%s' "$locals" | jq '[.[]|select(.state=="success")]|length' 2>/dev/null || echo 0)
 lbad=$(printf '%s' "$locals" | jq '[.[]|select(.state!="success")]|length' 2>/dev/null || echo 0)
 lself=$(printf '%s' "$locals" | jq '[.[]|select(.context=="local/gate-selftest" and .state=="success")]|length' 2>/dev/null || echo 0)
 
-bad=$(gh api "repos/$R/commits/$head/check-runs" \
-       --jq '[.check_runs[]|select(.name|test("^(gate-selftest|lint|test|e2e)$"))]|group_by(.name)|map(max_by(.started_at))|map(select(.conclusion!="success"))|length' 2>/dev/null || echo 99)
-self=$(gh api "repos/$R/commits/$head/check-runs" \
-       --jq '[.check_runs[]|select(.name=="gate-selftest")]|group_by(.name)|map(max_by(.started_at))|map(select(.conclusion=="success"))|length' 2>/dev/null || echo 0)
+if runs=$(GH_REPO="$R" ./change/gates.sh "$head" 2>/dev/null); then
+  bad=$(printf '%s' "$runs" | jq '[.[]|select(.conclusion!="success")]|length')
+else
+  runs='[]'
+  bad=99
+fi
+self=$(printf '%s' "$runs" | jq '[.[]|select(.name=="gate-selftest" and .conclusion=="success")]|length')
+have=$(printf '%s' "$runs" | jq 'length')
 
 # AND SUPERSEDED IS NOT CURRENT. Every query below takes the LATEST check run
 # per name -- group_by(.name)|map(max_by(.started_at)) -- rather than counting
@@ -104,10 +111,8 @@ self=$(gh api "repos/$R/commits/$head/check-runs" \
 # is what made an hour of dead CI look like a real gate-selftest failure on
 # 2026-09-13 (issue #34) -- the annotations say "the job was not started", but
 # nothing in `gh run view` does and the log is BlobNotFound.
-notrun=$(gh api "repos/$R/commits/$head/check-runs" \
-  --jq '[.check_runs[]|select(.name|test("^(gate-selftest|lint|test|e2e)$"))]|group_by(.name)|map(max_by(.started_at))|map(select(.conclusion=="skipped" or .conclusion==null))|length' 2>/dev/null || echo 0)
-failed=$(gh api "repos/$R/commits/$head/check-runs" \
-  --jq '[.check_runs[]|select(.name|test("^(gate-selftest|lint|test|e2e)$"))]|group_by(.name)|map(max_by(.started_at))|map(select(.conclusion=="failure"))|length' 2>/dev/null || echo 0)
+notrun=$(printf '%s' "$runs" | jq '[.[]|select(.conclusion=="skipped" or .conclusion==null)]|length')
+failed=$(printf '%s' "$runs" | jq '[.[]|select(.conclusion=="failure")]|length')
 
 if [ "$bad" = 99 ]; then
   no "I could not reach the forge to read the check runs." 4
@@ -124,6 +129,10 @@ elif [ "$bad" -gt 0 ] && [ "$failed" -eq 0 ] && [ "$notrun" -gt 0 ]; then
   note "exit 4 blocks, because 'I could not check' is not 'it passed' and is"
   note "not 'it failed' either. Verifying on this host instead and calling it"
   note "guard 2 would be substituting a measurement nobody asked for."
+elif [ "$bad" -eq 0 ] && [ "$have" -lt 4 ]; then
+  no "only $have of the 4 gates have reported on $short. Not red -- not there." 4
+  note "none of those found is red, and that is not the same as four green:"
+  note "a gate that waits on the self-test has no check run until it starts."
 elif [ "$bad" -eq 0 ] && [ "$self" -ge 1 ]; then
   yes "lint and the tests pass — on THIS head, $short, not on an earlier one"
   note "gate-selftest passed too, so those results are worth something:"

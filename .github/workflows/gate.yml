@@ -34,6 +34,10 @@ jobs:
       - run: ./gates/docs-lint.py --selftest
       - run: ./gates/labeller-test.py
       - run: $(command -v gmake make | head -1) -s audit-selftest
+      # Who reported the gates, and what change/land.sh will lend the second
+      # identity to. Both run offline against recorded forge state.
+      - run: $(command -v gmake make | head -1) -s observation-selftest
+      - run: $(command -v gmake make | head -1) -s land-selftest
       - run: ./gates/simulate-gates.py --check
       - run: ./gates/pbt-pipeline.py --exhaustive
       - name: the model must still be able to fail

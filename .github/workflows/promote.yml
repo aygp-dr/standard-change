@@ -31,16 +31,24 @@ jobs:
         # ten minutes for the latest runs to finish, then require success.
         run: |
           sha="${{ github.event.pull_request.head.sha }}"
-          latest() { gh api "repos/${{ github.repository }}/commits/$sha/check-runs?per_page=100" \
-                       --jq '[.check_runs[] | select(.name|test("^(gate-selftest|lint|test|e2e)$"))]
-                             | group_by(.name) | map(max_by(.started_at))'; }
+          # change/gates.sh: the latest run per gate, counted only when the
+          # app that runs this repository's workflows reported it.
+          latest() { ./change/gates.sh "$sha"; }
+          # ALL FOUR, not "none of those found is red": a gate that waits on
+          # the self-test may have no check run yet, and one green gate with
+          # none red is not four green gates.
           for i in $(seq 1 60); do
-            pending=$(latest | jq '[.[] | select(.status != "completed")] | length')
-            [ "$pending" -eq 0 ] && break
-            echo "waiting: $pending gate run(s) still in progress on $sha"; sleep 10
+            g=$(latest)
+            have=$(printf '%s' "$g" | jq 'length')
+            pending=$(printf '%s' "$g" | jq '[.[] | select(.status != "completed")] | length')
+            if [ "$have" -eq 4 ] && [ "$pending" -eq 0 ]; then break; fi
+            echo "waiting: $have of 4 gates reported, $pending still in progress on $sha"; sleep 10
           done
-          bad=$(latest | jq '[.[] | select(.conclusion != "success")] | length')
-          names=$(latest | jq -r 'map(.name) | join(" ")')
+          g=$(latest)
+          have=$(printf '%s' "$g" | jq 'length')
+          bad=$(printf '%s' "$g" | jq '[.[] | select(.conclusion != "success")] | length')
+          names=$(printf '%s' "$g" | jq -r 'map(.name) | join(" ")')
+          [ "$have" -eq 4 ] || { echo "::error::only $have of the 4 gates reported on $sha ($names)"; exit 1; }
           [ "$bad" -eq 0 ] || { echo "::error::$bad gate(s) not green on $sha ($names)"; exit 1; }
           case " $names " in *" gate-selftest "*) ;; *) echo "::error::gate-selftest never ran on $sha; gate results are void"; exit 1 ;; esac
           echo "gates green on $sha: $names"

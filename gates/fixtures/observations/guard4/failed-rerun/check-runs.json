@@ -2,19 +2,39 @@
   "check_runs": [
     {
       "name": "gate-selftest",
-      "conclusion": "success"
+      "conclusion": "success",
+      "status": "completed",
+      "app": {
+        "id": 15368,
+        "slug": "github-actions"
+      }
     },
     {
       "name": "lint",
-      "conclusion": "success"
+      "conclusion": "success",
+      "status": "completed",
+      "app": {
+        "id": 15368,
+        "slug": "github-actions"
+      }
     },
     {
       "name": "test",
-      "conclusion": "success"
+      "conclusion": "success",
+      "status": "completed",
+      "app": {
+        "id": 15368,
+        "slug": "github-actions"
+      }
     },
     {
       "name": "e2e",
-      "conclusion": "success"
+      "conclusion": "success",
+      "status": "completed",
+      "app": {
+        "id": 15368,
+        "slug": "github-actions"
+      }
     }
   ]
 }
