@@ -1,0 +1,10 @@
+Timeline
+- 2026-12-23: a read-only review of the first version of this rule built scratch workflows that a YAML parse shows to hold an expression in a run value and that the rule passed: flow-mapping steps, 'run :', a quoted key, a complex key, escaped characters in a double-quoted script, an alias, a CRLF file with a blank line in the body, and a .yaml file. None exists in the repository.
+- Fixed here: .yaml, quoted key, space before the colon, CRLF. Refused outright: flow mapping with a run key, alias. Left and documented: escapes, complex key.
+- First version of the CRLF case passed for the wrong reason (its blank line had no carriage return); rewritten so the blank line carries one, then confirmed by removing the strip.
+
+Reproduction
+- sh gates/land-test.sh -> 194/194 cases, 0 failure(s)
+- sh gates/land-test.sh --selftest -> all 194 failed; the harness can fail
+- each new part removed once: no CR strip 193/194; .yaml not read 193/194; bare run: only 192/194; flow mapping not refused 193/194; alias not refused 193/194
+- shellcheck -S warning gates/land-test.sh -> clean; shfmt -ln posix -i 2 -ci -d -> 0 lines
