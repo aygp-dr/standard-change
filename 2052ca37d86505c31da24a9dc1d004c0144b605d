@@ -1,0 +1,7 @@
+Timeline
+- 2026-12-23: the script rule (gates/land-test.sh, expression-in-script) made the spec's workflow skeletons disagree with a gate: they write expressions into run: scripts. The skeletons are left as they are; a note at the head of Workflows says which governs.
+- ADR 0007: label time corrected from the forge's event (15:02:40Z); the stacked-list read restated as following from the code.
+
+Reproduction
+- python3 gates/docs-lint.py -> 0 findings; python3 gates/docs-lint.py --tangle -> spec.org: intent only, tangles nothing
+- gh api repos/aygp-dr/standard-change/issues/164/events -> labeled release:start 2026-12-23T15:02:40Z
