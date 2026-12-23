@@ -1,0 +1,29 @@
+Timeline
+- 2026-12-23: an independent read-only review of the first version (b85f5a5) found no way to land what would otherwise be refused, and three things of medium weight: a landing from the default branch repointed every pull request based on it (reproduced against the stub); one unmovable stacked pull request, which an outsider can open, stopped the landing; and the tests did not pin where the move happens (three relocations of it still passed 116/116).
+- Tried the single GraphQL read against the forge before relying on it: a branch under a ruleset (rules: DELETION), one under a branch protection (allowsDeletions false), one under neither, one that does not exist.
+- First run of the reworked suite: 144/156. All twelve failures were one mistake in the harness, not the scripts: the stub appends the token to the last line of a comment's body, and the record check wanted the line exact. Fixed the check; 156/156.
+- The first mutation runner used xargs -I and stopped after one copy ('command line cannot be assembled, too long'); rewritten as a plain loop.
+- Under land.sh, unaffected.sh's own call runs again as the second identity. It finds nothing to move, but a pull request that was left is listed again and named in a second comment. Kept: it also catches one opened in between.
+
+Reproduction
+- ./gates/land-test.sh -> land-test: 156/156 cases, 0 failure(s)
+- ./gates/land-test.sh --selftest -> asked for another outcome on all 156 rows, and all 156 failed
+- ./gates/observation-test.sh -> 15/15; --selftest -> the suite detects #16 and an unpinned reporter
+- fourteen copies of the tree, one change each, suite run in each (failures of 156):
+  a land.sh moves straight after the first read of the change: 13
+  b unaffected.sh moves before its app:* and gates questions: 5
+  c unaffected.sh treats a fork's head as a branch here: 1
+  d land.sh, skip: moves before asking unaffected.sh --check: 2
+  e land.sh never moves: 17
+  f unaffected.sh never moves: 3
+  g retarget.sh does not ask whether the branch is deleted: 4
+  h retarget.sh lets an outsider's unmovable pull request stop the landing: 2
+  i retarget.sh asks a pull request from the base to move: 2
+  j retarget.sh reads one list only: 2
+  k land.sh does not read the run again after the move: 2
+  l land.sh moves as the second identity: 12
+  m retarget.sh drops the forge's words: 3
+  n land.sh does not say what it moved: 12
+- shellcheck -S warning on the seven touched scripts: clean. shfmt -d: retarget.sh, land.sh, land-test.sh clean; gates/shfmt.sh 47 unformatted and gates/shellcheck.sh 6 findings, as on main.
+- load: 1-minute load 7 to 8 during these runs, three copies at a time at nice 10 on ten cores.
+- not run: change/retarget.sh moving a real pull request; release.sh and settle.sh with the call (no fixture).
