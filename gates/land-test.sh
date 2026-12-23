@@ -738,38 +738,57 @@ workflow_rules() { # workflow_rules <dir>; prints one line per finding
   # name, a title or a variable's value can be read as commands. It belongs
   # in env, and the script reads the variable. A run: body is the rest of the
   # key's line and every following line indented deeper than the key, which
-  # covers a one-line script, a quoted one and a block.
-  for f in "$dir"/*.yml; do
-    awk -v name="$(basename "$f")" '
-      function found(n) { print "expression-in-script: " name " line " n " writes ${{ }} into a script; pass the value through env" }
+  # covers a one-line script, a quoted one and a block. The key may be quoted
+  # or have a space before its colon. Two forms cannot be read a line at a
+  # time and are refused whatever they hold: a step written as a flow mapping
+  # with a run key, and a script given by an alias. Not seen by this rule: a
+  # double-quoted script that spells the dollar or the braces as an escape,
+  # and a run key written as a complex key (? run).
+  for f in "$dir"/*.yml "$dir"/*.yaml; do
+    [ -f "$f" ] || continue
+    awk -v name="$(basename "$f")" -v q="'" '
+      function found(n, what) { print "expression-in-script: " name " line " n " " what }
+      BEGIN {
+        expr = "writes ${{ }} into a script; pass the value through env"
+        keyre = "^ *(- +)?[\"" q "]?run[\"" q "]? *:"
+        flowre = "[{,] *[\"" q "]?run[\"" q "]? *:"
+      }
+      { sub(/\r$/, "") }
       inbody {
         if ($0 ~ /^[ \t]*$/) next
         match($0, /^ */)
         if (RLENGTH > key) {
-          if (index($0, "${{")) found(FNR)
+          if (index($0, "${{")) found(FNR, expr)
           next
         }
         inbody = 0
       }
-      match($0, /^ *(- +)?run:/) {
-        key = RLENGTH - 4
+      match($0, keyre) {
+        rest = substr($0, RLENGTH + 1)
+        match($0, /^ *(- +)?/)
+        key = RLENGTH
         inbody = 1
-        if (index(substr($0, RLENGTH + 1), "${{")) found(FNR)
-      }' "$f"
+        if (index(rest, "${{")) found(FNR, expr)
+        if (rest ~ /^ *[*]/) found(FNR, "takes its script from an alias, which this rule cannot read; write the script in the step")
+        next
+      }
+      $0 ~ flowre { found(FNR, "writes a step with a script as a flow mapping, which this rule cannot read; write the step as a block") }' "$f"
   done
 }
 
-rule_case() { # rule_case <name> <rule expected, or none> <file> <sed expression>
+rule_case() { # rule_case <name> <rule expected, or none> <file> <sed expression> [yaml]
   n=$((n + 1))
   wf="$WORK/wf-$n"
   mkdir "$wf"
   cp .github/workflows/*.yml "$wf/"
   [ -z "$3" ] || sed "$4" ".github/workflows/$3" >"$wf/$3"
-  found=$(workflow_rules "$wf")
   # A change that changed nothing would pass for the wrong reason.
-  if [ -n "$3" ] && cmp -s ".github/workflows/$3" "$wf/$3"; then
-    found="the change to $3 changed nothing: its sed expression matched no line"
-  fi
+  same=0
+  if [ -n "$3" ] && cmp -s ".github/workflows/$3" "$wf/$3"; then same=1; fi
+  # A fifth word, yaml, gives the changed copy the other extension GitHub reads.
+  [ "${5:-}" != yaml ] || mv "$wf/$3" "$wf/${3%.yml}.yaml"
+  found=$(workflow_rules "$wf")
+  [ "$same" = 0 ] || found="the change to $3 changed nothing: its sed expression matched no line"
   if [ "$2" = none ]; then
     got=passes
     [ -z "$found" ] || got=refused
@@ -784,6 +803,7 @@ rule_case() { # rule_case <name> <rule expected, or none> <file> <sed expression
     report rule "$1" refused "$got" "$why" "$found"
   fi
 }
+cr=$(printf '\r')
 # shellcheck disable=SC2016  # as above: the sed expressions carry ${{ }} as text
 {
   rule_case "the workflows as they are" none "" ""
@@ -827,6 +847,19 @@ rule_case() { # rule_case <name> <rule expected, or none> <file> <sed expression
     's|\[ "\$BASE" = main \] && exit 0|[ "${{ github.base_ref }}" = main ] \&\& exit 0|'
   rule_case "the gate's script names the event" expression-in-script gate.yml \
     's|^      - run: ./gates/docs-lint.py$|      - run: ./gates/docs-lint.py "${{ github.event_name }}"|'
+  rule_case "a file named .yaml has an expression in its script" expression-in-script main-moved.yml \
+    's|(\$GITHUB_SHA)|(${{ github.sha }})|' yaml
+  rule_case "the run key has a space before its colon" expression-in-script gate.yml \
+    's|^      - run: ./gates/docs-lint.py$|      - run : ./gates/docs-lint.py "${{ github.event_name }}"|'
+  rule_case "the run key is quoted" expression-in-script gate.yml \
+    's|^      - run: ./gates/docs-lint.py$|      - "run": ./gates/docs-lint.py "${{ github.event_name }}"|'
+  rule_case "a step with a script is a flow mapping" expression-in-script gate.yml \
+    's|^      - run: ./gates/docs-lint.py$|      - {name: lint, run: "./gates/docs-lint.py ${{ github.event_name }}"}|'
+  rule_case "a script comes from an alias" expression-in-script gate.yml \
+    's|^      - run: ./gates/docs-lint.py$|      - run: *lint|'
+  rule_case "a block script in a file with carriage returns has a blank line before the expression" expression-in-script main-moved.yml \
+    's|$|'"$cr"'|; s|\(.*\)(\$GITHUB_SHA)\(.*\)|'"$cr"'\
+\1(${{ github.sha }})\2|'
   rule_case "a step is given one more environment variable" none main-moved.yml \
     's|env: {GH_TOKEN: "\${{ github.token }}"}|env: {GH_TOKEN: "${{ github.token }}", PUSHED: "${{ github.sha }}"}|'
   rule_case "the step after a script has an expression for a condition" none deploy-production.yml \
