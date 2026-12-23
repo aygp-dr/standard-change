@@ -1,0 +1,10 @@
+Timeline
+- 2026-12-23: a scan of the workflows found expressions written into run: bodies in seven files (25 expressions on 22 lines): trunk-audit, deploy-production, deploy-staging, labeller, main-moved, merge-on-healthy, promote. land.yml and release.yml had none.
+- Each moved to the step's env, or to the runner's own variable where it carries the same value (GITHUB_REPOSITORY, GITHUB_SHA, GITHUB_ACTOR). The script paths built from DEPLOY_TARGET are now quoted.
+- First form of the deploy lines was a YAML single-quoted scalar wrapping a double-quoted path; replaced by ./targets/"$DEPLOY_TARGET"/deploy.sh, which needs no YAML quoting.
+- None of these seven workflows has run with the change: they fire on labels and pushes that this pull request does not make.
+
+Reproduction
+- for f in .github/workflows/*.yml; do ruby -ryaml -e 'YAML.load_file(ARGV[0])' $f; done -> all parse
+- a Ruby listing of every ${{ }} inside a parsed run: value -> 25 before, 0 after
+- ./gates/labeller-test.py -> 25 passed, 0 failed
