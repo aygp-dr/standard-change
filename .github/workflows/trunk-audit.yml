@@ -2,10 +2,12 @@ name: trunk-audit
 on:
   push:
     branches: [main]
-permissions: {contents: read, issues: write}
+permissions: {contents: read}
 jobs:
   audit:
     runs-on: ubuntu-latest
+    # issues: write is the comment on the estate issue.
+    permissions: {contents: read, issues: write}
     env: {GH_TOKEN: "${{ github.token }}"}
     steps:
       - name: a force push overwrote history
