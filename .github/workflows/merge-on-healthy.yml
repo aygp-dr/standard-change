@@ -47,9 +47,10 @@ jobs:
       # Abstaining still fails closed, which is right. What it must not do is
       # falsify. See research/findings/label-ownership.org, rule 2.
       - name: guard 5, again — do not trust the label that triggered this
+        env: {PRODUCTION_URL: "${{ vars.PRODUCTION_URL }}"}
         run: |
           SHA=$(gh pr view "$PR" --json headRefOid -q .headRefOid | cut -c1-7)
-          URL="${{ vars.PRODUCTION_URL }}"
+          URL="$PRODUCTION_URL"
           # No PRODUCTION_URL means this estate is not one a runner can see, and
           # a note saying so on every ticket read as a failure to two owners
           # (experiments/023). Say it in the log; the ticket hears from the host.

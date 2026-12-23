@@ -12,8 +12,9 @@ jobs:
     steps:
       - name: a force push overwrote history
         if: github.event.forced
+        env: {BEFORE: "${{ github.event.before }}", AFTER: "${{ github.event.after }}"}
         run: |
-          gh issue comment 1 --body "FORCE PUSH to main at $(date -u +%FT%TZ) by ${{ github.actor }}: before=${{ github.event.before }} after=${{ github.event.after }}. A ruleset would have blocked this; on this plan it can only be recorded, and the overwritten objects may already be unreachable."
+          gh issue comment 1 --body "FORCE PUSH to main at $(date -u +%FT%TZ) by $GITHUB_ACTOR: before=$BEFORE after=$AFTER. A ruleset would have blocked this; on this plan it can only be recorded, and the overwritten objects may already be unreachable."
           echo "::error::force push to main detected"
       # DIRECT PUSH TO MAIN IS NOT THE DEFECT. The original rule commented on
       # issue #1 for EVERY commit with no pull request, on the grounds that
@@ -35,16 +36,18 @@ jobs:
       # expected to land directly.
       - name: a deployable change arrived without a pull request
         if: "!github.event.forced"
+        env:
+          COMMIT_IDS: ${{ toJson(github.event.commits.*.id) }}
         run: |
-          for sha in $(echo '${{ toJson(github.event.commits.*.id) }}' | jq -r '.[]?'); do
-            n=$(gh api "repos/${{ github.repository }}/commits/$sha/pulls" \
+          for sha in $(printf '%s' "$COMMIT_IDS" | jq -r '.[]?'); do
+            n=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" \
                   -H "Accept: application/vnd.github.groot-preview+json" --jq 'length' 2>/dev/null || echo 0)
             [ "$n" -gt 0 ] && continue
             # Only apps/** -- the deployable entity. A control-plane commit
             # landing directly is the expected case, not an incident.
-            touched=$(gh api "repos/${{ github.repository }}/commits/$sha" \
+            touched=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" \
                         --jq '[.files[].filename|select(startswith("apps/"))]|length' 2>/dev/null || echo 0)
             [ "$touched" -gt 0 ] || continue
-            gh issue comment 1 --body "DIRECT PUSH of a DEPLOYABLE change: \`$sha\` by ${{ github.actor }} touches $touched file(s) under \`apps/\` with no pull request behind it. That is an artifact change reaching \`main\` without a window, a berth, or an observation."
+            gh issue comment 1 --body "DIRECT PUSH of a DEPLOYABLE change: \`$sha\` by $GITHUB_ACTOR touches $touched file(s) under \`apps/\` with no pull request behind it. That is an artifact change reaching \`main\` without a window, a berth, or an observation."
             echo "::warning::$sha changed apps/ and reached main without a PR"
           done

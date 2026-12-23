@@ -34,15 +34,15 @@ jobs:
       # here, and only a live run showed it.
       - name: classify standard vs normal
         if: "!contains(github.event.pull_request.labels.*.name, 'labeler:skip')"
-        env: {GH_TOKEN: "${{ github.token }}"}
+        env: {GH_TOKEN: "${{ github.token }}", PR_NUMBER: "${{ github.event.number }}"}
         run: |
           # Derive from the DIFF, not from the labels actions/labeler just
           # wrote. Reading them back in the same job races the API: the first
           # version computed has_app from `gh pr view` and saw zero, so it
           # applied nothing and exited 0 -- a silent no-op that looked like a
           # policy decision.
-          R=${{ github.repository }}
-          N=${{ github.event.number }}
+          R=$GITHUB_REPOSITORY
+          N=$PR_NUMBER
           files=$(gh pr diff "$N" --repo "$R" --name-only)
           # DEPLOYABLE SURFACE, not just apps/. shared/ is pinned by every app
           # and external/ carries app:mock, so a change to either is a change to
@@ -98,11 +98,11 @@ jobs:
       # real failure that fails the step.
       - name: withdraw every staging observation on a new push
         if: github.event.action == 'synchronize'
-        env: {GH_TOKEN: "${{ github.token }}"}
+        env: {GH_TOKEN: "${{ github.token }}", PR_NUMBER: "${{ github.event.number }}"}
         run: |
           set -u
-          R=${{ github.repository }}
-          N=${{ github.event.number }}
+          R=$GITHUB_REPOSITORY
+          N=$PR_NUMBER
           have=$(gh pr view "$N" --repo "$R" --json labels -q '[.labels[].name]|join(" ")')
           rc=0
           for l in staging:passed staging:failed staging:e2e staging:e2e-failed \

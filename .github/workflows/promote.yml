@@ -29,8 +29,9 @@ jobs:
         # in-progress duplicate as not green failed promotion on #93 four
         # seconds after staging:smoke landed (run 34898982935). Wait up to
         # ten minutes for the latest runs to finish, then require success.
+        env: {HEAD_SHA: "${{ github.event.pull_request.head.sha }}"}
         run: |
-          sha="${{ github.event.pull_request.head.sha }}"
+          sha="$HEAD_SHA"
           # change/gates.sh: the latest run per gate, counted only when the
           # app that runs this repository's workflows reported it.
           latest() { ./change/gates.sh "$sha"; }
@@ -78,6 +79,7 @@ jobs:
           echo "ready=true" >> "$GITHUB_OUTPUT"
       - name: promote
         if: steps.req.outputs.ready == 'true'
+        env: {HEAD_SHA: "${{ github.event.pull_request.head.sha }}"}
         run: |
           gh pr edit "$PR" --add-label deploy:production
-          gh pr comment "$PR" --body "staging:e2e, staging:smoke and staging:uat recorded on \`${{ github.event.pull_request.head.sha }}\` and the gates are green on it. Landing \`deploy:production\`."
+          gh pr comment "$PR" --body "staging:e2e, staging:smoke and staging:uat recorded on \`$HEAD_SHA\` and the gates are green on it. Landing \`deploy:production\`."
