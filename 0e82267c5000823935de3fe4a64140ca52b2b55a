@@ -1,0 +1,10 @@
+Timeline
+- 2026-12-22: built as agent/land-from-main (head d38ac23), three independent review passes; findings fixed in d51786d, 6f0b250, 449e1be, d38ac23 (notes on those commits, not on main, hold the detail; the pull request #161 lists them).
+- 2026-12-23 02:13Z: #160's merge deleted this change's base branch through the API and GitHub closed #161 (events base_ref_deleted, closed). Restored: base branch pushed back, #161 reopened, base set to main, branch deleted again. Head unchanged.
+- 2026-12-23 03:02Z: landed by release:skip, run 51233675516, merged by github-actions, approval NONE (APPROVER_TOKEN empty in the job).
+- 2026-12-23 03:03Z: land.yml started once by hand (run 51233876885) against a finished release run: 'refused: #162 is a draft', exit 3. GitHub created the environment approver with no rules.
+
+Reproduction
+- gmake land-selftest  -> land-test: 97/97 (CI, gate-selftest job, on d38ac23)
+- gmake observation-selftest -> observation-test: 15/15
+- git diff d38ac23 0e82267 -> empty (the squash is the reviewed tree)
