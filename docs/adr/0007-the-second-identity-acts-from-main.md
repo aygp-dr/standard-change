@@ -117,6 +117,12 @@ flowchart LR
    reviewer and no wait timer: the release run waits 45 minutes for the
    landing and reads a longer wait as a failure.
 
+   Decided by the owner, 2026-12-22: only admins and the second identity may
+   update `main`. It is a setting, and it comes last: with that rule on and
+   no working token for the second identity, nothing could land through the
+   workflows. So the token goes into the environment first, a landing shows
+   that it works, and then the rule is set.
+
 Until step 3 the token is still a repository secret and step 2 protects
 nothing by itself; it only makes step 3 possible without stopping releases.
 
@@ -128,7 +134,10 @@ nothing by itself; it only makes step 3 possible without stopping releases.
 - `land.yml` cannot be used by hand to land anything: with no release run
   in progress it refuses. By hand it is only a way to see it refuse.
 - Only a change to `main` can be released or skipped in Actions. A stacked
-  change waits for its base to merge.
+  change waits for its base to merge. When that base lands, whatever is
+  stacked on it is pointed at `main` before the merge
+  (`change/retarget.sh`), so it is still open afterwards; see "What the
+  first landings showed".
 - A change that alters the process and an app cannot be released in Actions
   as one change.
 - A person who adds another label in the seconds between saying the verb and
@@ -187,10 +196,57 @@ a secret; it is started by `workflow_dispatch` alone, names the environment
 `approver`, and takes what a caller controls only as environment variables.
 Each rule is run against a copy with one line changed and must refuse it.
 
-Not run: `land.yml` itself, and `hand-to-land.sh` against the forge. A
-workflow can be started only once it is on `main`. Three facts about the
-forge are relied on and not yet observed here: that a run's `display_title`
-is its `run-name`; that the jobs of an attempt include those carried over
-when only failed jobs are re-run (if not, such a re-run is refused and the
-person says the verb again); and that a change of base appears among a pull
-request's events as `base_ref_changed`.
+When this was written, `land.yml` and `hand-to-land.sh` had not run against
+the forge: a workflow can be started only once it is on `main`. They have
+now, for `release:skip`; the next section says what that showed and what is
+still not observed.
+
+## What the first landings showed (2026-12-23)
+
+Steps 1 and 2 are on `main`. Three changes landed by `release:skip`, in
+order: the workflow grants (`6f3636c`), step 1 (`0e82267`) and step 2
+(`d60f840`). Each squash holds exactly the tree that was reviewed.
+
+- **The first landing through `land.yml` was step 2's own.** Release run
+  51234359977 (job `skip`) asked for landing run 51234397152, which read the
+  forge, found the word and the live run, and merged. 46 seconds from the
+  label to the merge.
+- **Started by hand, `land.yml` refused.** Run 51233876885, pointed at a
+  finished release run and a draft: `refused: #162 is a draft`, exit 3.
+  That first run is also when the forge created the environment `approver`,
+  with no rules.
+- **Seen on the forge for the first time:** a run's `display_title` is its
+  `run-name` (`land skip #162 <head> 51234359977.1`), and a change of base
+  appears among a pull request's events as `base_ref_changed`.
+- **The second identity approved nothing.** `APPROVER_TOKEN` was empty in
+  every job (the landing run's log prints the name with nothing after it),
+  so all three were merged by the workflow's own token and each PIR says
+  `approval NONE`. That is the last limit above, seen. Step 3 puts a working
+  token in the environment.
+- **A landing closed the change stacked on it.** Step 1 was based on the
+  branch of the workflow-grants change. That change's merge deleted its
+  branch two seconds later, and the forge closed step 1's pull request
+  instead of pointing it at `main` (its events: `base_ref_deleted`, then
+  `closed`), although the repository also deletes head branches on merge as
+  a setting. It was reopened by pushing the base branch back, reopening,
+  changing the base and deleting the branch again; its head never moved.
+
+  The fix is `change/retarget.sh`: before any merge that deletes the
+  branch (`land.sh`, `unaffected.sh`, `release.sh`, `settle.sh`), every
+  open pull request whose base is that branch is pointed at the base the
+  change is landing on, and the PIR names them. If the forge will not make
+  the move, nothing is approved and nothing is merged (exit 1: neither a
+  person's refusal nor a verdict of the gates). If the merge then fails for
+  another reason, the stacked pull requests stay pointed at `main` and show
+  the unlanded change's commits too until it lands. `gates/land-test.sh`
+  asks of every case that lands whether what was stacked was moved before
+  the merge and nothing else was.
+
+Still not observed on the forge: `release:start` through `land.yml`
+(`claim`, the two estates, then the `land` job handing over); the jobs of an
+attempt when only failed jobs are re-run (if those carried over are not
+listed, such a re-run is refused and the person says the verb again);
+`change/retarget.sh` itself, and what the forge records on a stacked pull
+request whose base is changed while the change beneath it is landing (its
+documented behaviour is relied on); and an approval and a merge made with
+the second identity's token from the environment.
