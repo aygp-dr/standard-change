@@ -1,0 +1,23 @@
+Timeline
+- 2026-12-23: a second independent read-only review (of 2bca94c) caught 15 of its own 16 mutations and found one thing of medium weight: the read that asked whether the merge deletes the branch was GraphQL, and branchProtectionRule and ref.rules answer only an admin. My check of it had been made as an admin, so it looked right. In Actions the workflow's token is not one.
+- Tried the three REST reads against the forge, read-only, as an admin: repos/<r> .default_branch; branches/<b> .protected (true for a branch under a ruleset only, and for one under a branch protection; false for an ordinary one; 404 for one that does not exist); rules/branches/<b> (lists deletion for the ruleset branch; empty for the others). A branch name with a slash works both plain and percent-encoded. Not tried with a workflow's token: nothing here can run as one before this is on main.
+- The surviving mutation was 'after the move, read only the run again': nothing pinned the other re-reads on release:skip. Four cases now change the change, the events or the labels exactly between the move and the merge.
+- First run of the reworked suite: 171/171.
+- The mutation that makes --check run the gates exits 128 in its throwaway copy, which is not a repository; in a checkout it would add a worktree, which is why the case points SKIP_CHECK_WT into its own directory.
+
+Reproduction
+- ./gates/land-test.sh -> land-test: 171/171 cases, 0 failure(s)
+- ./gates/land-test.sh --selftest -> asked for another outcome on all 171 rows, and all 171 failed
+- ./gates/observation-test.sh -> 15/15; --selftest -> the suite detects #16 and an unpinned reporter
+- twenty-five copies of the tree, one change each, the suite run in each (failures of 171):
+  the three asked for:
+    after the move land.sh reads only the run again: 2
+    retarget.sh asks about the branch with nothing stacked: 14
+    unaffected.sh moves again under land.sh: 10
+  the fourteen from the first round, re-run:
+    a 13, b 8, c 1, d 2, e (land.sh never moves) 28, f (unaffected.sh never moves) 3, g 4, h 4, i 4, j 3, k 4, l 34, m 3, n 19
+  new:
+    'protected' ignored 1; deletion rule ignored 1; default branch ignored 1; a full list of what was left taken as the end 1; --check runs the gates on a host 1; '42 --check' read as a head 1; a fourth word accepted 1; land.sh does not tell unaffected.sh 9
+- shellcheck -S warning on the seven touched scripts: clean. shfmt -d: retarget.sh, land.sh, land-test.sh clean; gates/shfmt.sh 47 unformatted and gates/shellcheck.sh 6 findings, as on main.
+- load: 1-minute load 3 to 6, four copies at a time at nice 10 on ten cores.
+- not run: change/retarget.sh against the forge with any token; its three reads with a workflow's token; release.sh and settle.sh with the call (no fixture).
