@@ -194,9 +194,13 @@ said. `gates/observation-test.sh` gained cases for who reported the gates.
 With step 2 the suite also reads the workflow files: only `land.yml` names
 a secret; it is started by `workflow_dispatch` alone, names the environment
 `approver`, and takes what a caller controls only as environment variables.
-A fifth rule covers every workflow: no `run:` script has a `${{ }}`
-expression written into it; a value reaches a script as an environment
-variable. Each rule is run against a copy with one line changed and must
+A fifth rule reads every workflow file (`.yml` and `.yaml`): no `run:`
+script has a `${{ }}` expression written into it; a value reaches a script
+as an environment variable. It reads the files a line at a time, so it
+refuses outright two forms it cannot follow (a step with a script written
+as a flow mapping, and a script taken from an alias), and it does not see a
+double-quoted script that spells the dollar or the braces as an escape, or
+a `run` key written as a complex key. Each rule is run against a copy with one line changed and must
 refuse it.
 
 When this was written, `land.yml` and `hand-to-land.sh` had not run against
@@ -325,15 +329,16 @@ Two more changes landed later the same day, one by each verb.
   fix; the fix did not take part in its own landing.
 - **`release:start` went through `land.yml` for the first time** (#164, one
   line of wording in one app page). Release run 51363417312, landing run
-  51363692766. The label was added at 15:02:41Z; `claim` finished at
+  51363692766. The label was added at 15:02:40Z; `claim` finished at
   15:03:03Z, `staging` at 15:03:23Z, `production` at 15:03:47Z, and the
-  change was merged at 15:04:21Z as `6531b14`: 100 seconds from the word to
+  change was merged at 15:04:21Z as `6531b14`: 101 seconds from the word to
   `main`. The squash holds exactly the tree of the head, `ac1b9d2`. The PIR
   comment was posted and `release:started` was removed after the merge.
 - **`change/retarget.sh` ran on the forge for the first time** in that
-  landing. Nothing was stacked on the change, so it read the list once with
-  the workflow's token, found it empty, moved nothing and asked nothing
-  else.
+  landing. Nothing was stacked on the change. By the code, that is one read
+  of the list with the workflow's token and nothing else; the script prints
+  nothing in that case, so the run's log shows only that the landing went
+  on, which it would not have done had the read failed.
 - **The second identity still approved nothing.** `APPROVER_TOKEN` is still
   empty. Both changes were merged by the workflow's own token, and the
   second landing's log says `approval not recorded: no token`.

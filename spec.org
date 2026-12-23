@@ -1384,6 +1384,17 @@ the variable changes who presses the button and nothing about what was checked.
 
 * Workflows
 
+The listings in this document are skeletons, and some of them write a
+=${{ }}= expression straight into a =run:= script (for example
+=./targets/${{ vars.DEPLOY_TARGET }}/deploy.sh=). The workflow files no
+longer do: since 2026-12-23 a value reaches a script only as an environment
+variable set in the step's =env:=, and =gates/land-test.sh= (rule
+=expression-in-script=) refuses a workflow that writes one into a script.
+Where a listing and that rule disagree, the rule is the requirement and the
+listing shows only which value the step uses. The reason is in
+=docs/adr/0007-the-second-identity-acts-from-main.md=: text written into a
+script is read by the shell as part of the script.
+
 ** gate.yml -- the change authority
 
 The four check runs guard 2 looks for. Job names matter: =promote.yml= and
