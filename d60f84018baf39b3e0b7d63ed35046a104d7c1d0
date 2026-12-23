@@ -1,0 +1,11 @@
+Timeline
+- 2026-12-22: built as agent/release-hands-to-land (reviewed head ed31032) on top of #161.
+- 2026-12-23 03:04Z: after #161 landed as a squash, main was merged in with strategy ours (daf9d49): main's tree was already contained, git diff ed31032 daf9d49 is empty. Gates re-ran green on daf9d49.
+- 2026-12-23 03:06Z: first landing through land.yml. release run 51234359977 (job skip) handed to land run 51234397152, which read the forge, found the word and the live run, and merged at daf9d49. Merged by github-actions, approval NONE (APPROVER_TOKEN empty in the job). 46 s from label to merge.
+- Seen on GitHub for the first time here: a run's display_title is its run-name; base_ref_changed is an issue event (03:01:24Z, when the base was moved to main before the word).
+- Not yet seen: release:start through land.yml; a re-run attempt's job list.
+
+Reproduction
+- gmake land-selftest -> land-test: 106/106 (CI, gate-selftest job, on daf9d49)
+- grep -c 'secrets\.' .github/workflows/release.yml -> 0; land.yml names the one secret
+- git diff daf9d49 d60f840 -> empty
