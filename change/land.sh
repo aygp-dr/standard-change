@@ -396,8 +396,13 @@ still_asked
 # moved for a change it would refuse; its exit code and its words pass
 # through. Then the move, then every question again, and then it is run as
 # the second identity, where it asks its own questions once more, approves
-# and merges.
+# and merges. (--check reads the gates with the workflow's token and that
+# call reads them as the second identity. A read that fails only for the
+# second identity is then "gates not green", after the move.)
 ./change/unaffected.sh "$PR" "$HEAD" --check
 move_stacked
 still_asked
+# The move is made. unaffected.sh is told so, and the second identity neither
+# lists nor moves anything.
+export LAND_MOVED_STACKED=1
 as_second ./change/unaffected.sh "$PR" "$HEAD"

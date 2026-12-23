@@ -20,15 +20,25 @@
 # touched 49). change/land.sh reads that list, so such a pull request is
 # refused where the change beneath it would have been: release:start if that
 # change touched the process, release:skip if it touched the estate. Its
-# author merges <base> into it. The tree does not change, and the list is
-# then its own.
+# author merges <base> into it. That changes nothing of its own work (it
+# also brings in whatever else <base> has gained), and the list is then its
+# own.
+#
+# NOTHING STACKED, NOTHING ASKED. The list is read first. If it is empty,
+# which is nearly every landing, that one read is all this does: no other
+# question can stop a landing that has nothing stacked on it.
 #
 # WHAT IS LEFT ALONE, AND WHY IT DOES NOT STOP THE LANDING.
-# - <branch> is the default branch, or may not be deleted (a branch
-#   protection that does not allow deletions, or a ruleset's deletion rule):
-#   the merge does not delete it, so nothing based on it is closed and nothing
-#   is moved. Without this a pull request FROM main into a release branch
-#   would repoint every open pull request in the repository at that branch.
+# - <branch> may outlive the merge: it is the default branch, or the forge
+#   calls it protected, or a rule of type deletion applies to it. Then
+#   nothing based on it is moved. Without this a pull request FROM main into
+#   a release branch would repoint every open pull request in the repository
+#   at that branch. The three reads are ones any token that can read the
+#   repository can make (the default branch; branches/<branch>;
+#   rules/branches/<branch>). They err toward NOT moving: a protected branch
+#   that does allow deletion is treated as kept, its children are not moved,
+#   and the branch delete closes them, which is what happened to every
+#   stacked pull request before this script existed.
 # - A pull request whose head is <base>, in this repository: it can never be
 #   pointed at <base>. It is left, and the branch delete closes it.
 # - A pull request from another repository that the forge will not move: it
@@ -47,10 +57,25 @@
 # Prints one line for each thing it decided: "#N moved to <base>",
 # "#N left: <why>", or "nothing moved: <why>". What stops it goes to stderr.
 #
-# Exit: 0 everything stacked was moved or deliberately left; 1 the forge
-#       could not be read, a pull request of this repository could not be
-#       moved (it says which, and what the forge said), or more were stacked
-#       than RETARGET_ROUNDS lists of RETARGET_LIMIT could move; 2 usage.
+# LIMITS.
+# - The three reads about the branch were tried against the forge with an
+#   admin's token (2026-12-23), not with a workflow's. If one of them is
+#   refused to the workflow's token, a landing WITH something stacked on it
+#   stops (exit 1) and a landing with nothing stacked is not affected. If
+#   one answers wrongly "not protected", children of a branch that survives
+#   are pointed at <base>; if wrongly "protected", they are left and closed.
+# - The list is read again after each round of moves. A pull request that
+#   was left stays in it; if such ones fill a whole list, whatever is behind
+#   them cannot be seen and this stops (exit 1). And someone who opens a new
+#   pull request on <branch> in time with each of RETARGET_ROUNDS lists can
+#   stop a landing that way: it then fails closed, with nothing merged.
+#
+# Exit: 0 nothing was stacked, or everything stacked was moved or
+#       deliberately left; 1 the forge could not be read, a pull request of
+#       this repository could not be moved (it says which, and what the
+#       forge said), a list was full of ones already dealt with, or more
+#       were stacked than RETARGET_ROUNDS lists of RETARGET_LIMIT could
+#       move; 2 usage.
 set -eu
 BRANCH="${1:-}"
 BASE="${2:-}"
@@ -66,39 +91,47 @@ tab=$(printf '\t')
 # A branch is not stacked on itself.
 [ "$BRANCH" != "$BASE" ] || exit 0
 
-# --- will the merge delete <branch> at all? -----------------------------------
-# One read: the default branch's name, and what protects this one. Read
-# against the forge 2026-12-23 for a branch under a ruleset, one under a
-# branch protection, one under neither, and one that does not exist.
-# shellcheck disable=SC2016  # $owner, $name and $ref are GraphQL's variables
-facts=$(gh api graphql -f owner="${R%%/*}" -f name="${R#*/}" -f ref="refs/heads/$BRANCH" -f query='
-  query($owner: String!, $name: String!, $ref: String!) {
-    repository(owner: $owner, name: $name) {
-      defaultBranchRef { name }
-      ref(qualifiedName: $ref) {
-        branchProtectionRule { allowsDeletions }
-        rules(first: 100) { nodes { type } }
-      }
-    }
-  }' --jq '.data.repository
-    | [.defaultBranchRef.name,
-       (.ref.branchProtectionRule.allowsDeletions | tostring),
-       ([.ref.rules.nodes[]?.type] | index("DELETION") != null | tostring)]
-    | @tsv') || {
-  echo "could not read whether a merge deletes $BRANCH" >&2
+# --- what is stacked on it ------------------------------------------------------
+# One line for each: number, whether it comes from another repository, and
+# the name of its head (last, so that nothing after it can shift).
+stacked_now() {
+  list=$(gh pr list --repo "$R" --base "$BRANCH" --state open --limit "$LIMIT" \
+    --json number,headRefName,isCrossRepository \
+    --jq '.[] | [.number, .isCrossRepository, .headRefName] | @tsv') || {
+    echo "could not list the pull requests stacked on $BRANCH" >&2
+    exit 1
+  }
+}
+stacked_now
+[ -n "$list" ] || exit 0
+
+# --- may <branch> outlive the merge? --------------------------------------------
+# Asked only now that something is stacked on it. Each answer is one value,
+# read by jq from one request.
+enc=$(jq -rn --arg b "$BRANCH" '$b | @uri')
+default=$(gh api "repos/$R" --jq .default_branch) || {
+  echo "could not read which branch of $R is the default" >&2
   exit 1
 }
-IFS="$tab" read -r default deletions ruled <<EOF
-$facts
-EOF
+protected=$(gh api "repos/$R/branches/$enc" --jq .protected) || {
+  echo "could not read whether $BRANCH is protected" >&2
+  exit 1
+}
+ruled=$(gh api "repos/$R/rules/branches/$enc?per_page=100" \
+  --jq '[.[] | select(.type == "deletion")] | length') || {
+  echo "could not read the rules that apply to $BRANCH" >&2
+  exit 1
+}
 kept=''
 if [ "$default" = "$BRANCH" ]; then
   kept="is the default branch"
-elif [ "$deletions" = false ] || [ "$ruled" = true ]; then
-  kept="may not be deleted"
+elif [ "$protected" != false ]; then
+  kept="is protected"
+elif [ "$ruled" != 0 ]; then
+  kept="is under a rule against deletion"
 fi
 if [ -n "$kept" ]; then
-  echo "nothing moved: $BRANCH $kept, so the merge leaves it and what is based on it"
+  echo "nothing moved: $BRANCH $kept, so the merge may leave it and what is based on it"
   exit 0
 fi
 
@@ -110,28 +143,32 @@ seen=' '
 stuck=''
 round=0
 while :; do
-  list=$(gh pr list --repo "$R" --base "$BRANCH" --state open --limit "$LIMIT" \
-    --json number,headRefName,isCrossRepository \
-    --jq '.[] | [.number, .headRefName, .isCrossRepository] | @tsv') || {
-    echo "could not list the pull requests stacked on $BRANCH" >&2
-    exit 1
-  }
   todo=''
-  while IFS="$tab" read -r n head cross; do
+  listed=0
+  while IFS="$tab" read -r n cross head; do
     [ -n "$n" ] || continue
+    listed=$((listed + 1))
     case "$seen" in *" $n "*) continue ;; esac
-    todo="$todo$n$tab$head$tab$cross
+    todo="$todo$n$tab$cross$tab$head
 "
   done <<EOF
 $list
 EOF
-  [ -n "$todo" ] || break
+  if [ -z "$todo" ]; then
+    # A list that is full of what was already dealt with hides what is
+    # behind it.
+    if [ "$listed" -ge "$LIMIT" ]; then
+      echo "could not see past the $listed pull requests already dealt with on $BRANCH: the list is full, and more may be stacked behind them" >&2
+      exit 1
+    fi
+    break
+  fi
   round=$((round + 1))
   if [ "$round" -gt "$ROUNDS" ]; then
     echo "pull requests are still stacked on $BRANCH after $ROUNDS lists of $LIMIT were dealt with" >&2
     exit 1
   fi
-  while IFS="$tab" read -r n head cross; do
+  while IFS="$tab" read -r n cross head; do
     [ -n "$n" ] || continue
     seen="$seen$n "
     if [ "$cross" = false ] && [ "$head" = "$BASE" ]; then
@@ -151,6 +188,7 @@ EOF
 $todo
 EOF
   [ -z "$stuck" ] || break
+  stacked_now
 done
 if [ -n "$stuck" ]; then
   printf '%s' "$stuck" >&2

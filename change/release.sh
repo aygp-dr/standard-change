@@ -48,9 +48,11 @@ $(printf '%s\n' "$stacked" | sed 's/^/- /')"
     fi
     if [ -n "$stacked" ]; then
       printf '%s\n' "$stacked"
+      # The moves are made. Failing to say so must not stop the merge.
       gh pr comment "$pr" --repo "$repo" --body "What is stacked on this change, ahead of the merge:
 
-$(printf '%s\n' "$stacked" | sed 's/^/- /')"
+$(printf '%s\n' "$stacked" | sed 's/^/- /')" >/dev/null 2>&1 ||
+        echo "could not comment on #$pr; what was moved is in the lines above" >&2
     fi
   fi
   gh pr merge "$pr" --repo "$repo" --squash --delete-branch

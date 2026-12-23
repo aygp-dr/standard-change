@@ -186,6 +186,12 @@ $(printf '%s\n' "$stacked" | sed 's/^/- /')" >/dev/null 2>&1 || true
       fi
     else
       stuck="$stacked"
+      # What was moved before it stopped goes on the change, as it does for
+      # a landing in Actions: a second attempt finds those already moved and
+      # says nothing of them.
+      gh pr comment "$pr" --repo "$R" --body "Not merged: what is stacked on this change could not be made ready for the merge, which deletes this branch and closes whatever is still based on it.
+
+$(printf '%s\n' "$stacked" | sed 's/^/- /')" >/dev/null 2>&1 || true
     fi
   fi
   if [ -n "$stuck" ]; then

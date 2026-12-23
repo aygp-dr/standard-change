@@ -34,6 +34,15 @@ answer() {
   fi
 }
 
+# repo: what the fixture says of the repository's branches, or nothing.
+repo() { if [ -f "$FIX/repo.json" ]; then cat "$FIX/repo.json"; else echo '{}'; fi; }
+# asked <default|branch|rules>: note the read, and refuse it if the fixture
+# says that read is refused.
+asked() {
+  printf '%s [as:%s]\n' "$*" "${GH_TOKEN:-none}" >> "$FIX/reads"
+  if [ -f "$FIX/repo-unreadable-$1" ]; then echo "gh stub: HTTP 403" >&2; exit 1; fi
+}
+
 case "${1:-}" in
   pr)
     case "${2:-}" in
@@ -49,8 +58,9 @@ case "${1:-}" in
       # by state (open unless told otherwise; `all` is every state), leaves
       # out what has since been moved, and stops at the limit (30, gh's own,
       # if none is given). A fixture with a file named stacked-unreadable
-      # refuses the request.
-      list)    if [ -f "$FIX/stacked-unreadable" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
+      # refuses the request. The read is noted in the fixture's `reads`.
+      list)    printf 'list [as:%s]\n' "${GH_TOKEN:-none}" >> "$FIX/reads"
+               if [ -f "$FIX/stacked-unreadable" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
                base=''; state=open; limit=30; prev=''
                for a in "$@"; do
                  case "$prev" in
@@ -104,25 +114,23 @@ case "${1:-}" in
     if [ -f "$FIX/dispatch-refused" ]; then echo "gh stub: HTTP 404" >&2; exit 1; fi ;;
   api)
     case "${2:-}" in
-      # `gh api graphql`: one question is asked this way, by change/retarget.sh:
-      # which branch is the default, and may the branch named in ref= be
-      # deleted. repo.json is {default, classic: [branch...], ruleset:
-      # [branch...]}: branches under a branch protection that does not allow
-      # deletions, and under a ruleset's deletion rule. No such file: main is
-      # the default and nothing else is protected. A fixture with a file named
-      # repo-unreadable refuses the request.
-      graphql)
-               if [ -f "$FIX/repo-unreadable" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
-               ref=''
-               for a in "$@"; do
-                 case "$a" in ref=refs/heads/*) ref="${a#ref=refs/heads/}" ;; esac
-               done
-               if [ -f "$FIX/repo.json" ]; then cat "$FIX/repo.json"; else echo '{}'; fi \
-                 | jq --arg b "$ref" '{data: {repository: {
-                       defaultBranchRef: {name: (.default // "main")},
-                       ref: {
-                         branchProtectionRule: (if ((.classic // []) | index($b)) then {allowsDeletions: false} else null end),
-                         rules: {nodes: (if ((.ruleset // []) | index($b)) then [{type: "NON_FAST_FORWARD"}, {type: "DELETION"}] else [] end)}}}}}' \
+      # WHAT change/retarget.sh ASKS ABOUT A BRANCH, three reads any reader may
+      # make: the repository (its default branch), the branch (is it
+      # protected) and the rules that apply to the branch (is one of them
+      # `deletion`). repo.json is {default, protected: [branch...], deletion:
+      # [branch...]}. No such file: main is the default and nothing is
+      # protected or ruled. A fixture with a file named repo-unreadable-default,
+      # -branch or -rules refuses that read. Each is noted in the fixture's
+      # `reads`, with the token, so a test can say a question was NOT asked.
+      repos/*/*/rules/branches/*)
+               asked rules
+               b=$(printf '%s' "${2#repos/*/*/rules/branches/}" | sed 's/?.*//; s/%2F/\//g')
+               repo | jq --arg b "$b" '[{type: "non_fast_forward"}] + (if ((.deletion // []) | index($b)) then [{type: "deletion"}] else [] end)' \
+                 | jq -r "$filter" ;;
+      repos/*/*/branches/*)
+               asked branch
+               b=$(printf '%s' "${2#repos/*/*/branches/}" | sed 's/?.*//; s/%2F/\//g')
+               repo | jq --arg b "$b" '{name: $b, protected: (((.protected // []) | index($b)) != null)}' \
                  | jq -r "$filter" ;;
       */actions/workflows/*/runs*) answer land-runs ;;
       */actions/runs/*/jobs*) answer jobs ;;
@@ -146,6 +154,9 @@ case "${1:-}" in
       */reviews*)   [ -f "$FIX/reviews.json" ] || exit 1
                     jq -r "$filter" "$FIX/reviews.json" ;;
       *comments*)   jq -r "$filter" "$FIX/comments.json" ;;
+      repos/*/*/*)  echo "gh stub: unhandled api path '$2'" >&2; exit 1 ;;
+      repos/*/*)    asked default
+                    repo | jq '{default_branch: (.default // "main")}' | jq -r "$filter" ;;
       *)            echo "gh stub: unhandled api path '$2'" >&2; exit 1 ;;
     esac ;;
   *) echo "gh stub: unhandled '$1'" >&2; exit 1 ;;
