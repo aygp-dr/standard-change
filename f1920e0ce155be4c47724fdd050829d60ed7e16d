@@ -1,0 +1,10 @@
+Timeline
+- 2026-12-23: 25 expressions on 22 script lines in seven workflows moved to step env or runner variables; rule expression-in-script added to gates/land-test.sh. An independent read-only review found nothing of medium severity or above; its lows were eight script shapes the rule missed (four now caught, two refused, two documented as limits) and a CRLF case that passed for the wrong reason (rewritten, confirmed by mutation).
+- 2026-12-23 18:04:27Z release:skip added (owner's decision, hq 20261223-110537-71978, A); release run 51402002672 (skip: success), land run 51402054583; merged 18:05:13Z as f1920e0 by github-actions with no approval (APPROVER_TOKEN is empty: "approval refused"). Tree identical to the reviewed head 2052ca3.
+- Wrong before the landing: the ask said the merge would start main-moved and trunk-audit. It did not. A merge by the workflow's own token starts no other workflow (ADR 0006, Consequences); both last ran on 2026-12-15 (189ef0a). Their changed steps have still not run.
+
+Reproduction
+- sh gates/land-test.sh on main at f1920e0 -> land-test: 194/194 cases, 0 failure(s)
+- git diff --quiet 2052ca3 f1920e0 -> exit 0
+- gh run list --workflow main-moved.yml --limit 1 -> 49627375127, push, 2026-12-15T19:27:13Z, 189ef0a (same for trunk-audit.yml: 49627375147)
+- Not run: the changed steps of trunk-audit, main-moved, deploy-staging, deploy-production, promote, merge-on-healthy; labeller's withdraw step.
