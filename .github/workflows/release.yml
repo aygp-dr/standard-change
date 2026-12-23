@@ -10,11 +10,11 @@ name: release
 # writes none of its observation labels. The GitHub environments staging and
 # production record each run.
 #
-# TOKENS. With the APPROVER_TOKEN secret (the second identity's token), the
-# approval is recorded and the merge is made by that identity, so main-moved
-# and trunk-audit run on the new main. Without it, the merge is made by
-# github-actions, the approval is recorded as refused, and pushes made with
-# the default token do not trigger other workflows.
+# TOKENS. This workflow holds none but its own. It is started by a pull
+# request's label event, so the file that runs is the pull request's copy, and
+# a secret named here is a secret any branch can read. The approval and the
+# merge belong to the second identity: both are handed to land.yml, which runs
+# on main and checks the forge's record before it acts (ADR 0007).
 on:
   pull_request:
     types: [labeled]
@@ -40,29 +40,26 @@ jobs:
   skip:
     if: github.event.label.name == 'release:skip'
     runs-on: ubuntu-latest
-    # unaffected.sh: reads the check runs, comments, merges and deletes the branch.
-    permissions: {contents: write, pull-requests: write, checks: read}
+    # Starts land.yml on main and reads its result; nothing else.
+    permissions: {contents: read, actions: write}
     concurrency: {group: "release-skip-${{ github.event.pull_request.number }}", cancel-in-progress: true}
     env:
-      GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
-      APPROVER_TOKEN: ${{ secrets.APPROVER_TOKEN }}
+      GH_TOKEN: ${{ github.token }}
     steps:
-      # The credential stays in this checkout: unaffected.sh runs `git fetch
-      # origin` when the forge reports no gates on the head.
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: {ref: main, persist-credentials: true}
-      # unaffected.sh exits 4 while the gates are still running on the head.
-      # The scheduler retried that every tick; here the job retries, for up to
-      # 30 minutes, then fails and says so.
-      - name: merge once the gates are green (change/unaffected.sh)
+      # land.yml lands only a change to main (change/land.sh). Say so here,
+      # where the person is looking, instead of failing over there.
+      - name: a change to main
         run: |
-          i=0
-          while :; do
-            rc=0; ./change/unaffected.sh "$PR" || rc=$?
-            [ "$rc" = 4 ] || exit "$rc"
-            i=$((i + 1)); [ "$i" -lt 90 ] || { echo "::error::gates not green on $HEAD after 30 minutes"; exit 4; }
-            sleep 20
-          done
+          [ "$BASE" = main ] && exit 0
+          echo "::error::#$PR is a change to '$BASE', not to main; release:skip lands only a change to main"
+          exit 6
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {ref: main, persist-credentials: false}
+      # land.yml waits up to 30 minutes for the gates to report on the head,
+      # then change/unaffected.sh judges them once, approves and merges. This
+      # job is red if that run was refused.
+      - name: hand release:skip to land.yml on main
+        run: ./change/hand-to-land.sh skip "$PR" "$HEAD"
 
   end:
     if: github.event.label.name == 'release:end'
@@ -71,7 +68,7 @@ jobs:
     # and releases the lock recorded in the estate issue.
     permissions: {contents: read, pull-requests: write, issues: write, deployments: write}
     env:
-      GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: {ref: main, persist-credentials: false}
@@ -98,6 +95,15 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
+      # land.yml lands only a change to main (change/land.sh). Refused here,
+      # before the verb is consumed and before two estates are run for a
+      # change that could not land.
+      - name: a change to main
+        run: |
+          [ "$BASE" = main ] && exit 0
+          gh pr comment "$PR" --body "Refused: this is a change to \`$BASE\`, not to \`main\`. Only a change to \`main\` is released here. When its base has merged and this points at \`main\`, say \`release:start\` again."
+          gh pr edit "$PR" --remove-label release:start >/dev/null
+          exit 6
       # The credential stays in this checkout: guard 0 below runs `git fetch
       # origin`.
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
@@ -156,54 +162,42 @@ jobs:
   production:
     needs: staging
     runs-on: ubuntu-latest
-    # The merge and branch delete, the label and the PIR comment. deployments:
-    # write is carried over unchanged because the job names an environment.
-    permissions: {contents: write, pull-requests: write, deployments: write}
+    # No step here calls the API: this job runs the pull request's code, and
+    # holds nothing worth taking. deployments: write is carried over unchanged
+    # because the job names an environment.
+    permissions: {contents: read, deployments: write}
     environment: production
-    env:
-      GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
-      APPROVER_TOKEN: ${{ secrets.APPROVER_TOKEN }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: {ref: "${{ github.event.pull_request.head.sha }}", persist-credentials: false}
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with: {node-version: '22'}
       - run: ./change/ephemeral.sh production
-      - name: approve, merge this head, post the PIR
-        run: |
-          if [ -n "${APPROVER_TOKEN:-}" ] && GH_TOKEN="$APPROVER_TOKEN" gh pr review "$PR" --approve \
-               --body "Approved by the second identity under its standing delegation: gates green, staging and production (ephemeral, in Actions) healthy on \`${HEAD::7}\`." >/dev/null 2>&1; then
-            approval="aygp-dr, under its standing delegation"
-          else
-            approval="NONE: no APPROVER_TOKEN secret, or the second identity was refused"
-          fi
-          # --match-head-commit: merge THE head that was deployed, or nothing.
-          gh pr merge "$PR" --squash --delete-branch --match-head-commit "$HEAD"
-          gh pr edit "$PR" --remove-label release:started >/dev/null 2>&1 || true
-          run="$GITHUB_SERVER_URL/$GH_REPO/actions/runs/$GITHUB_RUN_ID"
-          {
-            echo "## Post-implementation review: released in Actions"
-            echo
-            echo "| | |"
-            echo "|---|---|"
-            echo "| build | \`${HEAD::7}\` |"
-            echo "| staging | ephemeral, in the runner: smoke and health green |"
-            echo "| production | ephemeral, in the runner: smoke and health green |"
-            echo "| approval | $approval |"
-            echo "| run | $run |"
-            echo
-            echo "The estates existed for one job each. They show this build starts, serves and crawls clean; they are not observations of the host estate. The merge is the record."
-          } > "$RUNNER_TEMP/pir.md"
-          gh pr comment "$PR" --body-file "$RUNNER_TEMP/pir.md"
+
+  # The approval, the merge and the PIR are the second identity's, and happen
+  # on main. This job only asks, with the run and attempt that vouch, and is
+  # red if land.yml refused: change/land.sh reads this run's jobs from the
+  # forge, so claim, staging and production must already have succeeded.
+  land:
+    needs: production
+    runs-on: ubuntu-latest
+    permissions: {contents: read, actions: write}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {ref: main, persist-credentials: false}
+      - name: hand the release to land.yml on main
+        run: ./change/hand-to-land.sh start "$PR" "$HEAD"
 
   failed:
-    needs: [claim, staging, production]
+    needs: [claim, staging, production, land]
     if: failure() && github.event.label.name == 'release:start'
     runs-on: ubuntu-latest
     # abort.sh, as in `end`.
     permissions: {contents: read, pull-requests: write, issues: write, deployments: write}
     env:
-      GH_TOKEN: ${{ secrets.APPROVER_TOKEN || github.token }}
+      GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with: {ref: main, persist-credentials: false}

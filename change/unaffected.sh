@@ -94,9 +94,10 @@ fi
 # approving its own PR, and the change merged with no review and nothing on
 # the ticket saying so. It still does not block -- release:skip is a person's
 # intent and the gates are the check -- but the PIR now says what happened.
-# In Actions there is no keychain: the second identity's token comes from the
-# APPROVER_TOKEN secret (release.yml). Unset there, the approval is refused
-# and the PIR says so; the merge still happens, as it does here on a refusal.
+# In Actions there is no keychain: the second identity's token is handed in
+# as APPROVER_TOKEN by land.yml, the one workflow that holds it (ADR 0007).
+# Unset there, the approval is refused and the PIR says so; the merge still
+# happens, as it does here on a refusal.
 approver_token="${APPROVER_TOKEN:-$(gh auth token --user aygp-dr 2>/dev/null || true)}"
 if approve_err=$(GH_TOKEN="$approver_token" gh pr review "$PR" --repo "$R" --approve \
      --body "Approved by the second identity under its standing delegation: \`release:skip\`, no \`app:*\` from the labeller, gates green on \`$sha\`. No deployment is owed." 2>&1 >/dev/null); then
