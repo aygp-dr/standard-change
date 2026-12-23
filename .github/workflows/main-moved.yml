@@ -21,7 +21,7 @@ jobs:
                 gh pr edit "$pr" --remove-label staging:passed \
                                  --remove-label deploy:production \
                                  --remove-label deploy:staging
-                gh pr comment "$pr" --body "\`main\` moved (${{ github.sha }}). Your staging pass described a tree that no longer composes with main, so it has been withdrawn along with the staging claim. Rebase onto \`main\` and re-add \`deploy:staging\`."
+                gh pr comment "$pr" --body "\`main\` moved ($GITHUB_SHA). Your staging pass described a tree that no longer composes with main, so it has been withdrawn along with the staging claim. Rebase onto \`main\` and re-add \`deploy:staging\`."
                 ;;
             esac
           done

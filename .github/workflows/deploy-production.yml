@@ -22,9 +22,10 @@ jobs:
       # the staging:passed label, so the emergency path never reaches it; without
       # this step guard 2 has exactly the bypass the spec says it does not have.
       - name: require gates green on head SHA
+        env: {HEAD_SHA: "${{ github.event.pull_request.head.sha }}"}
         run: |
-          sha="${{ github.event.pull_request.head.sha }}"
-          runs=$(gh api "repos/${{ github.repository }}/commits/$sha/check-runs")
+          sha="$HEAD_SHA"
+          runs=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/check-runs")
           bad=$(echo "$runs" | jq '[.check_runs[]
                  | select(.name|test("^(gate-selftest|lint|test|e2e)"))
                  | select(.conclusion != "success")] | length')
@@ -40,18 +41,22 @@ jobs:
           echo "$labels" | jq -e 'index("staging:passed")' >/dev/null && exit 0
           echo "$labels" | jq -e 'index("itil:emergency")' >/dev/null || {
             echo "::error::no staging:passed on head SHA and not itil:emergency"; exit 1; }
-          gh api "repos/${{ github.repository }}/pulls/$PR/reviews" \
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR/reviews" \
             --jq '[.[]|select(.state=="APPROVED")]|length' | grep -qv '^0$' || {
             echo "::error::itil:emergency requires an approving review"; exit 1; }
       - run: ./gates/preflight.sh production
       - run: ./change/lock.sh acquire "$PR" production
-      - run: ./targets/${{ vars.DEPLOY_TARGET }}/deploy.sh production "$(./change/groups.sh "$PR")"
+      - env: {DEPLOY_TARGET: "${{ vars.DEPLOY_TARGET }}"}
+        run: ./targets/"$DEPLOY_TARGET"/deploy.sh production "$(./change/groups.sh "$PR")"
       - name: health check
-        run: ./gates/health.sh "${{ vars.PRODUCTION_URL }}" "${{ github.event.pull_request.head.sha }}"
+        env: {PRODUCTION_URL: "${{ vars.PRODUCTION_URL }}", HEAD_SHA: "${{ github.event.pull_request.head.sha }}"}
+        run: ./gates/health.sh "$PRODUCTION_URL" "$HEAD_SHA"
       - if: failure()
-        run: ./targets/${{ vars.DEPLOY_TARGET }}/rollback.sh production
+        env: {DEPLOY_TARGET: "${{ vars.DEPLOY_TARGET }}"}
+        run: ./targets/"$DEPLOY_TARGET"/rollback.sh production
       - if: always()
-        run: ./change/pir.sh "$PR" "${{ job.status }}"
+        env: {JOB_STATUS: "${{ job.status }}"}
+        run: ./change/pir.sh "$PR" "$JOB_STATUS"
       - if: success()
         run: |
           gh pr edit "$PR" --add-label production:healthy --add-label deployed:production

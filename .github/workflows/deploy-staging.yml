@@ -25,7 +25,8 @@ jobs:
       - run: ./change/lock.sh acquire "$PR" staging
       - run: gh pr edit "$PR" --add-label staging:in-progress
       - run: ./change/schedule.sh block "$PR" "$(./change/groups.sh "$PR")" 30
-      - run: ./targets/${{ vars.DEPLOY_TARGET }}/deploy.sh staging "$(./change/groups.sh "$PR")"
+      - env: {DEPLOY_TARGET: "${{ vars.DEPLOY_TARGET }}"}
+        run: ./targets/"$DEPLOY_TARGET"/deploy.sh staging "$(./change/groups.sh "$PR")"
       - name: authorizing e2e run
         run: ROUTER_URL="$(cat .slot-url)" ./gates/e2e.sh $(./change/groups.sh "$PR")
       # NO VERDICT LABEL FROM THIS WORKFLOW. staging:passed and staging:failed are
@@ -38,7 +39,8 @@ jobs:
       - if: always()
         run: gh pr edit "$PR" --remove-label staging:in-progress || true
       - if: always()
+        env: {JOB_STATUS: "${{ job.status }}"}
         # a run refused before it booked has no event to close
-        run: '[ -f .change-event-id ] && ./change/schedule.sh close "$(cat .change-event-id)" "${{ job.status }}" || echo "no window was booked; nothing to close"'
+        run: '[ -f .change-event-id ] && ./change/schedule.sh close "$(cat .change-event-id)" "$JOB_STATUS" || echo "no window was booked; nothing to close"'
       - if: always()
         run: ./change/lock.sh release
