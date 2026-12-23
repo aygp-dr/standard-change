@@ -1,0 +1,10 @@
+Timeline
+- 2026-12-22: #160's merge deleted its branch and GitHub closed #161, which was stacked on it (base_ref_deleted, closed), instead of pointing it at main. Repaired by hand.
+- 2026-12-22/23: change/retarget.sh written; three independent review passes. Pass 1: landing from main repointed everything; an unmovable child blocked the landing. Pass 2: the branch-protection read needed admin; moved to three REST reads any reader can make, and the list is read first. Pass 3: nothing of medium severity or above; an empty pull-request word was accepted by unaffected.sh (fixed).
+- 2026-12-23 14:55:13Z release:skip added (owner's decision, hq 20261223-002435-34956, A); release run 51361833183, land run 51361874137; merged 14:55:50Z as b3a3a5e by github-actions with no approval (APPROVER_TOKEN is empty). Tree identical to the reviewed head 28f6db8.
+- This landing ran main's land.sh from before this change, so retarget.sh has not yet run on GitHub.
+
+Reproduction
+- sh gates/land-test.sh -> 174/174; sh gates/land-test.sh --selftest -> all 174 failed; the harness can fail
+- git diff --quiet 28f6db8 b3a3a5e -> exit 0
+- Not run: retarget.sh against GitHub with any token; its three branch reads with a workflow token; release.sh and settle.sh with the new call.
