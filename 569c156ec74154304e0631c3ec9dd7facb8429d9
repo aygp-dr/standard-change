@@ -1,0 +1,12 @@
+Timeline
+- 2026-12-23: third independent read-only pass on #163 at e0d3666: nothing of medium severity or above. Two lows and a nit fixed here.
+- Low 1 (regression from the --check parsing): './change/unaffected.sh ""' ran through to approve and merge against the stub; against the forge an empty selector resolves to the checked-out branch's pull request. Now usage, exit 2, for an empty or non-numeric word.
+- Low 2: 'protected' is true of every branch under a ruleset that covers all branches (seen on a public repository whose only rule asks for a review). Behaviour unchanged (nothing moved, the old outcome); the header and ADR now say how wide it is.
+- Nit: with the branch name put in the path unencoded the suite still passed 171/171. The stub now drops what follows a raw #, and one case uses a branch named feat/a#b.
+- First run of the new case failed for a fixture reason (the run's head_branch still said feat/thing); fixed in the row.
+
+Reproduction
+- sh gates/land-test.sh -> land-test: 174/174 cases, 0 failure(s)
+- sh gates/land-test.sh --selftest -> asked for another outcome on all 174 rows, and all 174 failed
+- numeric check removed (throwaway copy) -> 172/174: the two new usage cases fail
+- @uri removed (throwaway copy) -> 173/174: 'its branch is protected and its name needs encoding in a URL' fails (#43 moved)
