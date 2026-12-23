@@ -253,10 +253,12 @@ order: the workflow grants (`6f3636c`), step 1 (`0e82267`) and step 2
   - **What is not moved.** Nothing, if the landing branch may outlive the
     merge: it is the default branch, or the forge calls it protected, or a
     rule of type `deletion` applies to it. Three reads that any token with
-    read access can make answer that, and they err toward not moving: the
-    children of a protected branch that does allow deletion are left, and
-    the branch delete closes them, as it closed every stacked pull request
-    before this. A pull request from `main` into the landing branch can
+    read access can make answer that, and they err toward not moving, widely:
+    the forge calls a branch protected when any rule covers it, so under a
+    ruleset that covers every branch nothing would ever be moved. Such
+    children are left, and the branch delete closes them, as it closed
+    every stacked pull request before this. This repository has no
+    rulesets today. A pull request from `main` into the landing branch can
     never be pointed at `main`; it is named and left, and the branch delete
     closes it. So is a pull request from another repository that the forge
     will not move: anyone can open one here, and it must not be able to stop
