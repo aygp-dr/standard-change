@@ -1,0 +1,15 @@
+Timeline
+- 2026-12-23 02:13Z: #160 landed by release:skip; its merge (gh pr merge --squash --delete-branch, workflow token) deleted the branch and the forge closed #161, based on that branch (events base_ref_deleted, closed). Restored by hand: base pushed back, reopened, base set to main, branch deleted.
+- First idea, dropping --delete-branch, was not taken: the repository deletes head branches on merge as a setting, so what happens to a stacked pull request would still be the forge's choice. Moving the stacked pull requests before the merge is something the script decides.
+- The move sits before the approval in land.sh and unaffected.sh, so a refused move leaves nothing approved.
+- First full run after the change: 116/116. A one-line 'echo ...; exit 1' in unaffected.sh was then reshaped for shfmt; the later runs below used the reshaped file.
+- The local suite took about four minutes a run here; the box was busy (1-minute load 10 to 15 from other work), runs at nice 10.
+
+Reproduction
+- ./gates/land-test.sh -> land-test: 116/116 cases, 0 failure(s)
+- ./gates/land-test.sh --selftest -> asked for another outcome on all 116 rows, and all 116 failed
+- ./gates/observation-test.sh -> 15/15; --selftest -> the suite detects #16 and an unpinned reporter
+- the call removed from land.sh (if ! moved=$(true)) -> 111/116: the three start cases with something stacked fail with 'was not pointed at main before the merge', and 'cannot be moved' and 'cannot be listed' land instead of stopping
+- the call removed from unaffected.sh -> 112/116: the same for skip (one stacked; cannot be moved; cannot be listed) and for unaffected.sh called alone
+- shellcheck -S warning on the seven touched scripts: clean; gates/shellcheck.sh 6 findings, gates/shfmt.sh 47 unformatted, both as on main
+- not run: change/retarget.sh against GitHub; release.sh and settle.sh with the new call (no fixture)
