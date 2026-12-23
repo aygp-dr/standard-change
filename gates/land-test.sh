@@ -16,11 +16,22 @@
 # land it. Every other case is that state with one fact changed, and the
 # change is written in the table below as a jq program over
 #
-#   {pr, events, run, jobs, files, checks, collaborators, env: {ref, token}}
+#   {pr, events, run, jobs, files, checks, collaborators, stacked,
+#    env: {ref, token, retarget}}
 #
 # so a case differs from the one that lands in exactly what its row says. A
 # refusal counts only if it gives the reason the row names: a case refused
 # for some other reason has not tested its own.
+#
+# `stacked` is the open pull requests based on some branch of the repository,
+# as [{number, baseRefName}]; in the base there are none. A landing deletes
+# the change's branch, and the forge closes a pull request whose base branch
+# is deleted, so what is stacked on the change must be pointed at main BEFORE
+# the merge (change/retarget.sh). Every case that lands is also asked: was
+# each pull request stacked on this branch moved before the merge, was nothing
+# else moved, and does the review comment say so, or say nothing when nothing
+# was stacked? env.retarget makes the forge refuse the move ("refused") or
+# the list ("unlisted").
 #
 # Three outcomes are told apart, by exit code and by what was written to the
 # forge and with whose token (the stub records it):
@@ -125,6 +136,15 @@ skip~touches an app, a person said labeler:skip, then a workflow did~refused~tou
 skip~touches an app, and no label says so~refused~touches the deployable estate~.files += [{filename: "apps/plp/src/server.js"}] | .pr.changedFiles = 3
 skip~touches an app, and a bot that may write said labeler:skip~refused~touches the deployable estate~.files += [{filename: "shared/oneui.js"}] | .pr.changedFiles = 3 | .pr.labels += [{name: "labeler:skip"}] | .collaborators["some-app[bot]"] = "write" | .events += [{event: "labeled", label: {name: "labeler:skip"}, actor: {login: "some-app[bot]", type: "Bot"}, created_at: "2026-12-01T09:59:00Z"}]
 skip~touches an app, and a reader said labeler:skip~refused~touches the deployable estate~.files += [{filename: "shared/oneui.js"}] | .pr.changedFiles = 3 | .pr.labels += [{name: "labeler:skip"}] | .events += [{event: "labeled", label: {name: "labeler:skip"}, actor: {login: "a-reader", type: "User"}, created_at: "2026-12-01T09:59:00Z"}]
+start~a pull request is stacked on it~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}]
+skip~a pull request is stacked on it~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}]
+start~two are stacked on it, and one on another branch~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}, {number: 44, baseRefName: "feat/thing"}, {number: 45, baseRefName: "feat/other"}]
+skip~one is stacked on another branch, none on this~landed~~.stacked = [{number: 45, baseRefName: "feat/other"}]
+start~stacked on it, and no token for the second identity~unapproved~~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .env.token = ""
+start~what is stacked on it cannot be moved~refused~could not move #43~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .env.retarget = "refused"
+skip~what is stacked on it cannot be moved~refused~could not move #43~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .env.retarget = "refused"
+start~what is stacked on it cannot be listed~refused~could not list~.env.retarget = "unlisted"
+skip~what is stacked on it cannot be listed~refused~could not list~.env.retarget = "unlisted"
 TABLE
 
 fails=0
@@ -144,11 +164,48 @@ build() {
     --slurpfile files "$BASE/$files" --slurpfile checks "$BASE/check-runs.json" \
     --slurpfile collaborators "$BASE/collaborators.json" \
     "{pr: \$pr[0], events: \$events[0], run: \$run[0], jobs: \$jobs[0], files: \$files[0],
-      checks: \$checks[0], collaborators: \$collaborators[0],
-      env: {ref: \"refs/heads/main\", token: \"second-token\"}} | ($3)" >"$1/all.json"
-  for pair in pr:pr events:events run:run jobs:jobs files:files checks:check-runs collaborators:collaborators; do
+      checks: \$checks[0], collaborators: \$collaborators[0], stacked: [],
+      env: {ref: \"refs/heads/main\", token: \"second-token\", retarget: \"\"}} | ($3)" >"$1/all.json"
+  for pair in pr:pr events:events run:run jobs:jobs files:files checks:check-runs collaborators:collaborators stacked:stacked; do
     jq ".${pair%%:*}" "$1/all.json" >"$1/${pair#*:}.json"
   done
+  case "$(jq -r .env.retarget "$1/all.json")" in
+    refused) : >"$1/retarget-refused" ;;
+    unlisted) : >"$1/stacked-unreadable" ;;
+  esac
+}
+
+# moves <dir>: ok, or what is wrong with the moves a landing recorded. Each
+# pull request stacked on the change's branch is pointed at main on a line
+# BEFORE the merge, nothing else has its base changed, and the review comment
+# names what was moved, or does not mention stacking when nothing was.
+moves() {
+  w="$1/writes"
+  branch=$(jq -r .pr.headRefName "$1/all.json")
+  merge_at=$(grep -n '^pr merge 42 ' "$w" | head -1 | cut -d: -f1)
+  want=0
+  for k in $(jq -r --arg b "$branch" '.stacked[] | select(.baseRefName == $b) | .number' "$1/all.json"); do
+    want=$((want + 1))
+    at=$(grep -n "^pr edit $k .*--base main " "$w" | head -1 | cut -d: -f1)
+    if [ -z "$at" ] || [ "$at" -ge "${merge_at:-0}" ]; then
+      echo "#$k is stacked on the change and was not pointed at main before the merge"
+      return
+    fi
+    if ! grep -q "^| stacked on this | .*#$k.* moved to \`main\` |\$" "$w"; then
+      echo "the review comment does not say #$k was moved"
+      return
+    fi
+  done
+  moved=$(grep -c '^pr edit .*--base ' "$w" || true)
+  if [ "$moved" != "$want" ]; then
+    echo "$moved pull requests had their base changed, and $want are stacked on the change"
+    return
+  fi
+  if [ "$want" = 0 ] && grep -q 'stacked on this' "$w"; then
+    echo "the review comment speaks of stacking, and nothing was stacked"
+    return
+  fi
+  echo ok
 }
 
 # outcome <dir> <exit code>: landed, unapproved, refused, or what was seen.
@@ -207,6 +264,7 @@ while IFS='~' read -r verb name want reason change <&3; do
   if [ "$got" = refused ] && [ -n "$reason" ]; then
     printf '%s' "$out" | grep -qF -- "$reason" || why="refused, but not for '$reason'"
   fi
+  case "$got" in landed | unapproved) why=$(moves "$fx") ;; esac
   report "$verb" "$name" "$want" "$got" "$why" "$out"
 done 3<"$WORK/cases"
 
@@ -293,6 +351,8 @@ direct "unaffected.sh alone: no gates on the forge" "not re-run in Actions" '.ch
 direct "unaffected.sh alone: not at the head expected" "the head moved" . 42 "$OTHER"
 direct "unaffected.sh alone: a label that only contains the name" "no release:skip" \
   '.pr.labels |= map(if .name == "release:skip" then .name = "x release:skip y" else . end)' 42
+direct "unaffected.sh alone: what is stacked on it cannot be moved" "could not move #43" \
+  '.stacked = [{number: 43, baseRefName: "feat/thing"}] | .env.retarget = "refused"' 42
 
 # change/hand-to-land.sh: what the release run concludes from what it finds
 # on main, look after look. Each argument after the reason is what one look

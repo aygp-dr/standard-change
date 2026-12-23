@@ -27,6 +27,22 @@ if [ -z "$emergency" ]; then
 fi
 
 if [ "${AUTO_MERGE:-1}" = "1" ]; then
+  # What is stacked on the change is pointed at its base before the merge
+  # deletes the branch: a pull request whose base branch is deleted is closed
+  # (change/retarget.sh; #161, 2026-12-23). A head in another repository has
+  # no branch here to be stacked on. If the forge will not make the move,
+  # nothing is merged and the berth is held.
+  stack=$(gh pr view "$pr" --repo "$repo" --json headRefName,baseRefName,isCrossRepository \
+    -q 'if .isCrossRepository then "" else "\(.headRefName) \(.baseRefName)" end')
+  if [ -n "$stack" ]; then
+    # shellcheck disable=SC2086  # two words: the branch, and the base it lands on
+    if ! moved=$(./change/retarget.sh $stack 2>&1); then
+      gh pr comment "$pr" --repo "$repo" --body \
+        "Merge refused: a pull request is stacked on this change and could not be pointed at its base first ($(printf '%s' "$moved" | tail -1)). The merge deletes this branch, which would close it. Point it at the base by hand; the berth is held."
+      exit 1
+    fi
+    [ -z "$moved" ] || printf '%s\n' "$moved"
+  fi
   gh pr merge "$pr" --repo "$repo" --squash --delete-branch
 else
   gh pr comment "$pr" --repo "$repo" --body "Production healthy. Ready to merge; the staging queue frees on merge."

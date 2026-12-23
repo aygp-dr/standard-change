@@ -76,8 +76,9 @@
 #   workflow's own token, and the PIR says no approval was recorded.
 #
 # Exit: 0 landed; 3 refused; 4 gates not green, or not reported in time;
-#       1 the forge could not be read, or the merge failed; 2 usage. For
-#       skip, change/unaffected.sh's own codes pass through (2, 3, 4).
+#       1 the forge could not be read, a pull request stacked on the change
+#       could not be pointed at main, or the merge failed; 2 usage. For
+#       skip, change/unaffected.sh's own codes pass through (1, 2, 3, 4).
 set -eu
 usage() {
   echo "usage: land.sh skip|start <pr> <head> <run> <attempt>" >&2
@@ -280,6 +281,20 @@ if [ "$VERB" = start ]; then
   fi
 
   live
+  # WHAT IS STACKED ON THE CHANGE IS POINTED AT MAIN FIRST. The merge deletes
+  # this change's branch, and a pull request whose base branch is deleted is
+  # closed (change/retarget.sh). The forge refusing the move is not a
+  # person's refusal and not a verdict on the change: exit 1, nothing
+  # approved, nothing merged. For release:skip, unaffected.sh does the same.
+  if ! moved=$(./change/retarget.sh "$(field .headRefName)" main 2>&1); then
+    tell "Not landed: a pull request is stacked on this change and could not be pointed at \`main\` first ($(printf '%s' "$moved" | tail -1)). The merge deletes this branch, which would close it. Point it at \`main\` by hand and release again."
+    echo "not merged: $(printf '%s' "$moved" | tail -1)" >&2
+    exit 1
+  fi
+  stacked=$(printf '%s\n' "$moved" | sed -n 's/ moved to .*//p' | paste -sd, - | sed 's/,/, /g')
+  stacked_row=''
+  [ -z "$stacked" ] || stacked_row="| stacked on this | $stacked, moved to \`main\` |
+"
   # Only the second identity approves. With no token for it, nothing does:
   # the workflow's own token is not a reviewer.
   if [ -n "${APPROVER_TOKEN:-}" ] &&
@@ -303,7 +318,7 @@ if [ "$VERB" = start ]; then
 | staging | ephemeral, in the runner: smoke and health green |
 | production | ephemeral, in the runner: smoke and health green |
 | approval | $approval |
-| run | $server/$R/actions/runs/$RUN (attempt $ATTEMPT) |
+${stacked_row}| run | $server/$R/actions/runs/$RUN (attempt $ATTEMPT) |
 | landed by | $server/$R/actions/runs/${GITHUB_RUN_ID:-0}, from \`main\` |
 
 The estates existed for one job each. They show this build starts, serves and crawls clean; they are not observations of the host estate. The merge is the record." >/dev/null
