@@ -708,9 +708,10 @@ hand "land.yml cannot be started" never "could not start" REFUSED-TO-START
 
 # THE WORKFLOWS THEMSELVES. land.sh is only as good as the file that calls
 # it, and the token is only out of a branch's reach if land.yml is the one
-# workflow that names a secret. Four rules, read off the files; then the same
+# workflow that names a secret. Five rules, read off the files; then the same
 # rules against copies with one line changed, each of which must be refused
-# for its own rule.
+# for its own rule. The fifth is about every workflow, not only land.yml: no
+# script has an expression written into it.
 # shellcheck disable=SC2016  # ${{ }} is the workflow's syntax, matched as text
 workflow_rules() { # workflow_rules <dir>; prints one line per finding
   dir="$1"
@@ -732,6 +733,30 @@ workflow_rules() { # workflow_rules <dir>; prints one line per finding
     grep -Evq '^(run-name: |  group: land-\$\{\{ inputs\.pr \}\}$|      [A-Z_]+: \$\{\{ inputs\.[a-z]+ \}\}$)'; then
     echo "land-input-in-script: something the caller controls reaches land.yml as text, not as an environment variable"
   fi
+  # No workflow writes an expression into a script. A value written into a
+  # run: body is part of the script before the shell reads it, so a branch
+  # name, a title or a variable's value can be read as commands. It belongs
+  # in env, and the script reads the variable. A run: body is the rest of the
+  # key's line and every following line indented deeper than the key, which
+  # covers a one-line script, a quoted one and a block.
+  for f in "$dir"/*.yml; do
+    awk -v name="$(basename "$f")" '
+      function found(n) { print "expression-in-script: " name " line " n " writes ${{ }} into a script; pass the value through env" }
+      inbody {
+        if ($0 ~ /^[ \t]*$/) next
+        match($0, /^ */)
+        if (RLENGTH > key) {
+          if (index($0, "${{")) found(FNR)
+          next
+        }
+        inbody = 0
+      }
+      match($0, /^ *(- +)?run:/) {
+        key = RLENGTH - 4
+        inbody = 1
+        if (index(substr($0, RLENGTH + 1), "${{")) found(FNR)
+      }' "$f"
+  done
 }
 
 rule_case() { # rule_case <name> <rule expected, or none> <file> <sed expression>
@@ -741,6 +766,10 @@ rule_case() { # rule_case <name> <rule expected, or none> <file> <sed expression
   cp .github/workflows/*.yml "$wf/"
   [ -z "$3" ] || sed "$4" ".github/workflows/$3" >"$wf/$3"
   found=$(workflow_rules "$wf")
+  # A change that changed nothing would pass for the wrong reason.
+  if [ -n "$3" ] && cmp -s ".github/workflows/$3" "$wf/$3"; then
+    found="the change to $3 changed nothing: its sed expression matched no line"
+  fi
   if [ "$2" = none ]; then
     got=passes
     [ -z "$found" ] || got=refused
@@ -774,6 +803,34 @@ rule_case() { # rule_case <name> <rule expected, or none> <file> <sed expression
     's|"\$VERB" "\$PR"|"$VERB" "${{ inputs['"'"'pr'"'"'] }}"|'
   rule_case "every input at once is written in" land-input-in-script land.yml \
     's|"\$VERB" "\$PR"|"$VERB" "${{ toJSON(inputs) }}"|'
+  rule_case "land.yml writes the run's id into the script" expression-in-script land.yml \
+    's|"\$VERB" "\$PR"|"$VERB" "${{ github.run_id }}"|'
+  rule_case "a block script names the pushed commit" expression-in-script main-moved.yml \
+    's|(\$GITHUB_SHA)|(${{ github.sha }})|'
+  rule_case "a one-line script names the job status" expression-in-script deploy-production.yml \
+    's|"\$PR" "\$JOB_STATUS"|"$PR" "${{ job.status }}"|'
+  rule_case "a quoted one-line script names it" expression-in-script deploy-staging.yml \
+    's|"\$JOB_STATUS" [|][|] echo|"${{ job.status }}" \|\| echo|'
+  rule_case "a script path is built from a variable" expression-in-script deploy-staging.yml \
+    's|targets/"\$DEPLOY_TARGET"/|targets/${{ vars.DEPLOY_TARGET }}/|'
+  rule_case "a script reads a variable as text" expression-in-script merge-on-healthy.yml \
+    's|URL="\$PRODUCTION_URL"|URL="${{ vars.PRODUCTION_URL }}"|'
+  rule_case "a script names who pushed" expression-in-script trunk-audit.yml \
+    's|by \$GITHUB_ACTOR:|by ${{ github.actor }}:|'
+  rule_case "a script reads the pushed commits as text" expression-in-script trunk-audit.yml \
+    's|printf .%s. "\$COMMIT_IDS"|echo '"'"'${{ toJson(github.event.commits.*.id) }}'"'"'|'
+  rule_case "the labeller's script names the pull request" expression-in-script labeller.yml \
+    's|N=\$PR_NUMBER|N=${{ github.event.number }}|'
+  rule_case "promote's script names the head" expression-in-script promote.yml \
+    's|sha="\$HEAD_SHA"|sha="${{ github.event.pull_request.head.sha }}"|'
+  rule_case "release.yml's script names the base branch" expression-in-script release.yml \
+    's|\[ "\$BASE" = main \] && exit 0|[ "${{ github.base_ref }}" = main ] \&\& exit 0|'
+  rule_case "the gate's script names the event" expression-in-script gate.yml \
+    's|^      - run: ./gates/docs-lint.py$|      - run: ./gates/docs-lint.py "${{ github.event_name }}"|'
+  rule_case "a step is given one more environment variable" none main-moved.yml \
+    's|env: {GH_TOKEN: "\${{ github.token }}"}|env: {GH_TOKEN: "${{ github.token }}", PUSHED: "${{ github.sha }}"}|'
+  rule_case "the step after a script has an expression for a condition" none deploy-production.yml \
+    's|^      - if: failure()$|      - if: ${{ failure() }}|'
 }
 
 if [ "$SELFTEST" = 1 ]; then
