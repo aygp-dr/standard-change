@@ -1,5 +1,5 @@
 #!/bin/sh
-# unaffected.sh <pr> [head] -- release:skip: nothing to release, so merge.
+# unaffected.sh <pr> [head] [--check] -- release:skip: nothing to release, so merge.
 #
 # A person's claim that the deployable estate is not touched by this change.
 # The claim is checked against the labeller's finding: a change carrying any
@@ -16,14 +16,30 @@
 #
 # Before the merge, whatever is stacked on the change is pointed at the base
 # it is landing on (change/retarget.sh): the merge deletes the branch, and a
-# pull request whose base branch is deleted is closed.
+# pull request whose base branch is deleted is closed. change/land.sh has
+# already done that with the workflow's own token by the time it calls this,
+# so here it finds nothing to move; called alone, as the host's scheduler
+# calls it, this is where it happens.
 #
-# Exit: 0 merged; 3 refused (app:* present, draft, or the head moved);
-#       4 gates not green; 1 a pull request stacked on the change could not
-#       be moved, or the merge failed; 2 usage.
+# With --check (a head must be named) every question is asked and nothing is
+# done: nothing moved, approved or merged. Exit 0 then means "this would be
+# merged". change/land.sh asks that before it moves anything.
+#
+# Exit: 0 merged (or, with --check, would be); 3 refused (app:* present,
+#       draft, or the head moved); 4 gates not green; 1 a pull request of
+#       this repository stacked on the change could not be moved, or the
+#       merge failed; 2 usage.
 set -eu
-PR="${1:?usage: unaffected.sh <pr> [head]}"
+PR="${1:?usage: unaffected.sh <pr> [head] [--check]}"
 WANT="${2:-}"
+CHECK="${3:-}"
+case "$CHECK" in
+  '' | --check) ;;
+  *)
+    echo "usage: unaffected.sh <pr> [head] [--check]"
+    exit 2
+    ;;
+esac
 R="${GH_REPO:-${GITHUB_REPOSITORY:-aygp-dr/standard-change}}"; export GH_REPO="$R"
 cd "$(dirname "$0")/.."
 say() { gh pr comment "$PR" --repo "$R" --body "$1" >/dev/null 2>&1 || true; }
@@ -94,23 +110,32 @@ else
   fi
   gate_source="run here, CI reported nothing"
 fi
-# WHAT IS STACKED ON THE CHANGE IS MOVED FIRST, before anything is approved
-# or merged. #160's merge deleted its branch and the forge closed #161, which
-# was based on it (2026-12-23). A head in another repository has no branch
-# here for anything to be stacked on. A move the forge will not make stops
-# the landing: exit 1, which is neither a refusal of the claim nor the gates.
-stacked_row=''
+if [ "$CHECK" = --check ]; then
+  echo "#$PR ($sha) would be merged as unaffected"
+  exit 0
+fi
+# WHAT IS STACKED ON THE CHANGE IS MOVED FIRST, after every question above and
+# before anything is approved or merged. #160's merge deleted its branch and
+# the forge closed #161, which was based on it (2026-12-23). A head in
+# another repository has no branch here for anything to be stacked on. What
+# was moved or left is said on the change at once. A move the forge will not
+# make stops the landing: exit 1, which is neither a refusal of the claim nor
+# the gates.
 if [ "$(printf '%s' "$j" | jq -r '.isCrossRepository // false')" = false ]; then
   branch=$(printf '%s' "$j" | jq -r .headRefName)
   base=$(printf '%s' "$j" | jq -r '.baseRefName // "main"')
-  if ! moved=$(./change/retarget.sh "$branch" "$base" 2>&1); then
-    say "Not merged: a pull request is stacked on this change and could not be pointed at \`$base\` first ($(printf '%s' "$moved" | tail -1)). The merge deletes this branch, which would close it. Point it at \`$base\` by hand, then say \`release:skip\` again."
-    echo "not merged: $(printf '%s' "$moved" | tail -1)"
+  rc=0
+  stacked=$(./change/retarget.sh "$branch" "$base" 2>&1) || rc=$?
+  if [ "$rc" != 0 ]; then
+    say "Not merged: what is stacked on this change could not be made ready for the merge, which deletes this branch and closes whatever is still based on it.
+
+$(printf '%s\n' "$stacked" | sed 's/^/- /')"
+    printf 'not merged: what is stacked on #%s could not be made ready\n%s\n' "$PR" "$stacked"
     exit 1
   fi
-  stacked=$(printf '%s\n' "$moved" | sed -n 's/ moved to .*//p' | paste -sd, - | sed 's/,/, /g')
-  [ -z "$stacked" ] || stacked_row="| stacked on this | $stacked, moved to \`$base\` |
-"
+  [ -z "$stacked" ] || say "What is stacked on this change, ahead of the merge:
+
+$(printf '%s\n' "$stacked" | sed 's/^/- /')"
 fi
 # The approval used to be `|| true` with its output thrown away, so a refusal
 # was invisible: #135 was opened BY aygp-dr, the forge refused aygp-dr
@@ -139,7 +164,7 @@ say "## Post-implementation review -- unaffected
 | the labeller agreed | no \`app:*\` on the head |
 | gates | green on \`$sha\` ($gate_source) |
 | approval | $approval |
-${stacked_row}| window, berth, observations | none: nothing to observe |
+| window, berth, observations | none: nothing to observe |
 
 The merge is the record. \`release:skip\` stays: it is the reason no deployment exists for this change."
 echo "merged #$PR ($sha) as unaffected"

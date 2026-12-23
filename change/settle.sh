@@ -160,36 +160,42 @@ ok "release:completed -- validation done, merging"
 # status was not checked, and the summary asserted success. Settlement is the
 # one place that must not do this, because everything after it destroys the
 # working state that would show what happened.
-stacked_row=''
 if [ "$state" = "MERGED" ]; then
   ok "already merged"
 else
   # WHAT IS STACKED ON THE CHANGE IS MOVED BEFORE THE MERGE. The merge deletes
   # the branch, and a pull request whose base branch is deleted is closed, not
   # moved (#161, when #160 landed, 2026-12-23). change/retarget.sh points each
-  # one at the base this change lands on. A head in another repository has no
-  # branch here to be stacked on. A move the forge will not make stops
-  # settlement where a failed merge does, for the same reason.
+  # one at the base this change lands on, and what it moved or left is said on
+  # the change at once. A head in another repository has no branch here to be
+  # stacked on. A move that is ours to make and that the forge will not make
+  # stops settlement where a failed merge does, for the same reason; so does
+  # not being able to read which branch this is.
+  stuck=''
   stack=$(gh pr view "$pr" --repo "$R" --json headRefName,baseRefName,isCrossRepository \
-    -q 'if .isCrossRepository then "" else "\(.headRefName) \(.baseRefName)" end')
-  if [ -n "$stack" ]; then
+    -q 'if .isCrossRepository then "-" else "\(.headRefName) \(.baseRefName)" end' 2>/dev/null) ||
+    stuck="could not read which branch #$pr lands from"
+  if [ -z "$stuck" ] && [ "$stack" != - ]; then
     # shellcheck disable=SC2086  # two words: the branch, and the base it lands on
-    if moved=$(./change/retarget.sh $stack 2>&1); then
-      stacked=$(printf '%s\n' "$moved" | sed -n 's/ moved to .*//p' | paste -sd, - | sed 's/,/, /g')
+    if stacked=$(./change/retarget.sh $stack 2>&1); then
       if [ -n "$stacked" ]; then
-        ok "stacked on this: $stacked, moved to ${stack#* }"
-        stacked_row="| stacked on this | $stacked, moved to \`${stack#* }\` |
-"
+        gh pr comment "$pr" --repo "$R" --body "What is stacked on this change, ahead of the merge:
+
+$(printf '%s\n' "$stacked" | sed 's/^/- /')" >/dev/null 2>&1 || true
+        ok "stacked on this: $(printf '%s' "$stacked" | tr '\n' ';' | sed 's/;/; /g')"
       fi
     else
-      echo >&2
-      echo "REFUSED: a pull request stacked on this change could not be moved. Settlement STOPS here." >&2
-      printf '  %s\n' "$(printf '%s' "$moved" | tail -1)" >&2
-      echo "  The merge deletes this branch, which would close that pull request." >&2
-      echo "  Nothing below this line has run: no merge, no PIR, no window redline." >&2
-      echo "  Recover: point it at the base by hand, then re-settle." >&2
-      exit 8
+      stuck="$stacked"
     fi
+  fi
+  if [ -n "$stuck" ]; then
+    echo >&2
+    echo "REFUSED: what is stacked on this change could not be made ready. Settlement STOPS here." >&2
+    printf '%s\n' "$stuck" | sed 's/^/  /' >&2
+    echo "  The merge deletes this branch, which closes whatever is still based on it." >&2
+    echo "  Nothing below this line has run: no merge, no PIR, no window redline." >&2
+    echo "  Recover: do what the lines above ask, then re-settle." >&2
+    exit 8
   fi
   if gh pr merge "$pr" --repo "$R" --squash --delete-branch >/dev/null 2>&1; then
     ok "merged, branch deleted"
@@ -225,7 +231,7 @@ gh pr comment "$pr" --repo "$R" --body "## Post-implementation review
 | build | \`$short\` |
 | production | \`$FRONT\` → **$colour** |
 | rollback target | \`${prev:-none}\` on the idle colour |
-${stacked_row}| evidence at completion | \`$labels\` |
+| evidence at completion | \`$labels\` |
 
 **Verdict strength: \`sampled\`, not \`attested\`.** Guard 5 probed N times and saw one build. It did not enumerate instances and their versions — nothing here can, because no platform runs this estate. Rounding \`sampled\` up to \`attested\` is the claim this project exists to refuse.
 

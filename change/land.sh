@@ -75,10 +75,19 @@
 # - With no token for the second identity, the merge is still made, by the
 #   workflow's own token, and the PIR says no approval was recorded.
 #
+# WHAT IS STACKED ON THE CHANGE IS POINTED AT MAIN FIRST, for both verbs, here,
+# with the workflow's own token, once every check has passed and before
+# anything is approved or merged (change/retarget.sh). The merge deletes the
+# change's branch and the forge closes whatever is still based on it. What
+# was moved or left is said on the change at once, so it is on record whether
+# or not the landing then succeeds. The run is then read again: the approval
+# still follows a look at the run that is one step old, not two.
+#
 # Exit: 0 landed; 3 refused; 4 gates not green, or not reported in time;
-#       1 the forge could not be read, a pull request stacked on the change
-#       could not be pointed at main, or the merge failed; 2 usage. For
-#       skip, change/unaffected.sh's own codes pass through (1, 2, 3, 4).
+#       1 the forge could not be read, a pull request of this repository
+#       stacked on the change could not be pointed at main, or the merge
+#       failed; 2 usage. For skip, change/unaffected.sh's own codes pass
+#       through (1, 2, 3, 4).
 set -eu
 usage() {
   echo "usage: land.sh skip|start <pr> <head> <run> <attempt>" >&2
@@ -130,6 +139,24 @@ tell() { gh pr comment "$PR" --repo "$R" --body "$1" >/dev/null 2>&1 || true; }
 # The second identity's acts. Without its token they are the workflow's own.
 as_second() {
   if [ -n "${APPROVER_TOKEN:-}" ]; then GH_TOKEN="$APPROVER_TOKEN" "$@"; else "$@"; fi
+}
+# What is stacked on the change, pointed at main: the workflow's own act, not
+# the second identity's. Said on the change whatever happens next. If the
+# forge will not let it be done, that is not a person's refusal and not a
+# verdict on the change: exit 1, nothing approved, nothing merged.
+move_stacked() {
+  rc=0
+  stacked=$(./change/retarget.sh "$(field .headRefName)" main 2>&1) || rc=$?
+  if [ "$rc" != 0 ]; then
+    tell "Not landed: what is stacked on this change could not be made ready for the merge, which deletes this branch and closes whatever is still based on it.
+
+$(printf '%s\n' "$stacked" | sed 's/^/- /')"
+    printf 'not merged: what is stacked on #%s could not be made ready\n%s\n' "$PR" "$stacked" >&2
+    exit 1
+  fi
+  [ -z "$stacked" ] || tell "What is stacked on this change, ahead of the merge:
+
+$(printf '%s\n' "$stacked" | sed 's/^/- /')"
 }
 
 # --- from main --------------------------------------------------------------
@@ -280,21 +307,12 @@ if [ "$VERB" = start ]; then
     exit 4
   fi
 
+  # The run is read, what is stacked on the change is moved, and the run is
+  # read again: a person who cancels while the move is made has taken the
+  # word back.
   live
-  # WHAT IS STACKED ON THE CHANGE IS POINTED AT MAIN FIRST. The merge deletes
-  # this change's branch, and a pull request whose base branch is deleted is
-  # closed (change/retarget.sh). The forge refusing the move is not a
-  # person's refusal and not a verdict on the change: exit 1, nothing
-  # approved, nothing merged. For release:skip, unaffected.sh does the same.
-  if ! moved=$(./change/retarget.sh "$(field .headRefName)" main 2>&1); then
-    tell "Not landed: a pull request is stacked on this change and could not be pointed at \`main\` first ($(printf '%s' "$moved" | tail -1)). The merge deletes this branch, which would close it. Point it at \`main\` by hand and release again."
-    echo "not merged: $(printf '%s' "$moved" | tail -1)" >&2
-    exit 1
-  fi
-  stacked=$(printf '%s\n' "$moved" | sed -n 's/ moved to .*//p' | paste -sd, - | sed 's/,/, /g')
-  stacked_row=''
-  [ -z "$stacked" ] || stacked_row="| stacked on this | $stacked, moved to \`main\` |
-"
+  move_stacked
+  live
   # Only the second identity approves. With no token for it, nothing does:
   # the workflow's own token is not a reviewer.
   if [ -n "${APPROVER_TOKEN:-}" ] &&
@@ -318,7 +336,7 @@ if [ "$VERB" = start ]; then
 | staging | ephemeral, in the runner: smoke and health green |
 | production | ephemeral, in the runner: smoke and health green |
 | approval | $approval |
-${stacked_row}| run | $server/$R/actions/runs/$RUN (attempt $ATTEMPT) |
+| run | $server/$R/actions/runs/$RUN (attempt $ATTEMPT) |
 | landed by | $server/$R/actions/runs/${GITHUB_RUN_ID:-0}, from \`main\` |
 
 The estates existed for one job each. They show this build starts, serves and crawls clean; they are not observations of the host estate. The merge is the record." >/dev/null
@@ -365,9 +383,21 @@ done
 # The wait may have been long. Is the run still handing over, is the change
 # still the change that was checked, and are the labels on it still the ones
 # the person added?
-live
-read_change
-read_events
-not_said_again
-estate_waived
+still_asked() {
+  live
+  read_change
+  read_events
+  not_said_again
+  estate_waived
+}
+still_asked
+# unaffected.sh judges the labeller's finding and the gates. It is asked
+# first without acting (--check), so that nothing stacked on the change is
+# moved for a change it would refuse; its exit code and its words pass
+# through. Then the move, then every question again, and then it is run as
+# the second identity, where it asks its own questions once more, approves
+# and merges.
+./change/unaffected.sh "$PR" "$HEAD" --check
+move_stacked
+still_asked
 as_second ./change/unaffected.sh "$PR" "$HEAD"

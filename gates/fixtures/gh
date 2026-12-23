@@ -38,30 +38,62 @@ case "${1:-}" in
   pr)
     case "${2:-}" in
       view)    answer pr ;;
-      # `gh pr list --base B`: the open pull requests whose base is B, from
-      # stacked.json ([{number, baseRefName}]). No such file: none, which is
-      # what the forge says of a branch nothing is stacked on. The stub does
-      # the selecting by base, as the forge does, so a script that asks about
-      # the wrong branch is told about the wrong pull requests. A fixture with
-      # a file named stacked-unreadable refuses the request.
+      # `gh pr list --base B --state S --limit N`: the pull requests whose base
+      # is B, from stacked.json. An entry is {number, baseRefName} and may say
+      # headRefName (feat/child-<number> if not), isCrossRepository (false),
+      # state (OPEN), and refuse: the words the forge answers a change of its
+      # base with. No such file: none, which is what the forge says of a
+      # branch nothing is stacked on. The stub does what the forge does with
+      # the arguments, so a script that asks about the wrong branch, forgets
+      # --state, or sets a limit is answered accordingly: it selects by base,
+      # by state (open unless told otherwise; `all` is every state), leaves
+      # out what has since been moved, and stops at the limit (30, gh's own,
+      # if none is given). A fixture with a file named stacked-unreadable
+      # refuses the request.
       list)    if [ -f "$FIX/stacked-unreadable" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
-               base=''; prev=''
+               base=''; state=open; limit=30; prev=''
                for a in "$@"; do
-                 case "$prev" in --base) base="$a" ;; esac
+                 case "$prev" in
+                   --base) base="$a" ;;
+                   --state) state="$a" ;;
+                   --limit) limit="$a" ;;
+                 esac
                  prev="$a"
                done
+               moved=''
+               if [ -f "$FIX/moved" ]; then moved=$(tr '\n' ' ' < "$FIX/moved"); fi
                if [ -f "$FIX/stacked.json" ]; then cat "$FIX/stacked.json"; else echo '[]'; fi \
-                 | jq --arg b "$base" '[.[] | select(.baseRefName == $b)]' | jq -r "$filter" ;;
+                 | jq --arg b "$base" --arg s "$state" --arg m "$moved" --argjson n "$limit" '
+                     ($m | split(" ") | map(select(. != "") | tonumber)) as $gone
+                     | [.[] | select(.baseRefName == $b)
+                            | select($s == "all" or ((.state // "OPEN") | ascii_downcase) == $s)
+                            | select(.number as $k | $gone | index($k) | not)
+                            | {number, baseRefName,
+                               headRefName: (.headRefName // "feat/child-\(.number)"),
+                               isCrossRepository: (.isCrossRepository // false)}]
+                     | .[:$n]' \
+                 | jq -r "$filter" ;;
       # Each write is recorded with the token it was made with, so a test can
-      # tell the second identity's acts from the workflow's own. A fixture
-      # with a file named retarget-refused refuses a change of base, after
-      # recording that it was asked for.
+      # tell the second identity's acts from the workflow's own. A change of
+      # base (`pr edit N --base B`) is refused if N's entry in stacked.json
+      # says so: the line then ends in "refused", the forge's words go to
+      # stderr, and N stays where it was. Otherwise N leaves its old base's
+      # list, as on the forge.
       edit|comment|merge|review)
-               printf '%s [as:%s]\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}"
                case "$2 $*" in
                  "edit "*" --base "*)
-                   if [ -f "$FIX/retarget-refused" ]; then echo "gh stub: HTTP 422" >&2; exit 1; fi ;;
-               esac ;;
+                   why=''
+                   if [ -f "$FIX/stacked.json" ]; then
+                     why=$(jq -r --arg k "$3" '.[] | select((.number | tostring) == $k) | .refuse // empty' "$FIX/stacked.json")
+                   fi
+                   if [ -n "$why" ]; then
+                     printf '%s [as:%s] refused\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}"
+                     printf '%s\nhint: the stub adds a second line, as gh does\n' "$why" >&2
+                     exit 1
+                   fi
+                   echo "$3" >> "$FIX/moved" ;;
+               esac
+               printf '%s [as:%s]\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}" ;;
       *)       echo "gh stub: unhandled 'pr $2'" >&2; exit 1 ;;
     esac ;;
   workflow)
@@ -72,6 +104,26 @@ case "${1:-}" in
     if [ -f "$FIX/dispatch-refused" ]; then echo "gh stub: HTTP 404" >&2; exit 1; fi ;;
   api)
     case "${2:-}" in
+      # `gh api graphql`: one question is asked this way, by change/retarget.sh:
+      # which branch is the default, and may the branch named in ref= be
+      # deleted. repo.json is {default, classic: [branch...], ruleset:
+      # [branch...]}: branches under a branch protection that does not allow
+      # deletions, and under a ruleset's deletion rule. No such file: main is
+      # the default and nothing else is protected. A fixture with a file named
+      # repo-unreadable refuses the request.
+      graphql)
+               if [ -f "$FIX/repo-unreadable" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
+               ref=''
+               for a in "$@"; do
+                 case "$a" in ref=refs/heads/*) ref="${a#ref=refs/heads/}" ;; esac
+               done
+               if [ -f "$FIX/repo.json" ]; then cat "$FIX/repo.json"; else echo '{}'; fi \
+                 | jq --arg b "$ref" '{data: {repository: {
+                       defaultBranchRef: {name: (.default // "main")},
+                       ref: {
+                         branchProtectionRule: (if ((.classic // []) | index($b)) then {allowsDeletions: false} else null end),
+                         rules: {nodes: (if ((.ruleset // []) | index($b)) then [{type: "NON_FAST_FORWARD"}, {type: "DELETION"}] else [] end)}}}}}' \
+                 | jq -r "$filter" ;;
       */actions/workflows/*/runs*) answer land-runs ;;
       */actions/runs/*/jobs*) answer jobs ;;
       */actions/runs/*)       jq -r "$filter" "$FIX/run.json" ;;
