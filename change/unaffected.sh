@@ -1,5 +1,5 @@
 #!/bin/sh
-# unaffected.sh <pr> [head] -- release:skip: nothing to release, so merge.
+# unaffected.sh <pr> [head] [--check] -- release:skip: nothing to release, so merge.
 #
 # A person's claim that the deployable estate is not touched by this change.
 # The claim is checked against the labeller's finding: a change carrying any
@@ -14,15 +14,55 @@
 # the head it checked). Either way the merge names the head whose gates were
 # read here, so a push between the read and the merge merges nothing.
 #
-# Exit: 0 merged; 3 refused (app:* present, draft, or the head moved);
-#       4 gates not green; 2 usage.
+# Before the merge, whatever is stacked on the change is pointed at the base
+# it is landing on (change/retarget.sh): the merge deletes the branch, and a
+# pull request whose base branch is deleted is closed. change/land.sh has
+# already done that with the workflow's own token by the time it calls this,
+# so here it finds nothing to move; called alone, as the host's scheduler
+# calls it, this is where it happens.
+#
+# LAND_MOVED_STACKED=1 says that has been done and is not to be done again.
+# Only change/land.sh sets it, for the one call it makes as the second
+# identity: the second identity then lists nothing, moves nothing and says
+# nothing about what is stacked. Set by hand, it only brings back what
+# happened before change/retarget.sh existed.
+#
+# With --check (a head must be named) every question is asked and nothing is
+# done: nothing moved, approved or merged, and no gate is run here, on a
+# host either. Exit 0 then means "this would be merged". change/land.sh asks
+# that before it moves anything. It asks with the workflow's token, and the
+# call that merges reads the gates again as the second identity: a read that
+# fails only for that identity is "gates not green" (4) after the move.
+#
+# Exit: 0 merged (or, with --check, would be); 3 refused (app:* present,
+#       draft, or the head moved); 4 gates not green; 1 a pull request of
+#       this repository stacked on the change could not be moved, or the
+#       merge failed; 2 usage.
 set -eu
-PR="${1:?usage: unaffected.sh <pr> [head]}"
+usage() {
+  echo "usage: unaffected.sh <pr> [head] [--check]"
+  exit 2
+}
+[ "$#" -ge 1 ] && [ "$#" -le 3 ] || usage
+PR="$1"
+# A number and nothing else. To gh an empty word means "the pull request of
+# the branch checked out here", so an unset variable in the caller would land
+# whatever that happens to be.
+case "$PR" in '' | *[!0-9]*) usage ;; esac
 WANT="${2:-}"
+CHECK="${3:-}"
+# The second word is a head. "unaffected.sh 42 --check" names none.
+case "$WANT" in -*) usage ;; esac
+case "$CHECK" in
+  '') ;;
+  --check) [ -n "$WANT" ] || usage ;;
+  *) usage ;;
+esac
+[ "$#" -lt 3 ] || [ -n "$CHECK" ] || usage
 R="${GH_REPO:-${GITHUB_REPOSITORY:-aygp-dr/standard-change}}"; export GH_REPO="$R"
 cd "$(dirname "$0")/.."
 say() { gh pr comment "$PR" --repo "$R" --body "$1" >/dev/null 2>&1 || true; }
-j=$(gh pr view "$PR" --repo "$R" --json state,isDraft,headRefOid,headRefName,labels)
+j=$(gh pr view "$PR" --repo "$R" --json state,isDraft,headRefOid,headRefName,baseRefName,isCrossRepository,labels)
 [ "$(printf '%s' "$j" | jq -r .state)" = OPEN ] || { echo "#$PR is not open"; exit 2; }
 full_sha=$(printf '%s' "$j" | jq -r '.headRefOid')
 sha=$(printf '%s' "$full_sha" | cut -c1-7)
@@ -65,6 +105,11 @@ elif [ -n "${GITHUB_ACTIONS:-}" ]; then
   # holds every token there is; in a runner the token is the thing protected.
   say "Not merged: the gates did not report on \`$sha\` (found: ${names:-none}; reported by GitHub Actions). In Actions they are not re-run in their place. \`release:skip\` waives the estate, never the gates."
   echo "gates did not report on $sha, and are not re-run in Actions"; exit 4
+elif [ "$CHECK" = --check ]; then
+  # --check does nothing, and running the head's gates in a worktree and
+  # posting their statuses is something.
+  echo "gates did not report on $sha (found: ${names:-none}), and --check does not run them here"
+  exit 4
 else
   # NOTHING ON THE FORGE: CI did not run on this head (issue #34, GitHub
   # stopped scheduling jobs). Only then are the gates run here.
@@ -88,6 +133,34 @@ else
     echo "gates not green on $sha"; exit 4
   fi
   gate_source="run here, CI reported nothing"
+fi
+if [ "$CHECK" = --check ]; then
+  echo "#$PR ($sha) would be merged as unaffected"
+  exit 0
+fi
+# WHAT IS STACKED ON THE CHANGE IS MOVED FIRST, after every question above and
+# before anything is approved or merged. #160's merge deleted its branch and
+# the forge closed #161, which was based on it (2026-12-23). A head in
+# another repository has no branch here for anything to be stacked on. What
+# was moved or left is said on the change at once. A move the forge will not
+# make stops the landing: exit 1, which is neither a refusal of the claim nor
+# the gates.
+if [ "${LAND_MOVED_STACKED:-}" != 1 ] &&
+  [ "$(printf '%s' "$j" | jq -r '.isCrossRepository // false')" = false ]; then
+  branch=$(printf '%s' "$j" | jq -r .headRefName)
+  base=$(printf '%s' "$j" | jq -r '.baseRefName // "main"')
+  rc=0
+  stacked=$(./change/retarget.sh "$branch" "$base" 2>&1) || rc=$?
+  if [ "$rc" != 0 ]; then
+    say "Not merged: what is stacked on this change could not be made ready for the merge, which deletes this branch and closes whatever is still based on it.
+
+$(printf '%s\n' "$stacked" | sed 's/^/- /')"
+    printf 'not merged: what is stacked on #%s could not be made ready\n%s\n' "$PR" "$stacked"
+    exit 1
+  fi
+  [ -z "$stacked" ] || say "What is stacked on this change, ahead of the merge:
+
+$(printf '%s\n' "$stacked" | sed 's/^/- /')"
 fi
 # The approval used to be `|| true` with its output thrown away, so a refusal
 # was invisible: #135 was opened BY aygp-dr, the forge refused aygp-dr

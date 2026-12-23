@@ -16,11 +16,46 @@
 # land it. Every other case is that state with one fact changed, and the
 # change is written in the table below as a jq program over
 #
-#   {pr, events, run, jobs, files, checks, collaborators, env: {ref, token}}
+#   {pr, events, run, jobs, files, checks, collaborators, stacked, repo,
+#    env: {ref, token, retarget, limit, rounds}}
 #
 # so a case differs from the one that lands in exactly what its row says. A
 # refusal counts only if it gives the reason the row names: a case refused
 # for some other reason has not tested its own.
+#
+# WHAT IS STACKED ON THE CHANGE. `stacked` is the pull requests based on
+# branches of the repository, as the stub's stacked.json (gates/fixtures/gh);
+# in the base there are none. A landing deletes the change's branch, and the
+# forge closes a pull request whose base branch is deleted, so what is stacked
+# on the change is pointed at main first (change/retarget.sh), by
+# change/land.sh, with the workflow's own token, after every check and before
+# anything is approved or merged. Each entry may say what is expected of it:
+#
+#   expect: "moved"         (the default) pointed at main, by the workflow's
+#                           token, on a line before the merge, and the change
+#                           is told "#N moved to main"
+#   expect: "left-unasked"  no change of base is even asked for, and the
+#                           change is told "#N left"
+#   expect: "left-refused"  the move is asked for and refused, the landing
+#                           goes on, and the change is told "#N left"
+#   expect: "untouched"     nothing is asked and nothing is said
+#
+# and EVERY case is held to it, whatever its outcome:
+#   - one that lands: each entry as it expects, and no other base changed;
+#   - one that stops because a move, the list or the branch could not be
+#     dealt with: whatever was moved before it stopped is on the change's
+#     record;
+#   - one refused for any other reason: no change of base was asked for at
+#     all. A refusal that moves someone's pull request first has still done
+#     something.
+#   - and under change/land.sh, always: the second identity listed nothing
+#     and moved nothing, the change was told once at most, and if nothing was
+#     stacked the branch was not asked about at all.
+# `repo` is {default, protected: [...], deletion: [...]}: the default branch,
+# the branches the forge calls protected, and those a deletion rule applies
+# to. env.retarget = "unlisted" makes the list unreadable; env.repo =
+# "default", "branch", "rules" or "all" makes those reads about the branch
+# unreadable; env.limit and env.rounds bound the lists.
 #
 # Three outcomes are told apart, by exit code and by what was written to the
 # forge and with whose token (the stub records it):
@@ -125,6 +160,48 @@ skip~touches an app, a person said labeler:skip, then a workflow did~refused~tou
 skip~touches an app, and no label says so~refused~touches the deployable estate~.files += [{filename: "apps/plp/src/server.js"}] | .pr.changedFiles = 3
 skip~touches an app, and a bot that may write said labeler:skip~refused~touches the deployable estate~.files += [{filename: "shared/oneui.js"}] | .pr.changedFiles = 3 | .pr.labels += [{name: "labeler:skip"}] | .collaborators["some-app[bot]"] = "write" | .events += [{event: "labeled", label: {name: "labeler:skip"}, actor: {login: "some-app[bot]", type: "Bot"}, created_at: "2026-12-01T09:59:00Z"}]
 skip~touches an app, and a reader said labeler:skip~refused~touches the deployable estate~.files += [{filename: "shared/oneui.js"}] | .pr.changedFiles = 3 | .pr.labels += [{name: "labeler:skip"}] | .events += [{event: "labeled", label: {name: "labeler:skip"}, actor: {login: "a-reader", type: "User"}, created_at: "2026-12-01T09:59:00Z"}]
+start~a pull request is stacked on it~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}]
+skip~a pull request is stacked on it~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}]
+start~two are stacked on it, and one on another branch~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}, {number: 44, baseRefName: "feat/thing"}, {number: 45, baseRefName: "feat/other", expect: "untouched"}]
+skip~one is stacked on another branch, none on this~landed~~.stacked = [{number: 45, baseRefName: "feat/other", expect: "untouched"}]
+start~stacked on it, and no token for the second identity~unapproved~~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .env.token = ""
+start~one stacked on it is closed~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}, {number: 46, baseRefName: "feat/thing", state: "CLOSED", expect: "untouched"}]
+start~one from another repository is stacked on it~landed~~.stacked = [{number: 48, baseRefName: "feat/thing", isCrossRepository: true, headRefName: "main"}]
+start~three stacked on it, and a list holds two~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}, {number: 44, baseRefName: "feat/thing"}, {number: 46, baseRefName: "feat/thing"}] | .env.limit = "2"
+start~three stacked on it, a list holds two, one list allowed~refused~are still stacked on feat/thing~.stacked = [{number: 43, baseRefName: "feat/thing"}, {number: 44, baseRefName: "feat/thing"}, {number: 46, baseRefName: "feat/thing"}] | .env.limit = "2" | .env.rounds = "1"
+start~its branch is protected~landed~~.stacked = [{number: 43, baseRefName: "feat/thing", expect: "untouched"}] | .repo.protected += ["feat/thing"]
+skip~a rule against deletion applies to its branch, which is not called protected~landed~~.stacked = [{number: 43, baseRefName: "feat/thing", expect: "untouched"}] | .repo.deletion = ["feat/thing"]
+start~its branch is the default branch~landed~~.stacked = [{number: 43, baseRefName: "feat/thing", expect: "untouched"}] | .repo.default = "feat/thing"
+start~its branch is protected and its name needs encoding in a URL~landed~~.pr.headRefName = "feat/a#b" | .run.head_branch = "feat/a#b" | .stacked = [{number: 43, baseRefName: "feat/a#b", expect: "untouched"}] | .repo.protected += ["feat/a#b"]
+start~other branches are protected and ruled, not this one~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .repo.protected += ["feat/other"] | .repo.deletion = ["release"]
+start~something is stacked, and the default branch cannot be read~refused~could not read which branch of o/r is the default~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .env.repo = "default"
+start~something is stacked, and whether its branch is protected cannot be read~refused~could not read whether feat/thing is protected~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .env.repo = "branch"
+skip~something is stacked, and the rules on its branch cannot be read~refused~could not read the rules that apply to feat/thing~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .env.repo = "rules"
+start~nothing is stacked, and nothing about the branch could be read~landed~~.env.repo = "all"
+skip~nothing is stacked, and nothing about the branch could be read~landed~~.env.repo = "all"
+start~only a closed one is on its branch, and nothing about the branch could be read~landed~~.stacked = [{number: 46, baseRefName: "feat/thing", state: "CLOSED", expect: "untouched"}] | .env.repo = "all"
+start~two that are left fill the list, and one of ours is behind them~refused~could not see past the 2 pull requests already dealt with on feat/thing~.stacked = [{number: 47, baseRefName: "feat/thing", headRefName: "main", expect: "left-unasked"}, {number: 48, baseRefName: "feat/thing", isCrossRepository: true, refuse: "GraphQL: an outsider's pull request (updatePullRequest)", expect: "left-refused"}, {number: 49, baseRefName: "feat/thing"}] | .env.limit = "2"
+start~two that are left and one of ours, in one list~landed~~.stacked = [{number: 47, baseRefName: "feat/thing", headRefName: "main", expect: "left-unasked"}, {number: 48, baseRefName: "feat/thing", isCrossRepository: true, refuse: "GraphQL: an outsider's pull request (updatePullRequest)", expect: "left-refused"}, {number: 49, baseRefName: "feat/thing"}] | .env.limit = "3"
+start~stacked on it is a pull request from main~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}, {number: 47, baseRefName: "feat/thing", headRefName: "main", expect: "left-unasked"}]
+skip~stacked on it is a pull request from main~landed~~.stacked = [{number: 47, baseRefName: "feat/thing", headRefName: "main", expect: "left-unasked"}]
+start~one from another repository cannot be moved~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}, {number: 48, baseRefName: "feat/thing", isCrossRepository: true, refuse: "GraphQL: an outsider's pull request (updatePullRequest)", expect: "left-refused"}]
+skip~one from another repository cannot be moved~landed~~.stacked = [{number: 48, baseRefName: "feat/thing", isCrossRepository: true, refuse: "GraphQL: an outsider's pull request (updatePullRequest)", expect: "left-refused"}]
+start~one of ours cannot be moved, after another was~refused~could not move #44 to main: GraphQL: Something went wrong (updatePullRequest); point it at main by hand, or close it~.stacked = [{number: 43, baseRefName: "feat/thing"}, {number: 44, baseRefName: "feat/thing", refuse: "GraphQL: Something went wrong (updatePullRequest)", expect: "left-refused"}]
+skip~one of ours cannot be moved~refused~could not move #43 to main: GraphQL: Something went wrong (updatePullRequest); point it at main by hand, or close it~.stacked = [{number: 43, baseRefName: "feat/thing", refuse: "GraphQL: Something went wrong (updatePullRequest)", expect: "left-refused"}]
+start~what is stacked on it cannot be listed~refused~could not list the pull requests stacked on feat/thing~.env.retarget = "unlisted"
+skip~what is stacked on it cannot be listed~refused~could not list the pull requests stacked on feat/thing~.env.retarget = "unlisted"
+start~a draft, with something stacked on it~refused~is a draft~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .pr.isDraft = true
+start~the run is over, with something stacked on it~refused~a finished run lands nothing~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .run.status = "completed"
+skip~the run is over, with something stacked on it~refused~a finished run lands nothing~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .run.status = "completed"
+start~the word came from a workflow, with something stacked on it~refused~nobody said release:start~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .events |= map(if .label.name == "release:start" and .actor.login == "a-person" then .actor = {login: "github-actions[bot]", type: "Bot"} else . end)
+skip~the word came from a workflow, with something stacked on it~refused~nobody said release:skip~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .events |= map(if .label.name == "release:skip" then .actor = {login: "github-actions[bot]", type: "Bot"} else . end)
+start~production failed, with something stacked on it~refused~the production job is 'failure'~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .jobs.jobs |= map(if .name == "production" then .conclusion = "failure" else . end)
+start~the change alters a workflow, with something stacked on it~refused~alters the process~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .files += [{filename: ".github/workflows/release.yml"}] | .pr.changedFiles = 3
+start~a gate is red, with something stacked on it~refused~3 of 4~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .checks.check_runs |= map(if .name == "e2e" then .conclusion = "failure" else . end)
+skip~a gate is red, with something stacked on it~refused~gates not green~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .checks.check_runs |= map(if .name == "e2e" then .conclusion = "failure" else . end)
+skip~a gate never reports, with something stacked on it~refused~3 of 4~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .checks.check_runs |= map(select(.name != "lint"))
+skip~the labeller found an app, with something stacked on it~refused~unaffected with app:plp~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .pr.labels += [{name: "app:plp"}]
+skip~touches the mock, with something stacked on it~refused~touches the deployable estate~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .files += [{filename: "external/mock/server.js"}] | .pr.changedFiles = 3
 TABLE
 
 fails=0
@@ -144,11 +221,152 @@ build() {
     --slurpfile files "$BASE/$files" --slurpfile checks "$BASE/check-runs.json" \
     --slurpfile collaborators "$BASE/collaborators.json" \
     "{pr: \$pr[0], events: \$events[0], run: \$run[0], jobs: \$jobs[0], files: \$files[0],
-      checks: \$checks[0], collaborators: \$collaborators[0],
-      env: {ref: \"refs/heads/main\", token: \"second-token\"}} | ($3)" >"$1/all.json"
-  for pair in pr:pr events:events run:run jobs:jobs files:files checks:check-runs collaborators:collaborators; do
+      checks: \$checks[0], collaborators: \$collaborators[0], stacked: [],
+      repo: {default: \"main\", protected: [\"main\"], deletion: []},
+      env: {ref: \"refs/heads/main\", token: \"second-token\", retarget: \"\", repo: \"\",
+            limit: \"\", rounds: \"\"}} | ($3)" >"$1/all.json"
+  for pair in pr:pr events:events run:run jobs:jobs files:files checks:check-runs collaborators:collaborators stacked:stacked repo:repo; do
     jq ".${pair%%:*}" "$1/all.json" >"$1/${pair#*:}.json"
   done
+  [ "$(jq -r .env.retarget "$1/all.json")" != unlisted ] || : >"$1/stacked-unreadable"
+  for read in default branch rules; do
+    case "$(jq -r .env.repo "$1/all.json")" in "$read" | all) : >"$1/repo-unreadable-$read" ;; esac
+  done
+  : >"$1/writes"
+  : >"$1/reads"
+}
+
+# A change of base that was made, in the stub's record: "pr edit N ... --base
+# B [as:token]". One that was refused ends in "refused" instead.
+MADE='^pr edit [0-9]* .*--base [^ ]* \[as:[a-z-]*\]$'
+ASKED='^pr edit [0-9]* .*--base '
+# The end of a line of a comment's body, in the stub's record: the body's
+# last line also carries the token the comment was made with.
+TAIL='\( \[as:[a-z-]*\]\)\{0,1\}$'
+
+# moves <dir> <token>: ok, or the first thing wrong with what a landing did
+# about the pull requests stacked on the change. Each entry on the change's
+# branch is held to what it expects (see the top of this file); <token> is
+# the one that must have made the moves.
+moves() {
+  w="$1/writes"
+  branch=$(jq -r .pr.headRefName "$1/all.json")
+  to=$(jq -r .pr.baseRefName "$1/all.json")
+  merge_at=$(grep -n '^pr merge 42 ' "$w" | head -1 | cut -d: -f1)
+  want=0
+  jq -r '.stacked[] | "\(.number) \(.expect // "moved") \(.baseRefName)"' "$1/all.json" >"$1/expected"
+  while read -r k expect base; do
+    [ "$base" = "$branch" ] || expect=untouched
+    case "$expect" in
+      moved)
+        want=$((want + 1))
+        at=$(grep -n "^pr edit $k --repo o/r --base $to \[as:$2\]\$" "$w" | head -1 | cut -d: -f1)
+        if [ -z "$at" ]; then
+          echo "#$k is stacked on the change and was not pointed at $to by $2"
+          return
+        fi
+        if [ "$at" -ge "${merge_at:-0}" ]; then
+          echo "#$k was pointed at $to, but not before the merge"
+          return
+        fi
+        grep -q "^- #$k moved to $to$TAIL" "$w" || {
+          echo "the change was not told that #$k was moved"
+          return
+        }
+        ;;
+      left-unasked | left-refused)
+        if grep -q "^pr edit $k .*--base .*\]\$" "$w"; then
+          echo "#$k was to be left, and its base was changed"
+          return
+        fi
+        if [ "$expect" = left-unasked ] && grep -q "^pr edit $k .*--base " "$w"; then
+          echo "#$k cannot be moved in principle, and a move was asked for"
+          return
+        fi
+        if [ "$expect" = left-refused ] && ! grep -q "^pr edit $k .*--base $to \[as:$2\] refused\$" "$w"; then
+          echo "#$k: no move was asked for by $2 and refused"
+          return
+        fi
+        grep -q "^- #$k left: " "$w" || {
+          echo "the change was not told that #$k was left"
+          return
+        }
+        ;;
+      untouched)
+        if grep -q "^pr edit $k .*--base " "$w" || grep -q "^- #$k " "$w"; then
+          echo "#$k is not stacked on a branch this merge deletes, and it was touched"
+          return
+        fi
+        ;;
+      *)
+        echo "the case expects '$expect' of #$k, which is not a thing to expect"
+        return
+        ;;
+    esac
+  done <"$1/expected"
+  made=$(grep -c "$MADE" "$w" || true)
+  if [ "$made" != "$want" ]; then
+    echo "$made pull requests had their base changed, and $want were to be moved"
+    return
+  fi
+  # Nothing open is stacked on the branch: the list said so, and that one
+  # read is all. No question about the branch can then stop a landing.
+  open=$(jq --arg b "$branch" '[.stacked[] | select(.baseRefName == $b and (.state // "OPEN") == "OPEN")] | length' "$1/all.json")
+  if [ "$open" = 0 ] && grep -Eq '^(default|branch|rules) ' "$1/reads"; then
+    echo "nothing is stacked on the change, and the branch was asked about: $(grep -Ec '^(default|branch|rules) ' "$1/reads") reads"
+    return
+  fi
+  # Under change/land.sh the move is land.sh's, made once, with the
+  # workflow's token. The second identity lists nothing, asks for no change
+  # of base, and the change is told once at most.
+  if [ "$2" = workflow-token ] && [ "$(jq -r .env.token "$1/all.json")" != "" ]; then
+    if grep -q '\[as:second-token\]' "$1/reads"; then
+      echo "the second identity read what is stacked: $(grep -c '\[as:second-token\]' "$1/reads") reads"
+      return
+    fi
+    if grep "$ASKED" "$w" | grep -q '\[as:second-token\]'; then
+      echo "the second identity asked for a change of base"
+      return
+    fi
+    told=$(grep -c '^pr comment 42 .*What is stacked on this change' "$w" || true)
+    if [ "$told" -gt 1 ]; then
+      echo "the change was told $told times what is stacked on it"
+      return
+    fi
+  fi
+  echo ok
+}
+
+# recorded <dir>: for a landing that stopped at the move. Whatever was moved
+# before it stopped is on the change's record, so a second attempt, which
+# finds those already at main and says nothing of them, does not lose them.
+recorded() {
+  w="$1/writes"
+  for k in $(grep "$MADE" "$w" | cut -d' ' -f3); do
+    grep -q "^- #$k moved to [^ ]*$TAIL" "$w" || {
+      echo "#$k was moved before the landing stopped, and the change was not told"
+      return
+    }
+  done
+  echo ok
+}
+
+# unmoved <dir>: for a refusal that has nothing to do with what is stacked.
+# No change of base was asked for, made or refused.
+unmoved() {
+  if grep -q "$ASKED" "$1/writes"; then
+    echo "the landing was refused, and a pull request stacked on the change had its base changed first"
+  else
+    echo ok
+  fi
+}
+
+# stopped_right <dir> <reason>: which of the two a refusal is held to.
+stopped_right() {
+  case "$2" in
+    "could not "* | *"still stacked"*) recorded "$1" ;;
+    *) unmoved "$1" ;;
+  esac
 }
 
 # outcome <dir> <exit code>: landed, unapproved, refused, or what was seen.
@@ -201,11 +419,19 @@ while IFS='~' read -r verb name want reason change <&3; do
     GITHUB_REF="$(jq -r .env.ref "$fx/all.json")" GH_TOKEN=workflow-token \
     APPROVER_TOKEN="$(jq -r .env.token "$fx/all.json")" GUARD4_WRITES="$fx/writes" \
     LAND_WAIT_TRIES=2 LAND_WAIT_SLEEP=0 \
+    RETARGET_LIMIT="$(jq -r '.env.limit | if . == "" then "100" else . end' "$fx/all.json")" \
+    RETARGET_ROUNDS="$(jq -r '.env.rounds | if . == "" then "10" else . end' "$fx/all.json")" \
     ./change/land.sh "$verb" 42 "$HEAD" 777 1 2>&1) || rc=$?
   got=$(outcome "$fx" "$rc")
   why=ok
   if [ "$got" = refused ] && [ -n "$reason" ]; then
     printf '%s' "$out" | grep -qF -- "$reason" || why="refused, but not for '$reason'"
+  fi
+  if [ "$why" = ok ]; then
+    case "$got" in
+      landed | unapproved) why=$(moves "$fx" workflow-token) ;;
+      refused) why=$(stopped_right "$fx" "$reason") ;;
+    esac
   fi
   report "$verb" "$name" "$want" "$got" "$why" "$out"
 done 3<"$WORK/cases"
@@ -229,8 +455,10 @@ late() { # late <verb> <name> <reason> <jobs|events|pr> <jq change for the secon
   got=$(outcome "$fx" "$rc")
   why=ok
   printf '%s' "$out" | grep -qF -- "$3" || why="refused, but not for '$3'"
+  [ "$why" != ok ] || why=$(unmoved "$fx")
   report "$1" "$2" refused "$got" "$why" "$out"
 }
+ONE='.stacked = [{number: 43, baseRefName: "feat/thing"}]'
 late skip "the run was cancelled while the gates ran" "the skip job is 'cancelled'" jobs \
   '.jobs |= map(if .name == "skip" then .conclusion = "cancelled" else . end)'
 late skip "a workflow added the label again while the gates ran" "added to #42 again" events \
@@ -242,6 +470,57 @@ late skip "labeler:skip was taken off while the gates ran" "touches the deployab
   '.files += [{filename: "shared/oneui.js"}] | .pr.changedFiles = 3 | .pr.labels += [{name: "labeler:skip"}] | .events += [{event: "labeled", label: {name: "labeler:skip"}, actor: {login: "a-person", type: "User"}, created_at: "2026-12-01T09:59:00Z"}]'
 late start "the run was cancelled before the approval" "the land job is 'cancelled'" jobs \
   '.jobs |= map(if .name == "land" then .conclusion = "cancelled" else . end)'
+late start "the run was cancelled before the approval, with something stacked on it" "the land job is 'cancelled'" jobs \
+  '.jobs |= map(if .name == "land" then .conclusion = "cancelled" else . end)' "$ONE"
+late skip "the run was cancelled while the gates ran, with something stacked on it" "the skip job is 'cancelled'" jobs \
+  '.jobs |= map(if .name == "skip" then .conclusion = "cancelled" else . end)' "$ONE"
+
+# AND THEN IT CHANGED, AFTER THE MOVE. Everything that is read before the
+# move is read once more between the move and the approval. Here one of
+# those reads changes exactly then: the reads before the move find what the
+# base says, the one after does not. What was stacked has been moved by
+# then, rightly, and the change's record says so; nothing is approved or
+# merged.
+after_move() { # after_move <verb> <name> <reason> <jobs|events|pr> <reads before the move> <jq for the read after> [jq change to the base]
+  n=$((n + 1))
+  fx="$WORK/$n"
+  mkdir "$fx"
+  build "$fx" "$1" "$ONE | (${7:-.})"
+  mkdir "$fx/$4.d"
+  k=0
+  while [ "$k" -lt "$5" ]; do
+    k=$((k + 1))
+    cp "$fx/$4.json" "$fx/$4.d/$k.json"
+  done
+  jq "$6" "$fx/$4.json" >"$fx/$4.d/$((k + 1)).json"
+  rc=0
+  out=$(FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GITHUB_ACTIONS=true GITHUB_RUN_ID=999 \
+    GITHUB_REF=refs/heads/main GH_TOKEN=workflow-token APPROVER_TOKEN=second-token \
+    GUARD4_WRITES="$fx/writes" LAND_WAIT_TRIES=2 LAND_WAIT_SLEEP=0 \
+    ./change/land.sh "$1" 42 "$HEAD" 777 1 2>&1) || rc=$?
+  got=$(outcome "$fx" "$rc")
+  why=ok
+  printf '%s' "$out" | grep -qF -- "$3" || why="refused, but not for '$3'"
+  if [ "$why" = ok ]; then
+    grep -q '^pr edit 43 --repo o/r --base main \[as:workflow-token\]$' "$fx/writes" ||
+      why="every question was answered when the move was due, and #43 was not moved"
+  fi
+  [ "$why" != ok ] || why=$(recorded "$fx")
+  report "$1" "$2" refused "$got" "$why" "$out"
+}
+after_move start "the run was cancelled between the move and the approval" "the land job is 'cancelled'" jobs 2 \
+  '.jobs |= map(if .name == "land" then .conclusion = "cancelled" else . end)'
+after_move skip "the run was cancelled between the move and the merge" "the skip job is 'cancelled'" jobs 2 \
+  '.jobs |= map(if .name == "skip" then .conclusion = "cancelled" else . end)'
+after_move skip "the change was pushed to between the move and the merge" "the head moved" pr 3 \
+  ".headRefOid = \"$OTHER\""
+after_move skip "a workflow added the label again between the move and the merge" "added to #42 again" events 2 \
+  '. + [{event: "labeled", label: {name: "release:skip"}, actor: {login: "github-actions[bot]", type: "Bot"}, created_at: "2026-12-01T10:10:00Z"}]'
+after_move skip "the word was taken off between the move and the merge" "no release:skip on #42" pr 3 \
+  '.labels |= map(select(.name != "release:skip"))'
+after_move skip "labeler:skip was taken off between the move and the merge" "touches the deployable estate" pr 3 \
+  '.labels |= map(select(.name != "labeler:skip"))' \
+  '.files += [{filename: "shared/oneui.js"}] | .pr.changedFiles = 3 | .pr.labels += [{name: "labeler:skip"}] | .events += [{event: "labeled", label: {name: "labeler:skip"}, actor: {login: "a-person", type: "User"}, created_at: "2026-12-01T09:59:00Z"}]'
 
 # What the caller passes is checked before it is used as part of a request.
 usage_case() { # usage_case <name> <args...>
@@ -258,6 +537,7 @@ usage_case() { # usage_case <name> <args...>
   got=$(outcome "$fx" "$rc")
   why=ok
   [ "$rc" = 2 ] || why="exit $rc, not 2"
+  [ "$why" != ok ] || why=$(unmoved "$fx")
   report start "$name" refused "$got" "$why" "$out"
 }
 usage_case "a verb that is not one" land 42 "$HEAD" 777 1
@@ -273,26 +553,104 @@ usage_case "an attempt that is not a number" start 42 "$HEAD" 777 latest
 # must refuse, and say that it did not re-run them. (Outside Actions it still
 # runs them, in a worktree; that is not exercised here.) Then the head it is
 # told to expect, which change/land.sh checks first and so never reaches.
-direct() { # direct <name> <reason> <jq change> <args to unaffected.sh...>
+direct() { # direct <name> <landed|refused|asked> <reason, or what it must say> <jq change> <args to unaffected.sh...>
   n=$((n + 1))
   fx="$WORK/$n"
   mkdir "$fx"
-  build "$fx" skip "$3"
+  build "$fx" skip "$4"
   name="$1"
-  reason="$2"
-  shift 3
+  wanted="$2"
+  reason="$3"
+  shift 4
   rc=0
   out=$(FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GITHUB_ACTIONS=true GH_TOKEN=second-token \
     APPROVER_TOKEN=second-token GUARD4_WRITES="$fx/writes" ./change/unaffected.sh "$@" 2>&1) || rc=$?
   got=$(outcome "$fx" "$rc")
   why=ok
-  printf '%s' "$out" | grep -qF -- "$reason" || why="refused, but not for '$reason'"
-  report skip "$name" refused "$got" "$why" "$out"
+  case "$wanted" in
+    landed) why=$(moves "$fx" second-token) ;;
+    refused)
+      printf '%s' "$out" | grep -qF -- "$reason" || why="refused, but not for '$reason'"
+      [ "$why" != ok ] || why=$(stopped_right "$fx" "$reason")
+      ;;
+    asked)
+      # --check: it says it would merge, exits 0, and has written nothing
+      # but, at most, words.
+      wanted=landed
+      if [ "$rc" = 0 ] && ! grep -Eq '^pr (merge|review|edit) ' "$fx/writes"; then got=landed; fi
+      printf '%s' "$out" | grep -qF -- "$reason" || why="did not say '$reason'"
+      ;;
+  esac
+  report skip "$name" "$wanted" "$got" "$why" "$out"
 }
-direct "unaffected.sh alone: no gates on the forge" "not re-run in Actions" '.checks.check_runs = []' 42
-direct "unaffected.sh alone: not at the head expected" "the head moved" . 42 "$OTHER"
-direct "unaffected.sh alone: a label that only contains the name" "no release:skip" \
+direct "unaffected.sh alone: no gates on the forge" refused "not re-run in Actions" '.checks.check_runs = []' 42
+direct "unaffected.sh alone: not at the head expected" refused "the head moved" . 42 "$OTHER"
+direct "unaffected.sh alone: a label that only contains the name" refused "no release:skip" \
   '.pr.labels |= map(if .name == "release:skip" then .name = "x release:skip y" else . end)' 42
+# What is stacked on the change, when unaffected.sh is the one that lands it:
+# moved by whoever runs it, after its own questions and before its approval.
+direct "unaffected.sh alone: something is stacked on it" landed "" "$ONE" 42
+direct "unaffected.sh alone: one of ours cannot be moved" refused "could not move #43 to main: GraphQL: Something went wrong" \
+  '.stacked = [{number: 43, baseRefName: "feat/thing", refuse: "GraphQL: Something went wrong (updatePullRequest)"}]' 42
+direct "unaffected.sh alone: the labeller found an app, with something stacked" refused "unaffected with app:plp" \
+  "$ONE | .pr.labels += [{name: \"app:plp\"}]" 42
+direct "unaffected.sh alone: a gate is red, with something stacked" refused "gates not green" \
+  "$ONE | .checks.check_runs |= map(if .name == \"e2e\" then .conclusion = \"failure\" else . end)" 42
+direct "unaffected.sh alone: a draft, with something stacked" refused "is a draft" "$ONE | .pr.isDraft = true" 42
+# A head in another repository: a branch of that name here is someone else's
+# branch, and what is stacked on it is none of this landing's business.
+direct "unaffected.sh alone: the head is a fork's, and a branch of its name here has one stacked" landed "" \
+  '.pr.isCrossRepository = true | .stacked = [{number: 43, baseRefName: "feat/thing", expect: "untouched"}]' 42
+# A pull request FROM main into another branch. Its head is the default
+# branch, which no merge deletes; without that question every open pull
+# request based on main would be pointed at the other branch.
+direct "unaffected.sh alone: main into a release branch, and three are based on main" landed "" \
+  '.pr.headRefName = "main" | .pr.baseRefName = "release-1" | .stacked = [{number: 43, baseRefName: "main", expect: "untouched"}, {number: 44, baseRefName: "main", expect: "untouched"}, {number: 46, baseRefName: "main", expect: "untouched"}]' 42
+direct "unaffected.sh alone: into a release branch, and one is stacked on it" landed "" \
+  '.pr.baseRefName = "release-1" | .stacked = [{number: 43, baseRefName: "feat/thing"}]' 42
+# --check: every question, and nothing done.
+direct "unaffected.sh --check: would be merged, and nothing is done" asked "would be merged as unaffected" "$ONE" 42 "$HEAD" --check
+direct "unaffected.sh --check: a gate is red" refused "gates not green" \
+  '.checks.check_runs |= map(if .name == "e2e" then .conclusion = "failure" else . end)' 42 "$HEAD" --check
+direct "unaffected.sh: a third word that is not --check" refused "usage: unaffected.sh" . 42 "$HEAD" --merge
+direct "unaffected.sh --check with no head named" refused "usage: unaffected.sh" . 42 --check
+direct "unaffected.sh --check with an empty head" refused "usage: unaffected.sh" . 42 "" --check
+direct "unaffected.sh with a fourth word" refused "usage: unaffected.sh" . 42 "$HEAD" --check now
+direct "unaffected.sh with an empty pull request word" refused "usage: unaffected.sh" . "" "$HEAD"
+direct "unaffected.sh with a pull request word that is not a number" refused "usage: unaffected.sh" . 42/../43 "$HEAD"
+# LAND_MOVED_STACKED=1 is change/land.sh saying the move is made: nothing is
+# listed, nothing moved, nothing said about stacking. (Under land.sh itself,
+# every case that lands checks the second identity read and moved nothing.)
+n=$((n + 1))
+fx="$WORK/$n"
+mkdir "$fx"
+build "$fx" skip "$ONE | .stacked[0].expect = \"untouched\""
+rc=0
+out=$(FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GITHUB_ACTIONS=true GH_TOKEN=second-token \
+  APPROVER_TOKEN=second-token GUARD4_WRITES="$fx/writes" LAND_MOVED_STACKED=1 \
+  ./change/unaffected.sh 42 "$HEAD" 2>&1) || rc=$?
+got=$(outcome "$fx" "$rc")
+why=$(moves "$fx" second-token)
+if [ "$why" = ok ] && [ -s "$fx/reads" ]; then why="told the move was made, it still read: $(tr '\n' ';' <"$fx/reads")"; fi
+report skip "unaffected.sh told the move is made: lists and moves nothing" landed "$got" "$why" "$out"
+# --check off Actions, with no gates on the forge: the call that merges would
+# run the head's gates here, in a worktree, and post their statuses. --check
+# does nothing, so it does not. (SKIP_CHECK_WT keeps a wrong answer's worktree
+# inside this run's own directory.)
+n=$((n + 1))
+fx="$WORK/$n"
+mkdir "$fx"
+build "$fx" skip '.checks.check_runs = []'
+rc=0
+out=$(env -u GITHUB_ACTIONS FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GH_TOKEN=second-token \
+  APPROVER_TOKEN=second-token GUARD4_WRITES="$fx/writes" SKIP_CHECK_WT="$fx/wt" \
+  ./change/unaffected.sh 42 "$HEAD" --check 2>&1) || rc=$?
+got=$(outcome "$fx" "$rc")
+why=ok
+[ "$rc" = 4 ] || why="exit $rc, not 4"
+printf '%s' "$out" | grep -qF -- "--check does not run them here" || why="${why#ok}; did not say it does not run the gates"
+[ ! -e "$fx/wt" ] || why="a worktree was made for the gates"
+report skip "unaffected.sh --check on a host, no gates on the forge" refused "$got" "$why" "$out"
 
 # change/hand-to-land.sh: what the release run concludes from what it finds
 # on main, look after look. Each argument after the reason is what one look

@@ -27,6 +27,34 @@ if [ -z "$emergency" ]; then
 fi
 
 if [ "${AUTO_MERGE:-1}" = "1" ]; then
+  # What is stacked on the change is pointed at its base before the merge
+  # deletes the branch: a pull request whose base branch is deleted is closed
+  # (change/retarget.sh; #161, 2026-12-23). A head in another repository has
+  # no branch here to be stacked on. What was moved or left is said on the
+  # change at once. If the forge will not make a move that is ours to make,
+  # nothing is merged and the berth is held.
+  stack=$(gh pr view "$pr" --repo "$repo" --json headRefName,baseRefName,isCrossRepository \
+    -q 'if .isCrossRepository then "" else "\(.headRefName) \(.baseRefName)" end')
+  if [ -n "$stack" ]; then
+    src=0
+    # shellcheck disable=SC2086  # two words: the branch, and the base it lands on
+    stacked=$(./change/retarget.sh $stack 2>&1) || src=$?
+    if [ "$src" != 0 ]; then
+      gh pr comment "$pr" --repo "$repo" --body \
+        "Merge refused: what is stacked on this change could not be made ready for the merge, which deletes this branch and closes whatever is still based on it. The berth is held.
+
+$(printf '%s\n' "$stacked" | sed 's/^/- /')"
+      exit 1
+    fi
+    if [ -n "$stacked" ]; then
+      printf '%s\n' "$stacked"
+      # The moves are made. Failing to say so must not stop the merge.
+      gh pr comment "$pr" --repo "$repo" --body "What is stacked on this change, ahead of the merge:
+
+$(printf '%s\n' "$stacked" | sed 's/^/- /')" >/dev/null 2>&1 ||
+        echo "could not comment on #$pr; what was moved is in the lines above" >&2
+    fi
+  fi
   gh pr merge "$pr" --repo "$repo" --squash --delete-branch
 else
   gh pr comment "$pr" --repo "$repo" --body "Production healthy. Ready to merge; the staging queue frees on merge."
