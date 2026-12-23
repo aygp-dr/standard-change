@@ -35,10 +35,14 @@
 #   a release branch would repoint every open pull request in the repository
 #   at that branch. The three reads are ones any token that can read the
 #   repository can make (the default branch; branches/<branch>;
-#   rules/branches/<branch>). They err toward NOT moving: a protected branch
-#   that does allow deletion is treated as kept, its children are not moved,
-#   and the branch delete closes them, which is what happened to every
-#   stacked pull request before this script existed.
+#   rules/branches/<branch>). They err toward NOT moving, and widely: the
+#   forge calls a branch protected when ANY rule covers it, so in a
+#   repository with a ruleset over every branch (seen elsewhere: one whose
+#   only rule asks for a review) this moves nothing, ever. Such a branch is
+#   treated as kept, its children are not moved, and the branch delete
+#   closes them, which is what happened to every stacked pull request before
+#   this script existed. This repository has no rulesets today; if one is
+#   added that covers feature branches, this needs a narrower question.
 # - A pull request whose head is <base>, in this repository: it can never be
 #   pointed at <base>. It is left, and the branch delete closes it.
 # - A pull request from another repository that the forge will not move: it

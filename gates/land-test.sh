@@ -172,6 +172,7 @@ start~three stacked on it, a list holds two, one list allowed~refused~are still 
 start~its branch is protected~landed~~.stacked = [{number: 43, baseRefName: "feat/thing", expect: "untouched"}] | .repo.protected += ["feat/thing"]
 skip~a rule against deletion applies to its branch, which is not called protected~landed~~.stacked = [{number: 43, baseRefName: "feat/thing", expect: "untouched"}] | .repo.deletion = ["feat/thing"]
 start~its branch is the default branch~landed~~.stacked = [{number: 43, baseRefName: "feat/thing", expect: "untouched"}] | .repo.default = "feat/thing"
+start~its branch is protected and its name needs encoding in a URL~landed~~.pr.headRefName = "feat/a#b" | .run.head_branch = "feat/a#b" | .stacked = [{number: 43, baseRefName: "feat/a#b", expect: "untouched"}] | .repo.protected += ["feat/a#b"]
 start~other branches are protected and ruled, not this one~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .repo.protected += ["feat/other"] | .repo.deletion = ["release"]
 start~something is stacked, and the default branch cannot be read~refused~could not read which branch of o/r is the default~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .env.repo = "default"
 start~something is stacked, and whether its branch is protected cannot be read~refused~could not read whether feat/thing is protected~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .env.repo = "branch"
@@ -615,6 +616,8 @@ direct "unaffected.sh: a third word that is not --check" refused "usage: unaffec
 direct "unaffected.sh --check with no head named" refused "usage: unaffected.sh" . 42 --check
 direct "unaffected.sh --check with an empty head" refused "usage: unaffected.sh" . 42 "" --check
 direct "unaffected.sh with a fourth word" refused "usage: unaffected.sh" . 42 "$HEAD" --check now
+direct "unaffected.sh with an empty pull request word" refused "usage: unaffected.sh" . "" "$HEAD"
+direct "unaffected.sh with a pull request word that is not a number" refused "usage: unaffected.sh" . 42/../43 "$HEAD"
 # LAND_MOVED_STACKED=1 is change/land.sh saying the move is made: nothing is
 # listed, nothing moved, nothing said about stacking. (Under land.sh itself,
 # every case that lands checks the second identity read and moved nothing.)

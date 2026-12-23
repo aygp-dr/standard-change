@@ -122,14 +122,17 @@ case "${1:-}" in
       # protected or ruled. A fixture with a file named repo-unreadable-default,
       # -branch or -rules refuses that read. Each is noted in the fixture's
       # `reads`, with the token, so a test can say a question was NOT asked.
+      # The branch arrives as part of a URL: a raw `#` starts a fragment and
+      # everything after it is lost, as on the forge, so a name must come
+      # percent-encoded to be looked up whole.
       repos/*/*/rules/branches/*)
                asked rules
-               b=$(printf '%s' "${2#repos/*/*/rules/branches/}" | sed 's/?.*//; s/%2F/\//g')
+               b=$(printf '%s' "${2#repos/*/*/rules/branches/}" | sed 's/?.*//; s/#.*//; s/%2F/\//g; s/%23/#/g')
                repo | jq --arg b "$b" '[{type: "non_fast_forward"}] + (if ((.deletion // []) | index($b)) then [{type: "deletion"}] else [] end)' \
                  | jq -r "$filter" ;;
       repos/*/*/branches/*)
                asked branch
-               b=$(printf '%s' "${2#repos/*/*/branches/}" | sed 's/?.*//; s/%2F/\//g')
+               b=$(printf '%s' "${2#repos/*/*/branches/}" | sed 's/?.*//; s/#.*//; s/%2F/\//g; s/%23/#/g')
                repo | jq --arg b "$b" '{name: $b, protected: (((.protected // []) | index($b)) != null)}' \
                  | jq -r "$filter" ;;
       */actions/workflows/*/runs*) answer land-runs ;;

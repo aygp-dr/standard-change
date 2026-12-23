@@ -45,6 +45,10 @@ usage() {
 }
 [ "$#" -ge 1 ] && [ "$#" -le 3 ] || usage
 PR="$1"
+# A number and nothing else. To gh an empty word means "the pull request of
+# the branch checked out here", so an unset variable in the caller would land
+# whatever that happens to be.
+case "$PR" in '' | *[!0-9]*) usage ;; esac
 WANT="${2:-}"
 CHECK="${3:-}"
 # The second word is a head. "unaffected.sh 42 --check" names none.
