@@ -134,10 +134,10 @@ nothing by itself; it only makes step 3 possible without stopping releases.
 - `land.yml` cannot be used by hand to land anything: with no release run
   in progress it refuses. By hand it is only a way to see it refuse.
 - Only a change to `main` can be released or skipped in Actions. A stacked
-  change waits for its base to merge. When that base lands, whatever is
-  stacked on it is pointed at `main` before the merge
-  (`change/retarget.sh`), so it is still open afterwards; see "What the
-  first landings showed".
+  change waits for its base to merge. When that base lands, what is stacked
+  on it is pointed at `main` before the merge (`change/retarget.sh`), so it
+  is still open afterwards. Its author then merges `main` into it before
+  releasing it; see "What the first landings showed" for why.
 - A change that alters the process and an app cannot be released in Actions
   as one change.
 - A person who adds another label in the seconds between saying the verb and
@@ -231,22 +231,59 @@ order: the workflow grants (`6f3636c`), step 1 (`0e82267`) and step 2
   a setting. It was reopened by pushing the base branch back, reopening,
   changing the base and deleting the branch again; its head never moved.
 
-  The fix is `change/retarget.sh`: before any merge that deletes the
-  branch (`land.sh`, `unaffected.sh`, `release.sh`, `settle.sh`), every
-  open pull request whose base is that branch is pointed at the base the
-  change is landing on, and the PIR names them. If the forge will not make
-  the move, nothing is approved and nothing is merged (exit 1: neither a
-  person's refusal nor a verdict of the gates). If the merge then fails for
-  another reason, the stacked pull requests stay pointed at `main` and show
-  the unlanded change's commits too until it lands. `gates/land-test.sh`
-  asks of every case that lands whether what was stacked was moved before
-  the merge and nothing else was.
+  The fix is `change/retarget.sh`. Before a merge that deletes the branch,
+  the open pull requests whose base is that branch are pointed at the base
+  the change is landing on, and what was moved or left is said in a comment
+  on the landing change at once, whether or not the landing then succeeds.
+
+  - **Who moves them, and when.** In Actions, `change/land.sh`, for both
+    verbs, with the workflow's own token: after every check has passed and
+    before anything is approved or merged. For `release:skip` it first asks
+    `change/unaffected.sh --check`, which answers the labeller's and the
+    gates' questions and does nothing, so nothing is moved for a change that
+    would be refused. The run is read again after the move, and for
+    `release:skip` so is everything else that is read at that point. On the
+    host, `unaffected.sh`, `release.sh` and `settle.sh` make the same call
+    before their own merges, as whoever runs them.
+  - **What is not moved.** Nothing, if the landing branch is the default
+    branch or may not be deleted (a branch protection that does not allow
+    deletions, or a ruleset's deletion rule): the merge leaves it, and what
+    is based on it. A pull request from `main` into the landing branch can
+    never be pointed at `main`; it is named and left, and the branch delete
+    closes it. So is a pull request from another repository that the forge
+    will not move: anyone can open one here, and it must not be able to stop
+    a release at its last step.
+  - **What stops the landing.** A pull request of this repository that the
+    forge will not move, a list or a branch that cannot be read, or more
+    stacked than ten lists of a hundred. Nothing is approved and nothing is
+    merged. `land.sh`, `unaffected.sh` and `release.sh` exit 1, which is
+    neither a person's refusal nor a verdict of the gates; `settle.sh` stops
+    where its own failed merge stops, with 8. The message carries the
+    forge's words and says: point it at `main` by hand, or close it.
+  - **What the moved pull request looks like afterwards.** Every merge here
+    is a squash, so the landed change reaches `main` as a new commit and the
+    forge goes on listing its files as the stacked pull request's own: step
+    1, pointed at `main` after the workflow-grants change was squashed,
+    listed 57 files where its own work touched 49. `land.sh` reads that
+    list. So until its author merges `main` into it, a moved pull request is
+    refused where the change beneath it would have been: `release:start` if
+    that change touched the process, `release:skip` if it touched the
+    estate. Merging `main` in changes no file and makes the list its own.
+    If the landing fails after the move, the stacked pull requests stay
+    pointed at `main`, showing the unlanded change's commits too.
+
+  `gates/land-test.sh` holds every case to this, whatever its outcome: one
+  that lands moved exactly what was stacked, with the workflow's token,
+  before the merge, and said so; one that stops at the move left a record
+  of what it had already moved; one refused for any other reason asked for
+  no change of base at all.
 
 Still not observed on the forge: `release:start` through `land.yml`
 (`claim`, the two estates, then the `land` job handing over); the jobs of an
 attempt when only failed jobs are re-run (if those carried over are not
 listed, such a re-run is refused and the person says the verb again);
-`change/retarget.sh` itself, and what the forge records on a stacked pull
-request whose base is changed while the change beneath it is landing (its
-documented behaviour is relied on); and an approval and a merge made with
-the second identity's token from the environment.
+`change/retarget.sh` moving a real pull request, and that one so moved
+survives the branch's deletion (relied on as documented; its one read of
+the default branch and of what protects a branch was tried against the
+forge); and an approval and a merge made with the second identity's token
+from the environment.
