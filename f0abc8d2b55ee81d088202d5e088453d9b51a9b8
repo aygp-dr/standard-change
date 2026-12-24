@@ -1,0 +1,7 @@
+Timeline
+- 2026-12-24: two mutations of the merge-path gate survived at b1295a6: its filter for a printed question, and its check for a merge made with --admin. Each had a case, and each case was refused by a neighbouring check. Both cases now plant only the one thing.
+
+Reproduction
+- the merge-path cases at this commit -> 42/42
+- the same with the printed-question filter taken out -> 41/42; with the --admin check taken out -> 41/42
+- sh gates/land-test.sh -> land-test: 319/319 cases, 0 failure(s)
