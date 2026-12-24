@@ -60,7 +60,7 @@ BOT="${AUDIT_BOT:-github-actions[bot]}"
 short=$(printf '%s' "$SHA" | cut -c1-7)
 
 absent() {
-  echo "$W not on record: $1" >&2
+  printf '%s\n' "$W not on record: $1" >&2
   exit 5
 }
 by_hand() {
