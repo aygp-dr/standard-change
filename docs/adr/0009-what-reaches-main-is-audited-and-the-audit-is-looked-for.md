@@ -41,10 +41,11 @@ Two further things were wrong inside the audit itself:
 
 ## Decision
 
-**A landing does not go ahead unless the latest successful audit on `main`'s
-record is of `main`'s head. Each audit starts where the last one ended, so
-the audits join up. After a merge, the landing looks for both workflows'
-runs for the merge commit, and says what it found.**
+**A landing does not go ahead unless `main`'s head lies within what the
+audits on record have covered, and `main` has not gone back or been
+rewritten since the latest of them. Each audit starts where the last one
+ended, so the audits join up. After a merge, the landing looks for both
+workflows' runs for the merge commit, and says what it found.**
 
 1. **The audit is a script**, `change/trunk-audit.sh <after> [forced]`, run
    by `trunk-audit.yml` and tested by `gates/land-test.sh`. It fails when
@@ -54,16 +55,23 @@ runs for the merge commit, and says what it found.**
 2. **Where an audit starts is nobody's to say.** It starts at the commit
    the latest successful audit names (`change/audited.sh last`), whoever
    started it and whatever the push said. A commit that reached `main`
-   while nothing ran for it is therefore in the next audit's range. An
-   audit cannot be of an empty range someone chose, or skip a stretch.
+   while nothing ran for it, and is still part of `main`, is therefore in
+   the next audit's range. An audit cannot be of an empty range someone
+   chose, or skip a stretch. What this does not reach is a commit that
+   came and went between two audits; see "What this does not establish".
    Before the first audit in this form there is no last one: it starts at
    an anchor kept in `change/audited.sh`, `189ef0a`, the last commit the
    audit ran for in its earlier form. The first run therefore covers the
    nine commits above, with nothing started by hand.
 3. **History rewritten since the last audit is a force push, however it is
-   learned of**: the push says it was forced, or the commit the last audit
-   names is not an ancestor of the one audited now. That covers a `main`
-   that was rewritten and a `main` that went back to an earlier commit.
+   learned of**: the push says it was forced; or the commit the last audit
+   names has diverged from the one audited now; or it is ahead of it and no
+   longer on `main` (`main` went back); or the forge can no longer compare
+   the two. An audit asked for a commit that is merely behind the last
+   audited one, while that one is still on `main`, is none of these: it is
+   an old run tried again, two runs that finished out of order, or a merge
+   commit once a later push was audited. It reads nothing and reports
+   nothing.
 4. **Both workflows can be started for a named commit**
    (`workflow_dispatch`), as well as by a push. `workflow_dispatch` is one
    of the two events a workflow's own token may start a run with. The
@@ -72,11 +80,15 @@ runs for the merge commit, and says what it found.**
    `main-moved <sha>`. A record is a run of that workflow file, on `main`,
    started by a push or by `workflow_dispatch`, with that name, that
    succeeded. A run started by a push must also be of that commit.
-6. **"Audited" means the latest.** `main` at a commit is audited when the
-   latest successful audit on record is of that commit. A successful audit
-   of it that is not the latest means `main` has been somewhere else since.
-   That is not audited; the audit then started begins at that other commit
-   and reports what it finds (rule 3).
+6. **"Audited" is asked of the forge, by ancestry.** With L the commit the
+   latest successful audit names:
+   - L is the commit: audited.
+   - L is no longer on `main`, or the forge cannot compare it: not audited,
+     whatever else is on record. `main` went back or was rewritten, and the
+     audit then started begins at L and reports it (rule 3).
+   - the commit is behind L: audited, inside L's audit.
+   - the commit is ahead of L: audited only if it has a successful audit of
+     its own. A later audit of an earlier commit takes nothing away.
 7. **Before a landing** (`change/land.sh`, once a person's word is
    established and before anything is moved): `main`'s head must be
    audited. If it is not, the behaviour is one setting, `AUDIT_HEAL` in
@@ -87,11 +99,15 @@ runs for the merge commit, and says what it found.**
      Still missing or failed: refused, exit 5, with the command a person
      can run.
    - `never`: refused at once, exit 5, with that command.
-8. **And again just before the approval.** The gates may be waited for for
+8. **And again once the gates are in.** The gates may be waited for for
    half an hour, and `main` may have moved. Its head, as it is then, must
    be audited. This time nothing is started: the push that moved `main`
    should have started the audit, and the landing waits a little for that
-   one. Not there: refused, exit 5.
+   one. Not there: refused, exit 5, with nothing moved. It is asked before
+   what is stacked on the change is moved and before the last look at the
+   release run, so what follows it is the move, that look, and the
+   approval: a wait for an audit never sits between the last look at the
+   person's word and the act.
 9. **A run that has to be started every time is not starting itself.** If
    the latest three finished runs of a workflow on `main` were all started
    by a landing (`AUDIT_HEALS_MAX`), no further one is started. For the
@@ -115,8 +131,11 @@ Each row is a case in `gates/land-test.sh`.
 | `main`'s head has no audit | audit started once, before the approval, naming that commit and no start; it succeeds; the change lands and is told |
 | the same, `AUDIT_HEAL=never` | refused, exit 5, with the exact command; nothing moved, approved or merged. The command is then run as printed, and `main`'s head is on record |
 | no audit in this form on record at all | the same as the first row; the audit itself starts at the anchor |
-| `main` went back to a commit audited earlier | not audited: a later audit is of another commit. One is started (or refused with `never`) |
-| a later audit of another commit was started by hand | the same |
+| `main` went back to a commit audited earlier | not audited: the latest audit is of a commit `main` no longer includes. One is started (or refused with `never`) |
+| the commit the latest audit names is gone from the forge | the same |
+| a later audit of an earlier commit was started by hand | audited all the same; the landing goes on |
+| whether `main` still includes the commit the latest audit names cannot be read | refused, exit 1; the change is told |
+| an audit of `main`'s head is queued | waited for; none is started |
 | the audit cannot be started | refused, exit 5 |
 | the audit that was started fails, never appears, or never finishes | refused, exit 5, after a bounded wait |
 | the audit that was started is queued, then running, then done | waited for; the change lands |
@@ -126,8 +145,8 @@ Each row is a case in `gates/land-test.sh`.
 | a run with the audit's name on another branch, from another workflow file, from a pull request, or by a push of another commit | not a record |
 | the word came from a workflow, and `main`'s head has no audit | refused for the word; no audit is started |
 | `main` moved while the landing waited, and its new head is audited | lands |
-| `main` moved while the landing waited, and its new head is not audited | refused, exit 5; none is started; what was stacked was moved, nothing approved or merged |
-| `main`'s head cannot be read again just before acting | refused, exit 1 |
+| `main` moved while the landing waited, and its new head is not audited, or its audit is still running | refused, exit 5; none is started; nothing moved, approved or merged |
+| `main`'s head cannot be read again after the gates | refused, exit 1; the change is told |
 | after the merge, the push starts neither workflow | both started for the merge commit; landed; the change is told |
 | after the merge, neither is started and neither can be | landed, exit 0; the change is told neither is on record; the log has an error |
 
@@ -137,14 +156,19 @@ And for `change/trunk-audit.sh` itself:
   of two, and at the anchor when there is none, or none that succeeded on
   `main`;
 - a commit not on `main` (exit 3, nothing written);
-- a range rewritten since the last audit, a `main` that went back, and a
-  push that says it was forced (finding);
+- a range rewritten since the last audit, a `main` that went back, a last
+  audited commit the forge no longer knows, and a push that says it was
+  forced (finding); an audit asked for a commit behind the last audited
+  one, which is still on `main` (no finding, nothing read);
 - a deployable commit with no pull request, and a file moved out of
-  `apps/` with none (finding, naming who made the commit); a control-plane
-  commit with none (no finding);
+  `apps/` with none (finding, naming the commit's author); a control-plane
+  commit with none (no finding); a commit with none that changes 3000
+  files or more, which is as many as the forge will list (finding: not
+  known to be clear of `apps/`; the audit goes on);
 - the audit's own runs, a range, a commit's pull requests or its files that
   cannot be read, a list shorter than the range, and an answer that is not
-  a list (exit 1, and no finding written first);
+  a list (exit 1). Findings are written only once the whole range has been
+  read, so a run that fails this way has written none;
 - a finding that cannot be written (exit 1);
 - a start named by hand outside a dry run (usage).
 
@@ -156,10 +180,17 @@ And for `change/trunk-audit.sh` itself:
 - **The landing after this one is the first that requires it.** If the
   audit cannot run under the workflow's token, that landing refuses, and
   so does every one after it, including one that would fix the audit. The
-  way out is a person's own merge of the fix, which is not a landing and
-  which the audit reports when it next runs. This is the cost of a control
-  that fails closed, and it is why the first run should be read before
-  anything else is landed.
+  command a refusal prints does not help then: the same script fails
+  again. The way out is a person's own merge of the fix, which is not a
+  landing, and which is in the next audit's range like any other commit.
+  This is the cost of a control that fails closed, and it is why the first
+  run should be read before anything else is landed.
+- **Two things that used to stop the audit for good are findings now.** A
+  commit too large for the forge to list, and a last audited commit the
+  forge can no longer compare with `main`, are each said on the estate
+  issue, and the audit goes on from there. The alternative was every later
+  audit failing on the same commit, with no way out but a change to the
+  script.
 - `land.yml`'s job gains `actions: write`, which starting a workflow needs.
   `trunk-audit.yml`'s job gains `actions: read`, for the list of its own
   runs, and `pull-requests: read`.
@@ -170,14 +201,25 @@ And for `change/trunk-audit.sh` itself:
 - **The waits fit the job.** Worst case for `release:skip`: 30 minutes for
   the gates; 3 minutes for an audit started before the landing
   (`AUDIT_WAIT_TRIES` 18 × `AUDIT_WAIT_SLEEP` 10 s); half a minute and
-  then 3 minutes just before the approval, if `main` moved and its audit is
+  then 3 minutes once the gates are in, if `main` moved and its audit is
   still running; and after the merge, for each of the two workflows, half
   a minute and then 2 minutes (`AUDIT_AFTER_TRIES` 12). That is about 42
   minutes of waiting inside the job's 45.
 - Two pushes close together can each be audited from the same earlier
   commit, because the second starts before the first has succeeded. The
-  ranges overlap and a finding in the overlap is written twice. Nothing is
-  missed.
+  ranges overlap and a finding in the overlap is written twice. If they
+  finish out of order, the later-finishing audit of the earlier commit
+  reads nothing (rule 3) and the next audit starts from that earlier
+  commit, so its range overlaps again. No commit that is still part of
+  `main` is missed.
+- A landing in the degraded state, where merges start no workflow, can
+  refuse another: its second look starts nothing and gives up after half
+  a minute, while the landing that moved `main` has not yet started the
+  audit for its merge. The refused landing has moved nothing and can be
+  asked for again.
+- The 45 minutes leave about three for the calls themselves. If they take
+  longer, the job is cancelled inside the look after the merge: the change
+  is merged, and the next landing does the asking.
 - `main-moved.yml` no longer checks the repository out, and a list of
   changes it cannot read fails the run instead of reading as empty.
 
@@ -188,15 +230,29 @@ And for `change/trunk-audit.sh` itself:
 - That the record cannot be made by something else. Anyone who can start a
   workflow on `main` can start the audit, and it is `main`'s file that
   runs. What they cannot do is choose where it starts.
-- That `main` cannot move between the last look and the merge. The look is
-  now seconds before the approval, not half an hour. The run the push
-  starts for the merge still begins at the last audit on record, so what
-  moved in that gap is audited, after the fact.
+- **That a commit which came and went is seen.** The audit covers what is
+  still part of `main` when it runs. A push that starts no workflow and
+  moves `main` away, followed by one that moves it back, leaves the latest
+  audit naming `main`'s head and nothing in between audited. So does a
+  push of new commits, with nothing run for it, followed by a forced push
+  that replaces them on top of the last audited commit: the comparison
+  says "ahead" and nothing says "forced". The forge's activity log for
+  `main` has every such move, with who made it; nothing here reads it.
+  What prevents these pushes is the rule on `main`, which is a setting.
+- That `main` cannot move between the second look and the merge. That look
+  is now a move and one read before the approval, not half an hour. The
+  run the push starts for the merge still begins at the last audit on
+  record, so what moved in that gap and stayed is audited, after the fact.
+- That a pull request behind a commit means the commit was reviewed. Any
+  pull request counts, including one the forge marked merged because its
+  head was pushed to `main` directly.
+- That the name in a finding is who pushed. It is the commit's author,
+  which the one who pushes can choose.
 - That more than the newest hundred runs are read. If none of them is a
   successful audit, the next one starts at the anchor: a longer range, and
   nothing skipped.
 - That a commit of more than 300 files is read whole. The script asks for
-  every page and refuses a commit whose list reaches the forge's limit of
+  every page, and reports a commit whose list reaches the forge's limit of
   3000 without touching `apps/`; neither was run against a commit that
   large.
 - That anything but `apps/` is looked at. A direct push to `shared/` or to
@@ -214,12 +270,23 @@ And for `change/trunk-audit.sh` itself:
 - `sh gates/land-test.sh`, and `--selftest`.
 - An independent read of the first form of this change found that the
   record proved one commit's run and not that the audits joined up; rules
-  2, 3, 6 and 8 are the answer. Its findings are on the pull request.
+  2, 3, 6 and 8 are the answer. A second read, of that answer, found that
+  an audit of an earlier commit was reported as a force push and could
+  leave `main`'s head reading unaudited, that findings were written before
+  a run knew it could finish, and that a commit the audit could not read
+  stopped it for good; rules 3 and 6 as they now stand, and the two
+  consequences above, are the answer to those. Both sets of findings are
+  on the pull request.
+- Checked against the forge by the second reader, read-only: the shape and
+  order of a workflow's run list, that a run started with a workflow's
+  token names `github-actions[bot]` as its starter, the answer for a
+  commit that is behind another, paging of a comparison, the two reads of
+  a commit, and that `gh api --jq` exits non-zero when its filter raises
+  an error.
 - `change/trunk-audit.sh` and `change/audited.sh check` in their first
   form were run read-only against this repository (the dry audit above;
   `check` answered "not on record" for `main`'s head, exit 5).
 - Not run: either workflow in its new form on GitHub; `change/audited.sh
   last` against the real list of runs; a start of either workflow by
-  `land.yml`; the wait for a started run; whether `gh api --jq` exits
-  non-zero when its filter raises an error, which the strict read of a
-  commit's pull requests relies on.
+  `land.yml`; the wait for a started run; that the forge answers 404, and
+  `gh` says so in those words, for a commit it no longer knows.
