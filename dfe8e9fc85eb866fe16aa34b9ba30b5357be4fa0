@@ -1,0 +1,12 @@
+Timeline
+- 2026-12-23: #165's landing did not start main-moved or trunk-audit, though the ask for it said it would. Both last ran on 2026-12-15 (189ef0a). Cause: a merge by the workflow's own token starts no workflow (ADR 0006).
+- 2026-12-24: backfill, read-only. GET repos/.../activity?ref=main since 189ef0a: nine pr_merge entries by github-actions[bot], no force push; each commit has one pull request; one of the nine (6531b14, #164) touches apps/.
+- Failed on the way: said() matched what land.sh prints after the merge, and the workflow-rule cases pointed at line numbers in workflows this commit rewrites (247/256, then 274/274); a new stub pattern for commits/<sha> would have answered the check-runs and statuses reads (moved below them); the message first said 35 landing cases where there are 32 (corrected before the push).
+
+Reproduction
+- TRUNK_AUDIT_DRY=1 change/trunk-audit.sh 189ef0a49da8e50bb34a6cdbd12961347c8dec6b f1920e0 -> audited 9 commit(s), 189ef0a..f1920e0: 0 finding(s)
+- the same with the two commits swapped -> one finding, a force push
+- a commit that is not on main -> exit 3
+- change/audited.sh check trunk-audit f1920e0 -> exit 5, "trunk-audit not on record"
+- sh gates/land-test.sh -> land-test: 274/274 cases, 0 failure(s) (304/304 after rebasing onto 4931e1c)
+- Not run: either workflow's dispatch form; change/audited.sh ensure against GitHub.
