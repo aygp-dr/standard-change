@@ -19,7 +19,11 @@
 #
 # Exit: 0 landed and settled (or a dry run); 4 calendar unreachable for a
 # scheduled change; 5 lock held; 6 behind main and conflicting; 7 deferred to
-# its window; 1 aborted (a step failed and abort.sh ended the release); 2 usage.
+# its window; 1 aborted (a step failed and abort.sh ended the release); 2 usage;
+# 3 refused before anything was moved: the second identity cannot approve
+# this change, so it could be deployed and never merged; 8 deployed, serving,
+# and NOT settled for want of the approval: nothing is aborted or cleared,
+# the berth stays held, and a person acts on what settle.sh said on the change.
 set -eu
 PR="${1:?usage: driver.sh <pr>}"
 R="${GH_REPO:-${GITHUB_REPOSITORY:-aygp-dr/standard-change}}"
@@ -73,6 +77,29 @@ future=$(./change/schedule.sh windows "$PR" 2>/dev/null | awk -v now="$(date -u 
 if [ -n "$future" ]; then
   log "deferred: window $future"
   exit 7
+fi
+# --- 0a'. can the second identity approve this change at all? -------------------
+# Settlement merges only a commit the second identity has approved (ADR 0008,
+# change/merge-approved.sh). If it cannot approve this change -- it is the
+# author, or its credential is not here or not its own -- then everything
+# below would deploy the change to production and stop at a merge that can
+# never be made. Asked now, where refusing costs nothing: no lock, no
+# deployment, no marker but the intent, which comes off so that the scheduler
+# does not ask every twenty seconds.
+if ! cannot=$(./change/approve.sh check "$PR" 2>&1 >/dev/null); then
+  cannot=$(printf '%s\n' "$cannot" | tail -1)
+  if [ "${DRIVER_DRY_RUN:-0}" = 1 ]; then
+    log "dry run: would refuse before the lock: $cannot"
+    exit 3
+  fi
+  gh pr edit "$PR" --repo "$R" --remove-label release:start >/dev/null 2>&1 || true
+  say "Refused before anything was deployed: this change could not be merged at the end, because the second identity's approval is required for the merge and it cannot be made.
+
+- $cannot
+
+Nothing was moved: no lock, no deployment. \`release:start\` has been removed. Say it again when the line above no longer holds."
+  log "refused before the lock: $cannot"
+  exit 3
 fi
 # DRY RUN. `DRIVER_DRY_RUN=1 ./change/driver.sh <pr>` stops here, after every
 # check and before any write. The script had no such mode on 2026-09-16 and a
@@ -179,11 +206,32 @@ landed=$(date -u +%FT%TZ)
 log "LANDED $sha at $landed"
 
 # --- 6. the second identity approves, under its standing delegation ------------
-GH_TOKEN="$(gh auth token --user aygp-dr)" gh pr review "$PR" --repo "$R" --approve \
-  --body "Approved by the second identity under its standing delegation, not by a person looking: gates green on \`$sha\`, staging and production healthy, driven by change/driver.sh." >/dev/null 2>&1 || true
+# Through change/approve.sh, where every approval is made: of this commit and
+# no later one, not posted twice, and read back from the forge's record. If
+# it does not operate, guard 4 or settlement says so; this line does not
+# decide.
+full=$(gh pr view "$PR" --repo "$R" --json headRefOid -q .headRefOid)
+./change/approve.sh approve "$PR" "$full" \
+  "Approved by the second identity under its standing delegation, not by a person looking: gates green on \`$sha\`, staging and production healthy, driven by change/driver.sh." >/dev/null 2>&1 ||
+  log "the second identity's approval was not made; guard 4 or settlement will say why"
 ./change/guard4.sh "$PR" >/dev/null 2>&1 || { sleep 60; ./change/guard4.sh "$PR" >/dev/null || fail "guard 4" "the authorization stack is not complete on $sha"; }
 
 # --- 7. settle: complete, merge, PIR, cleanup, end -------------------------------
-FRONT_URL="$PROD" STAGING_URL="$STG" ./change/settle.sh "$PR" >/dev/null || fail "settle" "settlement refused; see the PR"
+# settle.sh's 5 and 6 are not a failed release: production is serving the
+# change and the merge waits on the second identity's approval. abort.sh
+# here would clear staging:uat, which a second settlement needs, and free
+# the berth with production ahead of main. So nothing is aborted: the
+# change stays as it is, settle.sh has said on it what to do, and the berth
+# stays held.
+src=0
+FRONT_URL="$PROD" STAGING_URL="$STG" ./change/settle.sh "$PR" >/dev/null || src=$?
+case "$src" in
+  0) ;;
+  5 | 6)
+    log "NOT SETTLED (settle.sh exit $src): production serves $sha and it is not on main; nothing aborted, nothing cleared, the berth is held; see the change"
+    exit 8
+    ;;
+  *) fail "settle" "settlement refused; see the PR" ;;
+esac
 ./change/lock.sh release >/dev/null 2>&1 || true
 log "SETTLED #$PR ($sha): landed $landed, merged $(gh pr view "$PR" --repo "$R" --json mergedAt -q .mergedAt)"

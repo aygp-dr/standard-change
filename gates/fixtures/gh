@@ -90,6 +90,31 @@ case "${1:-}" in
       # stderr, and N stays where it was. Otherwise N leaves its old base's
       # list, as on the forge.
       edit|comment|merge|review)
+               # A fixture with a file named merge-refused: the forge refuses
+               # the merge, and the line ends in "refused".
+               if [ "$2" = merge ] && [ -f "$FIX/merge-refused" ]; then
+                 printf '%s [as:%s] refused\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}"
+                 printf 'GraphQL: Pull Request is not mergeable\nhint: the stub adds a second line, as gh does\n' >&2
+                 exit 1
+               fi
+               # --match-head-commit is held, as the forge holds it: the
+               # merge is of the commit named, or it is refused. The head the
+               # forge has is the fixture's head-now if there is such a file
+               # (a head that moved after it was last read), else pr.json's.
+               if [ "$2" = merge ]; then
+                 named=''; prev=''
+                 for a in "$@"; do case "$prev" in --match-head-commit) named="$a" ;; esac; prev="$a"; done
+                 if [ -f "$FIX/head-now" ]; then
+                   now=$(cat "$FIX/head-now")
+                 else
+                   now=$(jq -r '.headRefOid // empty' "$FIX/pr.json" 2>/dev/null || true)
+                 fi
+                 if [ -n "$named" ] && [ -n "$now" ] && [ "$named" != "$now" ]; then
+                   printf '%s [as:%s] refused\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}"
+                   printf 'GraphQL: Head branch was modified. Review and try the merge again.\nhint: the stub adds a second line, as gh does\n' >&2
+                   exit 1
+                 fi
+               fi
                case "$2 $*" in
                  "edit "*" --base "*)
                    why=''
@@ -229,7 +254,18 @@ case "${1:-}" in
                    if [ -f "$FIX/approval-posted" ] && [ -f "$FIX/reviews-unreadable-after" ]; then
                      echo "gh stub: HTTP 502" >&2; exit 1
                    fi
-                   if [ -f "$FIX/reviews-made" ]; then
+                   # A fixture with reviews-then.json: the first reading of
+                   # the reviews is answered from reviews.json and every
+                   # later one from that file, for a review that is
+                   # dismissed or followed between two readings.
+                   if [ -f "$FIX/reviews-then.json" ]; then
+                     if [ -f "$FIX/reviews-were-read" ]; then
+                       jq -r "$filter" "$FIX/reviews-then.json"
+                     else
+                       : > "$FIX/reviews-were-read"
+                       jq -r "$filter" "$FIX/reviews.json"
+                     fi
+                   elif [ -f "$FIX/reviews-made" ]; then
                      jq -s '.[0] + .[1:]' "$FIX/reviews.json" "$FIX/reviews-made" | jq -r "$filter"
                    else
                      jq -r "$filter" "$FIX/reviews.json"

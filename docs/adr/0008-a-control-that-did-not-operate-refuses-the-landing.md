@@ -110,17 +110,22 @@ it does for the other codes.
 - With the token present the merge is made by the second identity, not by
   the workflow's own token, so the merge starts the workflows that listen
   for a push to `main`. See the next section.
-- A change opened by the second identity's account can no longer land by
-  `release:skip`. Before, it merged with no review (#135).
+- A change opened by the second identity's account can no longer be merged
+  by any script here: not by `release:skip` (before, it merged with no
+  review, #135), not by `release:start`, and not by settlement on the host.
+  Twenty changes were open under that account when this was written.
+  `change/driver.sh` now says so before it takes the lock, so such a change
+  is refused before it is deployed and not after.
 - `change/unaffected.sh --check` now also answers "can it be approved", so
   "would be merged" keeps meaning what it says.
 - The host's scheduler calls `change/unaffected.sh` every twenty seconds
   while `release:skip` is on a change. A refusal for want of the approval is
   said on the change once, not at every call: the last comment is read
   first. The refusals that were there before this change are not altered.
-- The host path through `change/driver.sh` is unchanged. It was already
-  closed: its approval is followed by guard 4, which fails without a review
-  or a proxy record on the head.
+- The host path through `change/driver.sh` changes in three places; see
+  "Every way main can change". Guard 4 was not enough to close it: guard 4
+  passes on an approval by any login, a proxy record, or the forge's own
+  review decision, and settlement now merges only on the second identity's.
 
 ## What this does not establish
 
@@ -155,27 +160,80 @@ it does for the other codes.
 ## Every way main can change
 
 A requirement is only as wide as the paths it is on. `change/merge-paths.tsv`
-lists every place in this repository that merges a pull request, pushes,
-writes a branch's ref, or holds `contents: write`, and `gates/land-test.sh`
-fails when one appears that is not listed, when a row names something that
-is gone, when a row marked as behind the approval does not ask
-`change/approve.sh` before it merges, or when a row not behind it gives no
-reason.
+lists the places in this repository that merge a pull request, push, write
+a branch's ref, write a file through the contents API, hold
+`contents: write`, or use an action from outside `actions/`.
+`gates/land-test.sh` fails when one appears that is not listed, when a row
+names something that is gone, when a row marked as behind the approval does
+not ask `change/approve.sh` on a line that runs before its first merge, has
+a merge that names no commit or is made over the forge's rules, or when a
+row not behind it gives no reason.
+
+The search is for words, and it finds the spellings it was written for. It
+does not see a verb held in a variable, an alias, a command split across
+lines, a permission whose value is on the line after its key, a workflow
+with no `permissions` key (the repository's default decides, and that is a
+setting), or a reusable workflow kept in another repository. The rule on
+`main` is the control that does not depend on spelling.
 
 | path | reached by | behind the approval | what gates it |
 |---|---|---|---|
 | `change/land.sh` | `release:start`, through `release.yml` and `land.yml` on `main` | yes | a person's word, the gates, the estates, the process rule, the approval |
 | `change/unaffected.sh` | `release:skip`: `land.yml` in Actions, the scheduler on the host | yes | the labeller's finding, the gates, the approval |
-| `change/settle.sh` | the host only: `change/driver.sh` after guard 4, and the scheduler for `release:end` on a change production is serving | **no** | production serving the build, asked at that moment; the observation records. Under `driver.sh`, guard 4 has read a review of the head. Under `release:end`, nothing asks for a review |
-| `change/release.sh` | `deploy-production.yml` and `merge-on-healthy.yml`, on a pull request's label event, with the workflow's own token | **no** | guard 4b and the labels those workflows wait for. It runs the pull request's own copy of the workflow and the script |
+| `change/merge-approved.sh` | `change/settle.sh` on the host (`change/driver.sh` after guard 4; the scheduler for `release:end` on a change production is serving), and `change/release.sh` from `deploy-production.yml` and `merge-on-healthy.yml` | yes | the second identity's approval of the commit must stand on the forge's record, and that commit is what is merged |
 | `land.yml` (`contents: write`) | `workflow_dispatch` on `main` | yes | it runs `change/land.sh` |
-| `deploy-production.yml`, `merge-on-healthy.yml` (`contents: write`) | a pull request's label event | **no** | the permission is for `change/release.sh`'s merge |
+| `change/state.sh` (contents API) | nothing today: no script or workflow calls it, and its contents backend is used only under a setting nothing makes | **no** | with that setting it commits a file to the branch it is told, with the caller's token; told `main`, that is a commit on `main` |
+| `deploy-production.yml`, `merge-on-healthy.yml` (`contents: write`) | a pull request's label event, by an account that may write here | **no** | they run `change/release.sh`, which asks; but on a pull request's event the pull request's own copy of the workflow and the scripts is what runs, and a copy can leave the question out |
 
-**Two merge paths are not yet behind this control**: `change/settle.sh` and
-`change/release.sh`. The first needs the host, its estate and a person's own
-credentials. The second needs neither: nothing in this repository stops it
-being the way round the approval. Putting both behind `change/approve.sh`,
-or removing the second, is a change of its own.
+`change/settle.sh` and `change/release.sh` each had a merge of its own and
+asked nobody. Both now call `change/merge-approved.sh`, which makes no
+approval: it reads whether the second identity's approval of that commit
+stands (`change/approve.sh standing`), merges that commit with the caller's
+own token, and otherwise merges nothing (exit 5). The gate fails if either
+script merges for itself again.
+
+**A refusal leaves the change where the recovery it prints can reach.**
+The first draft of this asked only inside `change/merge-approved.sh`. By
+then `change/settle.sh` had put `release:completed` on the change and
+pointed what is stacked on it at `main`, and `change/driver.sh` took the
+refusal for a failed release and ran `change/abort.sh`, which clears
+`staging:uat`, on a change production was serving: the printed recovery,
+"approve, then settle again", could no longer work. So:
+
+- **`change/settle.sh` and `change/release.sh` ask before they write
+  anything**, and again just before the merge. "Not on record" and "could
+  not be read" are different answers with different words: the first asks
+  the second identity to act, the second asks only to be asked again.
+  `settle.sh` exits 5 and 6 for them, says the refusal on the change, and
+  names the approver, the review and the commit in its post-implementation
+  review when it merges.
+- **`change/driver.sh` asks whether the second identity can approve the
+  change at all, before the lock and before anything is deployed.** If it
+  cannot, the intent comes off and the change is told; nothing else is
+  touched. Its own approval is made through `change/approve.sh`. When
+  settlement answers 5 or 6 it aborts nothing: the change, its labels and
+  the berth stay as they are.
+- **`release:end` on a change production is serving** needs an approval
+  already on record. Without one, settlement refuses before it writes,
+  says how to approve, and leaves the change open.
+- A case in `gates/land-test.sh` takes the approval command from the
+  refusal's own text, runs it, asks for settlement again in the same
+  recorded forge, and requires the merge.
+- **`deploy-production.yml` and `merge-on-healthy.yml`** have no step that
+  approves, and cannot have one: a workflow's own token is not a reviewer,
+  and only `land.yml` may name the second identity's token. They merge only
+  a head the second identity has already approved by some other road.
+  Otherwise they refuse, say so on the change, and hold the berth.
+
+**One path is still not behind the control, and no script here can put it
+there.** The two workflows hold `contents: write` on a pull request's event,
+where the pull request's own copy of everything decides. Taking the
+permission out of the two files would not end that: the copy can put it
+back. What ends it is a rule on `main` that only admins and the second
+identity may update it, which is a setting and outside this change. Neither
+workflow has completed a run (`deploy-production.yml` calls
+`change/pir.sh`, which does not exist), so the path is open on paper and
+has not been used.
 
 Two more ways are not files, so no gate here can list them:
 
@@ -203,6 +261,15 @@ landing refusing if `main`'s head has no audit on record.
 - `sh gates/land-test.sh`: every case in the table above, and every earlier
   case with the approval now required. `--selftest` expects another outcome
   for every row and requires every row to fail.
+- `change/settle.sh` is run against the recorded forge with a stand-in
+  for what production serves: approved, not approved, unreadable, the
+  author's own change, and an approval dismissed between the question and
+  the merge. `change/driver.sh` is run up to its first write.
+- Not run: `change/driver.sh` past the lock. Its approval through
+  `change/approve.sh` and its handling of settlement's 5 and 6 were read,
+  not run; the driver needs the host's estate. `change/scheduler.sh`'s one
+  changed branch was not run either. `change/release.sh` was not run past
+  its merge.
 - Not run: any of this against GitHub. The first landing with the token is
   the first run of `approve.sh` on the forge, and the first run of
   `main-moved` and `trunk-audit` since 2026-12-15.

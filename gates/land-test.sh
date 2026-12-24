@@ -1148,17 +1148,265 @@ cr=$(printf '\r')
     's|^      - if: failure()$|      - if: ${{ failure() }}|'
 }
 
+# change/merge-approved.sh: the merge for the callers that are not the second
+# identity (change/settle.sh on the host, change/release.sh in a workflow).
+# It merges the commit named, with the caller's own token, only if the second
+# identity's approval of that commit stands on the forge's record. Nothing
+# is posted. `reviews` is what the forge has; env.merging = "refused" makes
+# the forge refuse the merge; env.head is the head the forge has by the time
+# of the merge, when that is not the one read; env.then is what the forge
+# has for the reviews from their second reading on.
+STANDS="{id: 5, user: {login: \"second-identity\"}, state: \"APPROVED\", commit_id: \"$HEAD\"}"
+behind() { # behind <name> <merged|exit code wanted> <phrase it must print> <jq change> <command...>
+  n=$((n + 1))
+  fx="$WORK/$n"
+  mkdir "$fx"
+  build "$fx" start "$4"
+  [ "$(jq -r '.env.merging // ""' "$fx/all.json")" != refused ] || : >"$fx/merge-refused"
+  [ "$(jq -r '.env.head // ""' "$fx/all.json")" = "" ] || jq -r .env.head "$fx/all.json" >"$fx/head-now"
+  [ "$(jq -r '.env.then // ""' "$fx/all.json")" = "" ] || jq -c .env.then "$fx/all.json" >"$fx/reviews-then.json"
+  name="$1"
+  want="$2"
+  phrase="$3"
+  shift 4
+  rc=0
+  out=$(env -u APPROVER_TOKEN FIXTURE="$fx" PATH="${BEHIND_PATH:-$STUB}:$PATH" GH_REPO=o/r GITHUB_ACTIONS=true \
+    GH_TOKEN=workflow-token GUARD4_WRITES="$fx/writes" "$@" 2>&1) || rc=$?
+  why=ok
+  merged=$(grep -c "^pr merge 42 .*--match-head-commit $HEAD .*\[as:workflow-token\]$" "$fx/writes" || true)
+  # Every merge the forge accepted, whoever made it and however it was
+  # asked for: a refusal must have made none, not merely none of ours.
+  any=$(grep '^pr merge ' "$fx/writes" | grep -vc ' refused$' || true)
+  if [ "$want" = merged ]; then
+    [ "$rc" = 0 ] || why="exit $rc, not 0"
+    [ "$merged" = 1 ] && [ "$any" = 1 ] || why="${why#ok}; not merged once, at the commit named, by the caller's token"
+    wanted=landed
+  else
+    [ "$rc" = "$want" ] || why="exit $rc, not $want"
+    [ "$any" = 0 ] || why="${why#ok}; and it was merged"
+    wanted=refused
+  fi
+  ! grep -q "$POSTED" "$fx/writes" || why="${why#ok}; an approval was posted, and none is this script's to post"
+  printf '%s' "$out" | grep -qF -- "$phrase" || why="${why#ok}; did not say '$phrase'"
+  got=refused
+  [ "$rc" != 0 ] || got=landed
+  report merge "$name" "$wanted" "$got" "${why#; }" "$out"
+}
+behind "the approval of the commit stands" merged "merged #42 (1111111): approved by second-identity, review 5" \
+  ".reviews = [$STANDS]" ./change/merge-approved.sh 42 "$HEAD"
+behind "no review is on record" 5 "no approval of 1111111 by second-identity stands on #42" \
+  . ./change/merge-approved.sh 42 "$HEAD"
+behind "the approval is of another commit" 5 "no approval of 1111111 by second-identity stands" \
+  ".reviews = [$STANDS | .commit_id = \"$OTHER\"]" ./change/merge-approved.sh 42 "$HEAD"
+behind "the commit named is not the one approved" 5 "no approval of 2222222 by second-identity stands" \
+  ".reviews = [$STANDS]" ./change/merge-approved.sh 42 "$OTHER"
+behind "the second identity approved and then asked for changes" 5 "no approval of 1111111" \
+  ".reviews = [$STANDS, ($STANDS | .id = 6 | .state = \"CHANGES_REQUESTED\")]" ./change/merge-approved.sh 42 "$HEAD"
+behind "the approval was dismissed" 5 "no approval of 1111111" \
+  ".reviews = [$STANDS | .state = \"DISMISSED\"]" ./change/merge-approved.sh 42 "$HEAD"
+behind "the approval is someone else's" 5 "no approval of 1111111 by second-identity" \
+  ".reviews = [$STANDS | .user.login = \"a-person\"]" ./change/merge-approved.sh 42 "$HEAD"
+behind "the second identity only commented" 5 "no approval of 1111111" \
+  ".reviews = [$STANDS | .state = \"COMMENTED\"]" ./change/merge-approved.sh 42 "$HEAD"
+behind "it approved, and commented afterwards" merged "review 5" \
+  ".reviews = [$STANDS, ($STANDS | .id = 6 | .state = \"COMMENTED\")]" ./change/merge-approved.sh 42 "$HEAD"
+behind "the reviews cannot be read" 1 "could not read the reviews of #42" \
+  '.env.reviews = "unreadable"' ./change/merge-approved.sh 42 "$HEAD"
+behind "the forge refuses the merge" 8 "the forge refused the merge of #42 at 1111111" \
+  ".reviews = [$STANDS] | .env.merging = \"refused\"" ./change/merge-approved.sh 42 "$HEAD"
+behind "a commit named by seven characters" 2 "usage: merge-approved.sh" \
+  ".reviews = [$STANDS]" ./change/merge-approved.sh 42 1111111
+behind "a pull request that is not a number" 2 "usage: merge-approved.sh" \
+  ".reviews = [$STANDS]" ./change/merge-approved.sh 42/../43 "$HEAD"
+behind "the head moved after the approval was read" 8 "the forge refused the merge of #42 at 1111111" \
+  ".reviews = [$STANDS] | .env.head = \"$OTHER\"" ./change/merge-approved.sh 42 "$HEAD"
+behind "a commit named with a second line after it" 2 "usage: merge-approved.sh" \
+  ".reviews = [$STANDS]" ./change/merge-approved.sh 42 "$HEAD
+x"
+behind "a pull request named with a leading zero" 2 "usage: merge-approved.sh" \
+  ".reviews = [$STANDS]" ./change/merge-approved.sh 042 "$HEAD"
+behind "what the forge sends for the reviews is not a list of reviews" 1 "is not a list of reviews" \
+  ".reviews = [7]" ./change/merge-approved.sh 42 "$HEAD"
+
+# WHAT A REFUSAL LEAVES BEHIND. A control that refuses must leave the change
+# where the recovery it prints can reach. left: the change was told, in
+# these words, and of label, base and merge writes there are exactly as many
+# as the case allows (none, unless said).
+left() { # left <name> <fixture> <what the change was told> [number of label, base and merge writes allowed]
+  n=$((n + 1))
+  why=ok
+  grep -qF -- "$3" "$2/writes" || why="the change was not told '$3'"
+  moved=$(grep -c -e '^pr edit ' -e '^pr merge ' "$2/writes" || true)
+  [ "$moved" = "${4:-0}" ] || why="${why#ok}; $moved label, base or merge write(s) where ${4:-0} belonged"
+  got=refused
+  [ "$why" = ok ] || got=landed
+  report merge "$1" refused "$got" ok "${why#; }
+$(cut -c1-160 "$2/writes")"
+}
+ONE_STACKED='.stacked = [{number: 47, baseRefName: "feat/thing"}]'
+
+# change/release.sh, as deploy-production.yml and merge-on-healthy.yml run it.
+# It asks before it moves what is stacked on the change, and each answer is
+# said on the change in its own words.
+behind "release.sh: no approval of the head is on record" 5 "no approval of 1111111 by second-identity stands" \
+  "$ONE_STACKED" ./change/release.sh 42
+left "release.sh: refused for want of the approval, it says so and has moved nothing" "$fx" \
+  "Merge refused: the second identity's approval of \`1111111\` is not on record"
+behind "release.sh: the reviews cannot be read" 1 "could not read the reviews of #42" \
+  "$ONE_STACKED | .env.reviews = \"unreadable\"" ./change/release.sh 42
+left "release.sh: unreadable reviews are not called a missing approval, and nothing is moved" "$fx" \
+  "Merge refused: the reviews of this change could not be read from the forge"
+behind "release.sh: the approval is dismissed between the question and the merge" 5 "no approval of 1111111 by second-identity stands" \
+  "$ONE_STACKED | .reviews = [$STANDS] | .env.then = [$STANDS | .state = \"DISMISSED\"]" ./change/release.sh 42
+left "release.sh: an approval gone by the merge, what was stacked is moved and no label is cleared" "$fx" \
+  "Merge refused: the second identity's approval of \`1111111\` is not on record" 1
+n=$((n + 1))
+got=refused
+! grep -q -e '--remove-label' -e '^issue comment' "$fx/writes" || got=landed
+report merge "release.sh: refused at the merge, it does not go on to free the berth" refused "$got" ok "$(cut -c1-160 "$fx/writes")"
+
+# change/settle.sh, on the host: production answers that it serves the build
+# (a stand-in for curl), the observations are on the change, and a person
+# has accepted it on staging.
+BEHIND_PATH="$STUB/host:$STUB"
+OBS='[{user: {login: "op"}, body: "x\n<!-- observation v1 env=staging instrument=e2e verdict=pass sha=1111111 -->"},
+      {user: {login: "op"}, body: "x\n<!-- observation v1 env=staging instrument=smoke verdict=pass sha=1111111 -->"}]'
+SERVING=".comments = $OBS | .pr.labels += [{name: \"staging:uat\"}, {name: \"production:healthy\"}, {name: \"deploy:staging\"}]"
+behind "settle.sh: the approval of the head stands" merged "settled: #42 merged" \
+  "$SERVING | .reviews = [$STANDS]" ./change/settle.sh 42
+n=$((n + 1))
+why=ok
+grep -qF '| approval | second-identity, review 5 |' "$fx/writes" || why="the post-implementation review does not name the approver and the review"
+got=landed
+[ "$why" = ok ] || got=refused
+report merge "settle.sh: its review of the landing names who approved, and which review" landed "$got" ok "$why"
+
+behind "settle.sh: the reviews cannot be read" 6 "could not be learned from the forge" \
+  "$SERVING | $ONE_STACKED | .env.reviews = \"unreadable\"" ./change/settle.sh 42
+left "settle.sh: unreadable reviews are not called a missing approval, and nothing is written" "$fx" \
+  "Not settled: whether the second identity's approval of \`1111111\` stands could not be learned"
+behind "settle.sh: the second identity wrote the change" 5 "no script here can merge it" \
+  "$SERVING | .pr.author = {login: \"second-identity\"}" ./change/settle.sh 42
+left "settle.sh: the author's own change is not told to have itself approved" "$fx" \
+  "The second identity is this change's author"
+
+behind "settle.sh: no approval of the head is on record" 5 "is not on record. Settlement STOPS here." \
+  "$SERVING | $ONE_STACKED" ./change/settle.sh 42
+left "settle.sh: refused for want of the approval, it says so and has written nothing" "$fx" \
+  "Not settled: the second identity's approval of \`1111111\` is not on record"
+# THE RECOVERY IT PRINTED IS RUN, as printed: the command is taken from the
+# refusal's own text, run with the second identity's token, and settlement
+# is asked for again in the same fixture. It must then merge.
+n=$((n + 1))
+why=ok
+printed=$(printf '%s\n' "$out" | sed -n 's|.*`\(\./change/approve\.sh approve [0-9]* [0-9a-f]*\) "<.*|\1|p' | head -1)
+[ "$printed" = "./change/approve.sh approve 42 $HEAD" ] || why="the refusal did not print the approval to make: '$printed'"
+rc=0
+# shellcheck disable=SC2086  # the command as printed: a script and its arguments
+again=$(FIXTURE="$fx" PATH="$STUB/host:$STUB:$PATH" GH_REPO=o/r GITHUB_ACTIONS=true GH_TOKEN=workflow-token \
+  GUARD4_WRITES="$fx/writes" APPROVER_TOKEN=second-token ${printed:-false} "the recovery settle.sh printed" 2>&1) || rc=$?
+[ "$rc" = 0 ] || why="${why#ok}; the printed approval exited $rc"
+rc=0
+again="$again
+$(env -u APPROVER_TOKEN FIXTURE="$fx" PATH="$STUB/host:$STUB:$PATH" GH_REPO=o/r GITHUB_ACTIONS=true \
+  GH_TOKEN=workflow-token GUARD4_WRITES="$fx/writes" ./change/settle.sh 42 2>&1)" || rc=$?
+[ "$rc" = 0 ] || why="${why#ok}; settlement asked for again exited $rc"
+[ "$(grep -c "^pr merge 42 .*--match-head-commit $HEAD .*\[as:workflow-token\]$" "$fx/writes" || true)" = 1 ] ||
+  why="${why#ok}; not merged once, at the commit named"
+grep -q '^pr edit 47 .*--base main' "$fx/writes" || why="${why#ok}; what is stacked on the change was not moved before the merge"
+got=landed
+[ "$why" = ok ] || got=refused
+report merge "settle.sh: the recovery it printed is run, and settlement then merges" landed "$got" ok "${why#; }
+$again"
+
+behind "settle.sh: the approval is dismissed between the question and the merge" 5 "is not on record. Settlement STOPS here." \
+  "$SERVING | .reviews = [$STANDS] | .env.then = [$STANDS | .state = \"DISMISSED\"]" ./change/settle.sh 42
+n=$((n + 1))
+why=ok
+grep -qF 'The approval stood when settlement began and does not now' "$fx/writes" || why="the change was not told what had been written"
+[ "$(grep -c '^pr edit 42 .*--add-label release:completed' "$fx/writes" || true)" = 1 ] &&
+  [ "$(grep -c '^pr edit 42 .*--remove-label release:completed' "$fx/writes" || true)" = 1 ] &&
+  [ "$(grep -c '^pr edit ' "$fx/writes" || true)" = 2 ] ||
+  why="${why#ok}; release:completed was not put on once and taken off once, with no other label write"
+got=refused
+[ "$why" = ok ] || got=landed
+report merge "settle.sh: an approval gone by the merge, release:completed comes off again" refused "$got" ok "${why#; }
+$(cut -c1-160 "$fx/writes")"
+
+# change/driver.sh, up to its first write. Before the lock and before
+# anything is deployed it asks whether the second identity can approve the
+# change at all: one it cannot approve would be deployed to production and
+# never merged. (A stand-in for git: a fetch that fetches nothing.)
+with_start='.pr.labels += [{name: "release:start"}]'
+behind "driver.sh: the second identity wrote the change" 3 "refused before the lock" \
+  "$with_start | .pr.author = {login: \"second-identity\"}" env APPROVER_TOKEN=second-token ./change/driver.sh 42
+n=$((n + 1))
+why=ok
+grep -qF 'Refused before anything was deployed' "$fx/writes" || why="the change was not told"
+[ "$(grep -c '^pr edit ' "$fx/writes" || true)" = 1 ] && grep -q '^pr edit 42 .*--remove-label release:start' "$fx/writes" ||
+  why="${why#ok}; its one label write is not taking release:start off"
+got=refused
+[ "$why" = ok ] || got=landed
+report merge "driver.sh: refused before the lock, the intent comes off and nothing else is touched" refused "$got" ok "${why#; }
+$(cut -c1-160 "$fx/writes")"
+behind "driver.sh: no credential for the second identity on this host" 3 "no credential for the second identity" \
+  "$with_start" ./change/driver.sh 42
+behind "driver.sh: a dry run of a change that could not be approved" 3 "dry run: would refuse before the lock" \
+  "$with_start | .pr.author = {login: \"second-identity\"}" env APPROVER_TOKEN=second-token DRIVER_DRY_RUN=1 ./change/driver.sh 42
+n=$((n + 1))
+got=refused
+[ ! -s "$fx/writes" ] || got=landed
+report merge "driver.sh: a dry run that would refuse writes nothing" refused "$got" ok "$(cut -c1-160 "$fx/writes")"
+# A dry run of a change the second identity can approve gets past the
+# question and stops where a dry run stops. It merges nothing, so `behind`
+# is not its shape.
+n=$((n + 1))
+fx="$WORK/$n"
+mkdir "$fx"
+build "$fx" start "$with_start"
+rc=0
+out=$(FIXTURE="$fx" PATH="$STUB/host:$STUB:$PATH" GH_REPO=o/r GITHUB_ACTIONS=true GH_TOKEN=workflow-token \
+  GUARD4_WRITES="$fx/writes" APPROVER_TOKEN=second-token DRIVER_DRY_RUN=1 ./change/driver.sh 42 2>&1) || rc=$?
+got=refused
+[ "$rc" != 0 ] || ! printf '%s' "$out" | grep -q 'dry run: would proceed' || [ -s "$fx/writes" ] || got=landed
+report merge "driver.sh: a dry run of a change that can be approved goes on" landed "$got" ok "exit $rc
+$out"
+unset BEHIND_PATH
+
 # EVERY WAY MAIN CAN CHANGE IS WRITTEN DOWN (change/merge-paths.tsv). The
 # approval is required on the paths that go through change/approve.sh, and
 # a requirement is only as wide as the paths it is on: a merge added
-# somewhere else is the way round it. So the tree is searched for every
-# merge of a pull request, every push, every write to a branch's ref and
-# every workflow that holds contents: write, on lines that are not comments,
-# in every file that is not prose or data; and what is found must be exactly
-# what the table lists. A row marked yes must ask change/approve.sh for the
-# approval before its merge, or run only something that does. A row marked
-# no must say why. (The words searched for are put together from two halves
-# so that this file does not find itself.)
+# somewhere else is the way round it. So the tree is searched, on lines
+# that are not comments, in every file that is not prose or data, for:
+#
+#   merge     a pull request merged with gh (whatever sits between `pr` and
+#             the verb), through REST or GraphQL, queued, set to merge by
+#             itself, or merged from a workflow's script step; one branch
+#             merged into another through REST; a repository synced
+#   push      a push, whatever options git is given first
+#   ref       a write to a branch's ref, or a commit made on a branch
+#             through GraphQL
+#   contents  a file written or deleted through the contents API, which is
+#             a commit on the branch it names
+#   write     a workflow that holds contents: write, however it is quoted
+#   action    a workflow step that uses an action from outside actions/
+#             and this repository: what it does with the job's token is
+#             not in this tree
+#
+# What is found must be exactly what the table lists. A row marked yes for
+# a merge must ask change/approve.sh for the approval on a line that runs
+# (not one that prints), before its first merge; every merge in it must
+# name the commit, and none may be made over the forge's rules. A row
+# marked yes for a workflow must not run a script the table marks no. A
+# row marked no must say why.
+#
+# WHAT A SEARCH FOR WORDS CANNOT SEE, and is not claimed: a verb held in a
+# variable, an alias, a command split across lines, a permission whose
+# value is on the line after its key, a workflow with no permissions key
+# (the repository's default decides, and that is a setting), a reusable
+# workflow in another repository. The rule on main is what does not depend
+# on spelling. (The words searched for are put together from two halves so
+# that this file does not find itself.)
 merge_paths() { # merge_paths <root>; prints one line per finding
   root="$1"
   table="$root/change/merge-paths.tsv"
@@ -1167,15 +1415,23 @@ merge_paths() { # merge_paths <root>; prints one line per finding
     return
   }
   half='mer'
-  merge="gh pr ${half}ge|pulls/[^ \"]*/${half}ge|${half}gePullRequest|[Aa]uto[Mm]erge"
-  push='git pu''sh'
-  ref='update-re''f[^|]*refs/heads|git/re''fs/heads'
-  write='contents: *wri''te|write-a''ll'
-  (cd "$root" && find . \( -name .git -o -name node_modules -o -name worktrees -o -name research \) -prune -o \
-    -type f ! -name '*.md' ! -name '*.org' ! -name '*.json' ! -name '*.tsv' ! -name '*.txt' \
-    ! -name '*.svg' ! -name '*.html' ! -name '*.tla' ! -name '*.cfg' -print | sed 's|^\./||' | sort) >"$WORK/paths-files"
+  sp='[[:space:]]'
+  merge="gh${sp}+pr${sp}+(-[^[:space:]]+${sp}+[^[:space:]]+${sp}+)*${half}ge(${sp}|\$)"
+  merge="$merge|pulls/[^[:space:]]*/${half}ge|/${half}ges([^a-z]|\$)|${half}gePullRequest|[Aa]uto[Mm]erge"
+  merge="$merge|enqueuePull""Request|pulls\\.${half}ge|gh${sp}+repo${sp}+sy""nc"
+  push="git(${sp}+-[cC]${sp}*[^[:space:]]+)*${sp}+pu""sh"
+  ref='update-re''f[^|]*refs/heads|git/re''fs/heads|git/re''fs/"?\$|createCommitOn''Branch|update''Ref'
+  write="[\"']?contents[\"']?:${sp}*[\"']?wri""te|write-a""ll"
+  api="gh${sp}+api.*/conten""ts/"
+  method="(-X|--method)${sp}*(PUT|DELETE)"
+  action="uses:${sp}*[\"']?[^[:space:]\"']"
+  ours="uses:${sp}*[\"']?(actions/|\\./)"
+  (cd "$root" && find . \( -name .git -o -name node_modules -o -path ./worktrees -o -path ./research \) -prune -o \
+    -type f ! -name '*.md' ! -name '*.org' ! -name '*.json' ! -name '*.tsv' \
+    ! -name '*.svg' ! -name '*.html' ! -name '*.tla' -print | sed 's|^\./||' | sort) >"$WORK/paths-files"
   : >"$WORK/paths-found"
   while read -r f; do
+    grep -Ev '^[[:space:]]*#' "$root/$f" >"$WORK/paths-body" 2>/dev/null || continue
     for kind in merge push ref write; do
       case "$kind" in
         merge) pattern="$merge" ;;
@@ -1183,10 +1439,20 @@ merge_paths() { # merge_paths <root>; prints one line per finding
         ref) pattern="$ref" ;;
         *) pattern="$write" ;;
       esac
-      if grep -Ev '^[[:space:]]*#' "$root/$f" 2>/dev/null | grep -Eq -- "$pattern"; then
+      if grep -Eq -- "$pattern" "$WORK/paths-body"; then
         printf '%s\t%s\n' "$f" "$kind" >>"$WORK/paths-found"
       fi
     done
+    if grep -Eq -- "$api" "$WORK/paths-body" && grep -Eq -- "$method" "$WORK/paths-body"; then
+      printf '%s\tcontents\n' "$f" >>"$WORK/paths-found"
+    fi
+    case "$f" in
+      .github/workflows/*)
+        if grep -E -- "$action" "$WORK/paths-body" | grep -Evq -- "$ours"; then
+          printf '%s\taction\n' "$f" >>"$WORK/paths-found"
+        fi
+        ;;
+    esac
   done <"$WORK/paths-files"
   grep -v '^#' "$table" | cut -f1,2 | sort >"$WORK/paths-listed"
   sort -o "$WORK/paths-found" "$WORK/paths-found"
@@ -1199,12 +1465,25 @@ merge_paths() { # merge_paths <root>; prints one line per finding
   grep -v '^#' "$table" | while IFS="$(printf '\t')" read -r f kind behind reached gated; do
     case "$behind" in
       yes)
-        [ "$kind" = merge ] || continue
         [ -f "$root/$f" ] || continue
-        asked=$(grep -Ev '^[[:space:]]*#' "$root/$f" | grep -n 'change/approve\.sh approve ' | head -1 | cut -d: -f1)
-        merged=$(grep -Ev '^[[:space:]]*#' "$root/$f" | grep -En -- "$merge" | head -1 | cut -d: -f1)
-        if [ -z "$asked" ] || [ "$asked" -ge "${merged:-0}" ]; then
-          echo "merge-path-not-behind-approval: $f is listed as behind the approval and does not ask change/approve.sh for it before it merges"
+        grep -Ev '^[[:space:]]*#' "$root/$f" >"$WORK/paths-body"
+        if [ "$kind" = merge ]; then
+          asked=$(grep -En 'change/approve\.sh (approve|standing) ' "$WORK/paths-body" |
+            grep -Ev '^[0-9]+:[[:space:]]*(echo|printf)[[:space:]]' | head -1 | cut -d: -f1)
+          merged=$(grep -En -- "$merge" "$WORK/paths-body" | head -1 | cut -d: -f1)
+          if [ -z "$asked" ] || [ "$asked" -ge "${merged:-0}" ]; then
+            echo "merge-path-not-behind-approval: $f is listed as behind the approval and does not ask change/approve.sh for it before it merges"
+          fi
+          if grep -E -- "$merge" "$WORK/paths-body" | grep -Evq -- '--match-head-commit' ||
+            grep -E -- "$merge" "$WORK/paths-body" | grep -Eq -- '--adm''in'; then
+            echo "merge-path-loose: $f is listed as behind the approval and has a merge that names no commit, or one made over the forge's rules"
+          fi
+        elif [ "$kind" = write ]; then
+          for script in $(grep -Eo 'change/[a-z0-9-]+\.sh' "$WORK/paths-body" | sort -u); do
+            if grep -v '^#' "$table" | awk -F"$(printf '\t')" -v s="$script" '$1 == s && $3 == "no" { hit = 1 } END { exit !hit }'; then
+              echo "merge-path-not-behind-approval: $f is listed as behind the approval and runs $script, which the table marks as not behind it"
+            fi
+          done
         fi
         ;;
       no)
@@ -1262,20 +1541,74 @@ paths_case "a workflow is given the permission to write contents" merge-path-unl
   'sed "s|^permissions: {contents: read}$|permissions: {contents: wri""te}|" .github/workflows/gate.yml >x && mv x .github/workflows/gate.yml && grep -q "contents: wri""te" .github/workflows/gate.yml'
 paths_case "a new workflow may write everything" merge-path-unlisted \
   'printf "%s\n" "name: x" "on: push" "permissions: write-a""ll" "jobs: {}" >.github/workflows/x.yml'
+# shellcheck disable=SC2016
+paths_case "a new script merges with an option before the verb" merge-path-unlisted \
+  'printf "%s\n" "#!/bin/sh" "gh pr --repo o/r mer""ge 5 --squash" >change/quick.sh'
+paths_case "a new script merges, with two spaces in the command" merge-path-unlisted \
+  'printf "%s\n" "#!/bin/sh" "gh pr  mer""ge 5 --squash" >change/quick.sh'
+paths_case "a new script merges one branch into another through the API" merge-path-unlisted \
+  'printf "%s\n" "#!/bin/sh" "gh api -X POST repos/o/r/mer""ges -f base=main -f head=x" >change/quick.sh'
+paths_case "a new script queues a pull request through GraphQL" merge-path-unlisted \
+  'printf "%s\n" "#!/bin/sh" "gh api graphql -f query=enqueuePull""Request" >change/quick.sh'
+paths_case "a new script syncs the repository from another" merge-path-unlisted \
+  'printf "%s\n" "#!/bin/sh" "gh repo sy""nc o/r --branch main --source o/fork --force" >change/quick.sh'
+# shellcheck disable=SC2016
+paths_case "a new script pushes from another directory" merge-path-unlisted \
+  'printf "%s\n" "#!/bin/sh" "git -C \"\$d\" pu""sh origin HEAD:main" >change/quick.sh'
+paths_case "a new script pushes with a setting given first" merge-path-unlisted \
+  'printf "%s\n" "#!/bin/sh" "git -c push.default=current pu""sh origin HEAD:main" >change/quick.sh'
+# shellcheck disable=SC2016
+paths_case "a new script writes a ref it holds in a variable" merge-path-unlisted \
+  'printf "%s\n" "#!/bin/sh" "gh api -X PATCH repos/o/r/git/re""fs/\$ref -f sha=x" >change/quick.sh'
+paths_case "a new script commits on a branch through GraphQL" merge-path-unlisted \
+  'printf "%s\n" "#!/bin/sh" "gh api graphql -f query=createCommitOn""Branch" >change/quick.sh'
+paths_case "a new script writes a file through the contents API" merge-path-unlisted \
+  'printf "%s\n" "#!/bin/sh" "gh api -X PUT repos/o/r/conten""ts/x -f branch=main -f content=eA==" >change/quick.sh'
+paths_case "a script that only reads through the contents API" none \
+  'printf "%s\n" "#!/bin/sh" "gh api repos/o/r/conten""ts/x --jq .sha" >change/quick.sh'
+paths_case "the row for change/state.sh is taken out" merge-path-unlisted \
+  'grep -v "^change/state.sh$(printf "\t")" change/merge-paths.tsv >x && mv x change/merge-paths.tsv'
+paths_case "a workflow is given the permission in single quotes" merge-path-unlisted \
+  'printf "%s\n" "name: x" "on: push" "permissions: {contents: '"'"'wri""te'"'"'}" "jobs: {}" >.github/workflows/x.yml'
+paths_case "a workflow is given the permission under a quoted key" merge-path-unlisted \
+  'printf "%s\n" "name: x" "on: push" "permissions: {\"contents\": wri""te}" "jobs: {}" >.github/workflows/x.yml'
+paths_case "a workflow merges from a script step" merge-path-unlisted \
+  'printf "%s\n" "name: x" "on: push" "jobs:" "  j:" "    runs-on: ubuntu-latest" "    steps:" "      - uses: actions/github-script@v7" "        with: {script: \"await github.rest.pulls.mer""ge({})\"}" >.github/workflows/x.yml'
+paths_case "a workflow uses an action from somewhere else" merge-path-unlisted \
+  'printf "%s\n" "name: x" "on: push" "jobs:" "  j:" "    runs-on: ubuntu-latest" "    steps:" "      - uses: someone/lands-it@v1" >.github/workflows/x.yml'
+paths_case "a script in a directory named research, under change/" merge-path-unlisted \
+  'mkdir change/research && printf "%s\n" "#!/bin/sh" "gh pr mer""ge 5 --squash" >change/research/quick.sh'
+paths_case "a merge in a file named .txt" merge-path-unlisted \
+  'printf "%s\n" "gh pr mer""ge 5 --squash" >change/quick.txt'
+# shellcheck disable=SC2016
+paths_case "change/land.sh gains a second merge, over the forge's rules" merge-path-loose \
+  'printf "%s\n" "gh pr mer""ge \"\$PR\" --squash --match-head-commit \"\$HEAD\" --adm""in" >>change/land.sh'
+# shellcheck disable=SC2016
+paths_case "change/merge-approved.sh merges without naming the commit" merge-path-loose \
+  'sed "s| --match-head-commit \"\$HEAD\"||" change/merge-approved.sh >x && mv x change/merge-approved.sh && ! grep -v "^ *#" change/merge-approved.sh | grep -q "pr mer""ge.*--match-head-commit"'
+# shellcheck disable=SC2016
+paths_case "change/merge-approved.sh only prints the question" merge-path-not-behind-approval \
+  'sed "s|stands=\$(./change/approve.sh standing |echo ./change/approve.sh standing 42; stands=\$(echo second-identity 1 # |" change/merge-approved.sh >x && mv x change/merge-approved.sh && grep -q "^echo ./change/approve.sh standing 42" change/merge-approved.sh'
+paths_case "land.yml runs a script the table marks as not behind the approval" merge-path-not-behind-approval \
+  'printf "%s\n" "      - run: ./change/state.sh" >>.github/workflows/land.yml'
 paths_case "a merge in a comment is not a merge" none \
   'printf "%s\n" "#!/bin/sh" "# gh pr mer""ge was here once" >change/quick.sh'
-paths_case "the row for change/settle.sh is taken out" merge-path-unlisted \
-  'grep -v "^change/settle.sh$(printf "\t")" change/merge-paths.tsv >x && mv x change/merge-paths.tsv'
+paths_case "the row for change/merge-approved.sh is taken out" merge-path-unlisted \
+  'grep -v "^change/merge-approved.sh$(printf "\t")" change/merge-paths.tsv >x && mv x change/merge-paths.tsv'
 paths_case "the table lists a merge that is gone" merge-path-stale \
-  'grep -v "gh pr mer""ge" change/release.sh >x && mv x change/release.sh'
+  'grep -v "gh pr mer""ge" change/merge-approved.sh >x && mv x change/merge-approved.sh'
 paths_case "change/land.sh no longer asks for the approval" merge-path-not-behind-approval \
   'sed "s|approved=\$(./change/approve.sh approve |approved=\$(echo second-identity 1 # |" change/land.sh >x && mv x change/land.sh && ! grep -v "^ *#" change/land.sh | grep -q "change/approve.sh approve "'
-paths_case "change/settle.sh is marked as behind the approval, and is not" merge-path-not-behind-approval \
-  'awk -F"\t" -v OFS="\t" "\$1 == \"change/settle.sh\" { \$3 = \"yes\" } { print }" change/merge-paths.tsv >x && mv x change/merge-paths.tsv'
+paths_case "change/settle.sh merges for itself again" merge-path-unlisted \
+  'printf "%s\n" "gh pr mer""ge \"\$pr\" --squash" >>change/settle.sh'
+paths_case "change/release.sh merges for itself again" merge-path-unlisted \
+  'printf "%s\n" "gh pr mer""ge \"\$pr\" --squash" >>change/release.sh'
+paths_case "change/merge-approved.sh no longer asks whether the approval stands" merge-path-not-behind-approval \
+  'sed "s|stands=\$(./change/approve.sh standing |stands=\$(echo second-identity 1 # |" change/merge-approved.sh >x && mv x change/merge-approved.sh && ! grep -v "^ *#" change/merge-approved.sh | grep -q "change/approve.sh standing "'
 paths_case "a row marked no gives no reason" merge-path-unexplained \
-  'awk -F"\t" -v OFS="\t" "\$1 == \"change/release.sh\" { \$5 = \"\" } { print }" change/merge-paths.tsv >x && mv x change/merge-paths.tsv'
+  'awk -F"\t" -v OFS="\t" "\$1 == \".github/workflows/merge-on-healthy.yml\" { \$5 = \"\" } { print }" change/merge-paths.tsv >x && mv x change/merge-paths.tsv'
 paths_case "a row is marked maybe" merge-path-table \
-  'awk -F"\t" -v OFS="\t" "\$1 == \"change/release.sh\" { \$3 = \"maybe\" } { print }" change/merge-paths.tsv >x && mv x change/merge-paths.tsv'
+  'awk -F"\t" -v OFS="\t" "\$1 == \"change/merge-approved.sh\" { \$3 = \"maybe\" } { print }" change/merge-paths.tsv >x && mv x change/merge-paths.tsv'
 paths_case "the table is gone" merge-path-table 'rm change/merge-paths.tsv'
 
 if [ "$SELFTEST" = 1 ]; then

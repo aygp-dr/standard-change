@@ -1,0 +1,5 @@
+#!/bin/sh
+# A stand-in for curl on the host, for the cases in gates/land-test.sh that
+# run change/settle.sh: every request is answered with headers saying which
+# build is served. No network. STUB_SERVED is the build (seven characters).
+printf 'HTTP/1.1 200 OK\r\nX-Build-Sha: %s\r\nX-Colour: blue\r\n\r\n' "${STUB_SERVED:-1111111}"

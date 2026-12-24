@@ -1,0 +1,8 @@
+#!/bin/sh
+# A stand-in for git on the host, for the cases in gates/land-test.sh that
+# run change/driver.sh up to its first write: a fetch succeeds and fetches
+# nothing, and no ref can be read, which is a host with no calendar.
+case "${1:-}" in
+  fetch) exit 0 ;;
+  *) exit 1 ;;
+esac

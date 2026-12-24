@@ -26,6 +26,14 @@
 # written first, but for a weaker and truer reason -- a timeline of 25 label
 # events is an audit trail, not an account, and someone reading this change in a
 # year needs the account.
+#
+# Exit: 0 settled; 1 not settled, a guard above the merge failed; 5 the second
+#       identity's approval of the head is not on record; 6 whether it is
+#       could not be learned from the forge; 8 the merge was refused, or what is stacked on the
+#       change could not be made ready; 9 main moved and it matters.
+#       5 and 6 are asked before anything is written, and a caller must not
+#       take them for a failed release: production is serving the change, and
+#       what they leave is a change the approval and a second asking settle.
 set -eu
 cd "$(dirname "$0")/.."
 pr="${1:?usage: settle.sh <pr>}"
@@ -99,6 +107,56 @@ case " $labels " in
 esac
 
 [ "$rc" = 0 ] || { echo; echo "  NOT settled"; exit 1; }
+
+# 2a. THE APPROVAL, ASKED BEFORE ANYTHING IS WRITTEN (ADR 0008). The merge
+#     below is change/merge-approved.sh's, which merges only a commit the
+#     second identity has approved. Asked only there, the answer came after
+#     release:completed was on the change and what is stacked on it had been
+#     pointed at main, and change/driver.sh took the refusal for a failed
+#     release and ran abort.sh on a change production was serving. So it is
+#     asked here, where a refusal has moved nothing, and it has its own exit
+#     codes. The refusal is said on the change: the host's stderr is not
+#     where the person who must act is looking.
+unapproved() { # unapproved <5|6> <approve.sh's reason> [what was written, if anything was]
+  wrote="${3:-Nothing was written or cleared: no label, nothing moved, no merge.}"
+  if [ "$1" = 5 ]; then
+    author=$(gh api "repos/$R/pulls/$pr" --jq .user.login 2>/dev/null || true)
+    if [ -n "$author" ] && [ "$author" = "${APPROVER_LOGIN:-aygp-dr}" ]; then
+      how="The second identity is this change's author and nobody approves their own change, so no script here can merge it. A person decides: merge it by hand, which is a merge outside the approval and is to be said as one, or roll production back and end the change (\`./change/abort.sh $pr \"<reason>\" --backed-out --to <sha>\`)."
+    else
+      how="The second identity approves this commit (\`./change/approve.sh approve $pr $head \"<what it is approving, and why>\"\`), and settlement is asked for again (\`./change/settle.sh $pr\`, or \`release:end\`)."
+    fi
+    what="the second identity's approval of \`$short\` is not on record"
+  else
+    how="Settlement is asked for again (\`./change/settle.sh $pr\`, or \`release:end\`)."
+    what="whether the second identity's approval of \`$short\` stands could not be learned from the forge"
+  fi
+  gh pr comment "$pr" --repo "$R" --body "Not settled: $what. Production is serving this build and it is not on \`main\`. $wrote The berth is held.
+
+- $2
+
+$how" >/dev/null 2>&1 || echo "  could not comment on #$pr; the lines below are the only account" >&2
+  echo >&2
+  echo "REFUSED: $what. Settlement STOPS here." >&2
+  printf '  %s\n' "$2" >&2
+  echo "  $wrote The change is deployed and NOT merged." >&2
+  echo "  Recover: $how" >&2
+  exit "$1"
+}
+approved_by=''
+if [ "$state" != MERGED ]; then
+  arc=0
+  stands=$(./change/approve.sh standing "$pr" "$head" 2>&1) || arc=$?
+  stands=$(printf '%s\n' "$stands" | tail -1)
+  case "$arc" in
+    0)
+      approved_by="${stands%% *}, review ${stands#* }"
+      ok "approved by $approved_by, of $short, read from the forge"
+      ;;
+    5) unapproved 5 "$stands" ;;
+    *) unapproved 6 "$stands" ;;
+  esac
+fi
 
 # 2b. Was this change deployed inside a window? Recorded, not enforced, and the
 #     distinction is deliberate: guard 3 enforces at ACTIVATION, which is the
@@ -203,8 +261,24 @@ $(printf '%s\n' "$stacked" | sed 's/^/- /')" >/dev/null 2>&1 || true
     echo "  Recover: do what the lines above ask, then re-settle." >&2
     exit 8
   fi
-  if gh pr merge "$pr" --repo "$R" --squash --delete-branch >/dev/null 2>&1; then
-    ok "merged, branch deleted"
+  # THE MERGE IS change/merge-approved.sh's: the commit that was settled, and
+  # only if the second identity's approval of it stands (ADR 0008). This
+  # script had its own merge and asked nobody. The approval was asked for
+  # at 2a, before anything was written; merge-approved.sh asks again, just
+  # before it acts. If the approval has gone in between (dismissed, or
+  # followed by a request for changes), release:completed comes off again,
+  # because the change is not complete, and the refusal is the one at 2a.
+  # What was pointed at main stays moved: it was said on the change above.
+  mrc=0
+  merged_as=$(./change/merge-approved.sh "$pr" "$head" 2>&1) || mrc=$?
+  if [ "$mrc" = 0 ]; then
+    ok "merged, branch deleted ($(printf '%s\n' "$merged_as" | tail -1 | sed 's/^merged [^:]*: //'))"
+  elif [ "$mrc" = 5 ] || [ "$mrc" = 1 ]; then
+    gh pr edit "$pr" --repo "$R" --remove-label release:completed >/dev/null 2>&1 || true
+    late=$(printf '%s\n' "$merged_as" | tail -1 | sed 's/^not merged: //')
+    wrote="The approval stood when settlement began and does not now. \`release:completed\` was put on and taken off again, and what is stacked on this change stays pointed at \`main\`. No merge."
+    [ "$mrc" = 5 ] && unapproved 5 "$late" "$wrote"
+    unapproved 6 "$late" "$wrote"
   else
     echo >&2
     echo "REFUSED: the merge failed. Settlement STOPS here." >&2
@@ -235,6 +309,7 @@ gh pr comment "$pr" --repo "$R" --body "## Post-implementation review
 | | |
 |---|---|
 | build | \`$short\` |
+| approval | ${approved_by:-not read here: the change was already merged when settlement began} |
 | production | \`$FRONT\` → **$colour** |
 | rollback target | \`${prev:-none}\` on the idle colour |
 | evidence at completion | \`$labels\` |
@@ -283,7 +358,7 @@ for _env in staging production; do
          '{ref:$ref,environment:$env,description:"settled: observed serving this build",
            auto_merge:false,required_contexts:[],production_environment:$prod,
            payload:{pr:$pr,sha:$sha,recorded_by:"change/settle.sh"}}' \
-        | gh api "repos/$R/deployments" -X POST --input - --jq '.id' 2>/dev/null)
+        | gh api "repos/$R/deployments" -X POST --input - --jq '.id' 2>/dev/null) || _id=''
   # Gate on the id. A loop that checked only the health exit code once reported
   # success against an HTTP 422 error blob.
   case "$_id" in ''|*[!0-9]*) echo "   warn no $_env deployment record (API refused) -- C6 unattested"; continue ;; esac
