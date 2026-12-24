@@ -72,8 +72,17 @@
 #   release.yml: one that listens to more than label events gets runs from
 #   the person's other activity, and only the one-minute window stands
 #   between such a run and a push made after the word.
-# - With no token for the second identity, the merge is still made, by the
-#   workflow's own token, and the PIR says no approval was recorded.
+# - That the one who approves is not the one who asked. The second identity
+#   may not be the change's author; it may be the account that said the word.
+#
+# THE APPROVAL IS REQUIRED, NOT REPORTED (ADR 0008). With no token for the
+# second identity the merge used to be made anyway, by the workflow's own
+# token, and the PIR said no approval was recorded. Now change/approve.sh is
+# asked whether the approval can be made as soon as a person's word is
+# established, and makes it and reads it back from the forge before the
+# merge. If that control did not operate, the change is told why, nothing
+# is merged, and the exit code is 5. What did operate is printed, one line
+# a control, and is in the PIR.
 #
 # WHAT IS STACKED ON THE CHANGE IS POINTED AT MAIN FIRST, for both verbs, here,
 # with the workflow's own token, once every check has passed and before
@@ -84,10 +93,11 @@
 # still follows a look at the run that is one step old, not two.
 #
 # Exit: 0 landed; 3 refused; 4 gates not green, or not reported in time;
+#       5 the second identity's approval did not operate, or cannot;
 #       1 the forge could not be read, a pull request of this repository
 #       stacked on the change could not be pointed at main, or the merge
 #       failed; 2 usage. For skip, change/unaffected.sh's own codes pass
-#       through (1, 2, 3, 4).
+#       through (1, 2, 3, 4, 5).
 set -eu
 usage() {
   echo "usage: land.sh skip|start <pr> <head> <run> <attempt>" >&2
@@ -136,9 +146,27 @@ unreadable() {
 # Said on the pull request only once a person's word is established: before
 # that, nobody is waiting for an answer there.
 tell() { gh pr comment "$PR" --repo "$R" --body "$1" >/dev/null 2>&1 || true; }
-# The second identity's acts. Without its token they are the workflow's own.
-as_second() {
-  if [ -n "${APPROVER_TOKEN:-}" ]; then GH_TOKEN="$APPROVER_TOKEN" "$@"; else "$@"; fi
+# The second identity's acts. There is no other token to fall back to: by
+# the time anything is done in its name, change/approve.sh has shown that
+# the token is there and whose it is.
+as_second() { GH_TOKEN="$APPROVER_TOKEN" "$@"; }
+# What operated, one line a control, in the run's log and its summary.
+control() {
+  echo "control $1: operated: $2"
+  [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- **$1**: $2" >>"$GITHUB_STEP_SUMMARY"
+}
+# The approval did not operate, or cannot: the change is told, nothing is
+# merged, and the code is approve.sh's (5, or 1 if its record is unreadable).
+idle_approval() { # idle_approval <exit code> <approve.sh's words> <what was done so far>
+  why=$(printf '%s\n' "$2" | tail -1)
+  tell "Not landed: the second identity's approval is a control on this path, and it did not operate. $3
+
+- $why
+
+The approval is required for \`release:$VERB\`; it is not waived by the gates or by the release run."
+  echo "not landed: $why" >&2
+  [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- **approval**: NOT OPERATING: $why" >>"$GITHUB_STEP_SUMMARY"
+  exit "$1"
 }
 # What is stacked on the change, pointed at main: the workflow's own act, not
 # the second identity's. Said on the change whatever happens next. If the
@@ -271,6 +299,14 @@ not_said_again() {
 moved=$(ev --arg at "$said" '[.[] | select(.event == "base_ref_changed" or .event == "automatic_base_change_succeeded")
   | select(.created_at >= $at)] | length')
 [ "$moved" = 0 ] || refuse "the base of #$PR was changed after release:$VERB was said; say it again"
+control word "release:$VERB said by $who at $said, ${gap}s before run $RUN"
+
+# --- can the second identity approve it? ----------------------------------------
+# Asked now: a person is waiting for an answer, release:skip may wait half an
+# hour for the gates, and nothing stacked on the change has been moved yet.
+rc=0
+able=$(./change/approve.sh check "$PR" 2>&1) || rc=$?
+[ "$rc" = 0 ] || idle_approval "$rc" "$able" "Nothing was moved, approved or merged."
 
 # --- what the change touches ----------------------------------------------------
 # The files endpoint stops at 3000. A list that is not the whole change
@@ -313,18 +349,21 @@ if [ "$VERB" = start ]; then
   live
   move_stacked
   live
-  # Only the second identity approves. With no token for it, nothing does:
-  # the workflow's own token is not a reviewer.
-  if [ -n "${APPROVER_TOKEN:-}" ] &&
-    approve_err=$(GH_TOKEN="$APPROVER_TOKEN" gh pr review "$PR" --repo "$R" --approve \
-      --body "Approved by the second identity under its standing delegation: \`release:start\` said by $who, gates green, staging and production (ephemeral, in Actions) healthy on \`$short\` in run $RUN." 2>&1 >/dev/null); then
-    approval="the second identity, under its standing delegation"
-  else
-    approval="NONE: no token for the second identity here, or its approval was refused"
-    echo "approval not recorded: ${approve_err:-no token}" >&2
-  fi
+  control gates "$green of 4 green on $short, as GitHub Actions reported them"
+  control estates "claim, staging and production succeeded in run $RUN attempt $ATTEMPT"
+  # Only the second identity approves, and it approves THIS commit. Its
+  # approval is read back from the forge before anything is merged.
+  rc=0
+  approved=$(./change/approve.sh approve "$PR" "$HEAD" \
+    "Approved by the second identity under its standing delegation: \`release:start\` said by $who, gates green, staging and production (ephemeral, in Actions) healthy on \`$short\` in run $RUN." 2>&1) || rc=$?
+  [ "$rc" = 0 ] || idle_approval "$rc" "$approved" "Nothing was merged."
+  approved=$(printf '%s\n' "$approved" | tail -1)
+  approver=${approved%% *}
+  review=${approved#* }
+  control approval "$approver, review $review on $short, read back from the forge"
   # --match-head-commit: merge THE head that was released, or nothing.
   as_second gh pr merge "$PR" --repo "$R" --squash --delete-branch --match-head-commit "$HEAD" >/dev/null
+  control merge "$short, with the second identity's token ($approver)"
   gh pr edit "$PR" --repo "$R" --remove-label release:started >/dev/null 2>&1 || true
   server="${GITHUB_SERVER_URL:-https://github.com}"
   as_second gh pr comment "$PR" --repo "$R" --body "## Post-implementation review: released in Actions
@@ -332,10 +371,12 @@ if [ "$VERB" = start ]; then
 | | |
 |---|---|
 | build | \`$short\` |
-| asked by | $who (\`release:start\`) |
+| asked by | $who (\`release:start\`, $said) |
+| gates | $green of 4 green on \`$short\`, as GitHub Actions reported them |
 | staging | ephemeral, in the runner: smoke and health green |
 | production | ephemeral, in the runner: smoke and health green |
-| approval | $approval |
+| approval | $approver, under its standing delegation: review $review on \`$short\`, read back from the forge's record |
+| merged with | the second identity's token ($approver) |
 | run | $server/$R/actions/runs/$RUN (attempt $ATTEMPT) |
 | landed by | $server/$R/actions/runs/${GITHUB_RUN_ID:-0}, from \`main\` |
 
@@ -362,6 +403,11 @@ estate_waived() {
   fi
 }
 estate_waived
+if [ -n "$estate" ]; then
+  control diff "touches $estate, and $waived_by said labeler:skip"
+else
+  control diff "touches nothing the labeller derives app:* from"
+fi
 
 # The gates may still be running: the label can land seconds after the push,
 # and a gate that waits on the self-test may have no check run until the

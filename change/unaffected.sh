@@ -34,10 +34,17 @@
 # call that merges reads the gates again as the second identity: a read that
 # fails only for that identity is "gates not green" (4) after the move.
 #
+# THE SECOND IDENTITY'S APPROVAL IS REQUIRED, NOT REPORTED (ADR 0008).
+# change/approve.sh is asked whether it can be made before anything is moved,
+# makes it, and reads it back from the forge. No credential, a credential
+# that is someone else's, a change the second identity wrote, a refusal, or
+# an approval that is not on the forge's record: exit 5, and nothing merged.
+#
 # Exit: 0 merged (or, with --check, would be); 3 refused (app:* present,
-#       draft, or the head moved); 4 gates not green; 1 a pull request of
-#       this repository stacked on the change could not be moved, or the
-#       merge failed; 2 usage.
+#       draft, or the head moved); 4 gates not green; 5 the approval did not
+#       operate, or cannot; 1 a pull request of this repository stacked on
+#       the change could not be moved, the approval's record could not be
+#       read, or the merge failed; 2 usage.
 set -eu
 usage() {
   echo "usage: unaffected.sh <pr> [head] [--check]"
@@ -134,6 +141,20 @@ else
   fi
   gate_source="run here, CI reported nothing"
 fi
+# Can the approval be made at all? Asked before anything stacked on the
+# change is moved, and by --check: a change the second identity cannot
+# approve would not be merged.
+rc=0
+able=$(./change/approve.sh check "$PR" 2>&1) || rc=$?
+if [ "$rc" != 0 ]; then
+  [ "$CHECK" = --check ] || say "Not merged: the second identity's approval is a control on this path, and it cannot operate. Nothing was moved or merged.
+
+- $(printf '%s\n' "$able" | tail -1)
+
+\`release:skip\` waives the estate, never the approval."
+  echo "not merged: $(printf '%s\n' "$able" | tail -1)" >&2
+  exit "$rc"
+fi
 if [ "$CHECK" = --check ]; then
   echo "#$PR ($sha) would be merged as unaffected"
   exit 0
@@ -162,23 +183,32 @@ $(printf '%s\n' "$stacked" | sed 's/^/- /')"
 
 $(printf '%s\n' "$stacked" | sed 's/^/- /')"
 fi
-# The approval used to be `|| true` with its output thrown away, so a refusal
-# was invisible: #135 was opened BY aygp-dr, the forge refused aygp-dr
-# approving its own PR, and the change merged with no review and nothing on
-# the ticket saying so. It still does not block -- release:skip is a person's
-# intent and the gates are the check -- but the PIR now says what happened.
-# In Actions there is no keychain: the second identity's token is handed in
-# as APPROVER_TOKEN by land.yml, the one workflow that holds it (ADR 0007).
-# Unset there, the approval is refused and the PIR says so; the merge still
-# happens, as it does here on a refusal.
-approver_token="${APPROVER_TOKEN:-$(gh auth token --user aygp-dr 2>/dev/null || true)}"
-if approve_err=$(GH_TOKEN="$approver_token" gh pr review "$PR" --repo "$R" --approve \
-     --body "Approved by the second identity under its standing delegation: \`release:skip\`, no \`app:*\` from the labeller, gates green on \`$sha\`. No deployment is owed." 2>&1 >/dev/null); then
-  approval="aygp-dr, under its standing delegation"
-else
-  approval="NONE -- the second identity's approval was refused: $(printf '%s' "$approve_err" | grep -v -e '^hint:' -e '^  ' | head -1)"
-  echo "approval refused: $approve_err" >&2
+# THE APPROVAL, OR NO MERGE (ADR 0008). It used to be `|| true` with its
+# output thrown away, so a refusal was invisible: #135 was opened BY aygp-dr,
+# the forge refused aygp-dr approving its own change, and it merged with no
+# review and nothing on the ticket saying so. Then the refusal was written
+# into the PIR and the merge went on, which is how nine changes landed
+# between 2026-12-15 and 2026-12-23 with no review on any of them and
+# "approval: NONE" in each PIR. A line nobody has to read stops nothing. change/approve.sh now makes the approval, of this
+# commit, and reads it back from the forge's record; if the control did not
+# operate, the change is told why and nothing is merged.
+rc=0
+approved=$(./change/approve.sh approve "$PR" "$full_sha" \
+  "Approved by the second identity under its standing delegation: \`release:skip\`, no \`app:*\` from the labeller, gates green on \`$sha\`. No deployment is owed." 2>&1) || rc=$?
+if [ "$rc" != 0 ]; then
+  why=$(printf '%s\n' "$approved" | tail -1)
+  say "Not merged: the second identity's approval is a control on this path, and it did not operate. Nothing was merged.
+
+- $why
+
+\`release:skip\` waives the estate, never the approval."
+  echo "not merged: $why" >&2
+  exit "$rc"
 fi
+approved=$(printf '%s\n' "$approved" | tail -1)
+approver=${approved%% *}
+review=${approved#* }
+echo "control approval: operated: $approver, review $review on $sha, read back from the forge"
 gh pr merge "$PR" --repo "$R" --squash --delete-branch --match-head-commit "$full_sha" >/dev/null
 say "## Post-implementation review -- unaffected
 
@@ -188,7 +218,7 @@ say "## Post-implementation review -- unaffected
 | deployment | none, by declaration (\`release:skip\`) |
 | the labeller agreed | no \`app:*\` on the head |
 | gates | green on \`$sha\` ($gate_source) |
-| approval | $approval |
+| approval | $approver, under its standing delegation: review $review on \`$sha\`, read back from the forge's record |
 | window, berth, observations | none: nothing to observe |
 
 The merge is the record. \`release:skip\` stays: it is the reason no deployment exists for this change."

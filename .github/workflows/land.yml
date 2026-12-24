@@ -7,7 +7,9 @@ name: land
 # scripts it runs are main's. It is the only workflow that names the second
 # identity's token (gates/land-test.sh refuses another), and the `approver`
 # environment is where that token is to live: an environment restricted to
-# main refuses a job from any other ref.
+# main refuses a job from any other ref. Without that token nothing lands:
+# the approval is required, and change/approve.sh refuses when it cannot be
+# made or cannot be found on the forge's record afterwards (ADR 0008).
 #
 # Nothing the caller passes is believed. change/land.sh reads the pull
 # request, the label events, the release run and the gates from the forge and
@@ -58,6 +60,9 @@ jobs:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
       APPROVER_TOKEN: ${{ secrets.APPROVER_TOKEN }}
+      # Who that token must turn out to be. change/approve.sh asks the forge
+      # and refuses the landing if the answer is anyone else (ADR 0008).
+      APPROVER_LOGIN: aygp-dr
       VERB: ${{ inputs.verb }}
       PR: ${{ inputs.pr }}
       HEAD: ${{ inputs.head }}
