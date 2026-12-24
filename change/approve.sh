@@ -21,20 +21,25 @@
 #   not the author  the forge refuses an approval by a change's author, so
 #                   for such a change this control cannot operate at all.
 #                   Said here as a rule, before anything is moved or posted.
-#   the approval    posted with commit_id, so it is of the build that was
-#                   checked and of no later one.
-#   the record      the reviews of the change are then read with the
-#                   caller's own credential: the review just posted, by that
-#                   login, APPROVED, on that commit. The call's exit code is
-#                   not the evidence; the forge's record is.
+#   the approval    if the second identity's approval of THIS commit already
+#                   stands, nothing is posted. Otherwise it is posted with
+#                   commit_id, so it is of the build that was checked and
+#                   of no later one.
+#   the record      the reviews of the change are then read back from the
+#                   forge, a few times if need be: the second identity's
+#                   last deciding review must be an approval of that commit.
+#                   The call's exit code is not the evidence; the forge's
+#                   record is. A call that failed and whose approval is on
+#                   record all the same has operated.
 #
 # Out: `check` prints the login; `approve` prints "<login> <review id>".
 #
 # Exit: 0 the control operated (check: it can);
 #       5 it did not, or cannot: one line on stderr beginning
 #         "approval control not operating:". Nothing is to be merged.
-#       1 the approval was posted and the forge's record of it could not be
-#         read: not known to have operated, so nothing is to be merged.
+#       1 the reviews could not be read, before the approval (nothing was
+#         posted) or after it (not known to have operated). Nothing is to
+#         be merged.
 #       2 usage.
 set -eu
 usage() {
@@ -60,7 +65,7 @@ TRIES="${APPROVE_READ_TRIES:-3}"
 NAP="${APPROVE_READ_SLEEP:-2}"
 
 idle() {
-  echo "approval control not operating: $1" >&2
+  printf '%s\n' "approval control not operating: $1" >&2
   exit 5
 }
 first_line() { grep -v -e '^hint:' -e '^  ' | head -1; }
@@ -93,32 +98,75 @@ if [ "$MODE" = check ]; then
 fi
 
 short=$(printf '%s' "$HEAD" | cut -c1-7)
-# What gh says on stderr is kept apart from the answer: some versions print
+# What gh says on stderr is kept apart from its answer: some versions print
 # advice there on a call that succeeded.
-said=$(mktemp)
-trap 'rm -f "$said"' EXIT INT TERM
-posted=$(GH_TOKEN="$token" gh api "repos/$R/pulls/$PR/reviews" -X POST \
-  -f commit_id="$HEAD" -f event=APPROVE -f body="$BODY" --jq .id 2>"$said") ||
-  idle "the forge refused the approval of $short by $LOGIN: $(first_line <"$said")"
-case "$posted" in '' | *[!0-9]*) idle "the forge answered the approval of $short with no review id" ;; esac
+said=$(mktemp) || idle "no file could be made to keep the forge's words in; nothing was posted"
+trap 'rm -f "$said" 2>/dev/null' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
-# The record, read as the caller. A read that fails is tried again a few
-# times: the approval is already posted, and "could not ask" is not "it is
-# not there".
+# The reviews of the change, as the caller may read them. A read that fails
+# is tried again: "could not ask" is never "it is not there".
+read_reviews() {
+  k=0
+  while :; do
+    k=$((k + 1))
+    if listed=$(gh api "repos/$R/pulls/$PR/reviews?per_page=100" --paginate --jq '.[]' 2>/dev/null) &&
+      reviews=$(printf '%s\n' "$listed" | jq -s -c . 2>/dev/null); then
+      return 0
+    fi
+    [ "$k" -lt "$TRIES" ] || return 1
+    sleep "$NAP"
+  done
+}
+unconfirmed() {
+  echo "could not read the reviews of #$PR from the forge, $TRIES times: $1" >&2
+  exit 1
+}
+# standing: the id of the second identity's approval of THIS commit, if that
+# is where it stands. Its last review that decides anything must be an
+# approval, and of this commit: one it has since dismissed or followed with
+# a request for changes does not stand, and neither does one of an earlier
+# commit.
+standing() {
+  printf '%s' "$reviews" | jq -r --arg l "$LOGIN" --arg c "$HEAD" '
+    [.[] | select(.user.login == $l)
+         | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")]
+    | last // {} | select(.state == "APPROVED" and .commit_id == $c) | .id'
+}
+
+# Asked first. An approval that already stands is not posted again: a second
+# attempt at a landing, or a scheduler asking every twenty seconds, finds
+# its own earlier act and does not repeat it.
+read_reviews || unconfirmed "nothing was posted"
+id=$(standing)
+if [ -n "$id" ]; then
+  echo "$LOGIN $id"
+  exit 0
+fi
+
+rc=0
+posted=$(GH_TOKEN="$token" gh api "repos/$R/pulls/$PR/reviews" -X POST \
+  -f commit_id="$HEAD" -f event=APPROVE -f body="$BODY" --jq .id 2>"$said") || rc=$?
+
+# The record, not the call. A call that failed may still have been accepted
+# (the answer can be lost on the way back), and one that succeeded proves
+# nothing until the review is there. Read a few times: the forge may be a
+# moment behind.
 i=0
 while :; do
   i=$((i + 1))
-  if reviews=$(gh api "repos/$R/pulls/$PR/reviews?per_page=100" --paginate --jq '.[]' 2>/dev/null); then
-    break
-  fi
-  if [ "$i" -ge "$TRIES" ]; then
-    echo "could not read the reviews of #$PR from the forge, $i times: review $posted was posted and is not confirmed" >&2
-    exit 1
-  fi
+  read_reviews || unconfirmed "an approval of $short may have been posted and is not confirmed"
+  id=$(standing)
+  [ -z "$id" ] || break
+  [ "$i" -lt "$TRIES" ] || break
   sleep "$NAP"
 done
-found=$(printf '%s\n' "$reviews" | jq -s --arg l "$LOGIN" --arg c "$HEAD" --argjson id "$posted" \
-  '[.[] | select(.id == $id and .user.login == $l and .state == "APPROVED" and .commit_id == $c)] | length')
-[ "$found" = 1 ] ||
-  idle "review $posted was posted, and the forge's record shows no approval of $short by $LOGIN under that id"
-echo "$LOGIN $posted"
+if [ -z "$id" ]; then
+  [ "$rc" = 0 ] || idle "the forge did not accept the approval of $short by $LOGIN: $(first_line <"$said")"
+  # The id the call answered with is not in the reason: asked again, this
+  # must say the same thing in the same words.
+  echo "the forge answered the approval with review ${posted:-(no id)}" >&2
+  idle "an approval was posted, and the forge's record shows no approval of $short by $LOGIN"
+fi
+echo "$LOGIN $id"

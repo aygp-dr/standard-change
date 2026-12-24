@@ -304,6 +304,11 @@ control word "release:$VERB said by $who at $said, ${gap}s before run $RUN"
 # --- can the second identity approve it? ----------------------------------------
 # Asked now: a person is waiting for an answer, release:skip may wait half an
 # hour for the gates, and nothing stacked on the change has been moved yet.
+# The token comes from the workflow and from nowhere else. change/approve.sh
+# will look in a host's keychain when it is not in Actions; the merge below
+# would not, and would be made with whatever token is lying about.
+[ -n "${APPROVER_TOKEN:-}" ] ||
+  idle_approval 5 "approval control not operating: no credential for the second identity here: change/land.sh takes it from APPROVER_TOKEN and nowhere else" "Nothing was moved, approved or merged."
 rc=0
 able=$(./change/approve.sh check "$PR" 2>&1) || rc=$?
 [ "$rc" = 0 ] || idle_approval "$rc" "$able" "Nothing was moved, approved or merged."

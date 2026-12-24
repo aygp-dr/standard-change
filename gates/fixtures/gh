@@ -103,8 +103,22 @@ case "${1:-}" in
                    fi
                    echo "$3" >> "$FIX/moved" ;;
                esac
-               printf '%s [as:%s]\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}" ;;
+               printf '%s [as:%s]\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}"
+               if [ "$2" = comment ] && [ -f "$FIX/comments-live" ]; then
+                 body=''; prev=''
+                 for a in "$@"; do case "$prev" in --body) body="$a" ;; esac; prev="$a"; done
+                 jq -c -n --arg b "$body" '{body: $b}' >> "$FIX/comments-made"
+               fi ;;
       *)       echo "gh stub: unhandled 'pr $2'" >&2; exit 1 ;;
+    esac ;;
+  auth)
+    # `gh auth token --user L`: a host's keychain, from keychain.json
+    # ({login: token}). No such file, or no such login: there is none.
+    case "${2:-}" in
+      token) u=''; prev=''
+             for a in "$@"; do case "$prev" in --user) u="$a" ;; esac; prev="$a"; done
+             [ -f "$FIX/keychain.json" ] && jq -e -r --arg u "$u" '.[$u] // empty | select(. != "")' "$FIX/keychain.json" || exit 1 ;;
+      *)     echo "gh stub: unhandled 'auth $2'" >&2; exit 1 ;;
     esac ;;
   workflow)
     # `gh workflow run`: recorded like a write. A fixture with a file named
@@ -171,8 +185,11 @@ case "${1:-}" in
       # otherwise, so that each thing a caller reads back can be false:
       #   refused      the forge refuses the call, and the line ends "refused"
       #   unrecorded   the call succeeds and no review appears
+      #   lost         the review appears and the call fails: the forge
+      #                accepted it and its answer did not come back
       #   <jq>         the review that appears is changed by that program
-      # reviews-unreadable-after makes every read after the post fail.
+      # reviews-unreadable makes every read of the reviews fail;
+      # reviews-unreadable-after, every read after the post.
       */reviews*)
                case " $* " in
                  *" -X POST "*)
@@ -195,18 +212,20 @@ case "${1:-}" in
                    made=$(jq -c -n --argjson id "$id" --arg who "$who" --arg c "$commit" \
                      '{id: $id, user: {login: $who}, state: "APPROVED", commit_id: $c}')
                    case "$how" in
-                     '') ;;
+                     '' | lost) ;;
                      unrecorded) made='' ;;
                      *) made=$(printf '%s' "$made" | jq -c "$how") ;;
                    esac
                    [ -z "$made" ] || printf '%s\n' "$made" >> "$FIX/reviews-made"
                    : > "$FIX/approval-posted"
+                   if [ "$how" = lost ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
                    # Advice on stderr with a call that succeeded, as some
                    # versions of gh give: it is not part of the answer.
                    echo "hint: the stub says something on stderr here, as gh may" >&2
                    jq -n --argjson id "$id" '{id: $id}' | jq -r "$filter" ;;
                  *)
                    [ -f "$FIX/reviews.json" ] || exit 1
+                   if [ -f "$FIX/reviews-unreadable" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
                    if [ -f "$FIX/approval-posted" ] && [ -f "$FIX/reviews-unreadable-after" ]; then
                      echo "gh stub: HTTP 502" >&2; exit 1
                    fi
@@ -216,7 +235,15 @@ case "${1:-}" in
                      jq -r "$filter" "$FIX/reviews.json"
                    fi ;;
                esac ;;
-      *comments*)   jq -r "$filter" "$FIX/comments.json" ;;
+      # The comments on a change: comments.json. In a fixture with a file
+      # named comments-live, every comment made through this stub follows
+      # them, so that a script which looks for its own earlier words finds
+      # them.
+      *comments*)   if [ -f "$FIX/comments-live" ] && [ -f "$FIX/comments-made" ]; then
+                      jq -s '.[0] + .[1:]' "$FIX/comments.json" "$FIX/comments-made" | jq -r "$filter"
+                    else
+                      jq -r "$filter" "$FIX/comments.json"
+                    fi ;;
       # The pull request, as REST gives it: its author, from pr.json's
       # author.login (an-author if the fixture names none). Not one of the
       # reads `pr view` counts.

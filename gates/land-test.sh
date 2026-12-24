@@ -17,7 +17,7 @@
 # change is written in the table below as a jq program over
 #
 #   {pr, events, run, jobs, files, checks, collaborators, stacked, repo,
-#    tokens, reviews,
+#    tokens, reviews, comments,
 #    env: {ref, token, retarget, limit, rounds, approval, reviews, author}}
 #
 # so a case differs from the one that lands in exactly what its row says. A
@@ -61,11 +61,14 @@
 # Three outcomes are told apart, by exit code and by what was written to the
 # forge and with whose token (the stub records it):
 #
-#   landed      exit 0; THIS commit approved by the second identity, then
-#               merged by it
+#   landed      exit 0; THIS commit approved by the second identity (now,
+#               or already: an approval that stands is not posted again),
+#               then merged by it
 #   refused     not 0; nothing approved, nothing merged
 #   unmerged    not 0; the second identity's approval was posted, the forge's
-#               record of it was not what was posted, and nothing was merged
+#               record does not show it standing, and nothing was merged
+# and anything else is reported as what was seen: an approval or a merge
+# made with any other token is never one of the three.
 #
 # THE APPROVAL IS A CONTROL THAT MUST OPERATE (ADR 0008). There used to be a
 # fourth outcome, "unapproved": exit 0, merged by the workflow's own token,
@@ -73,9 +76,11 @@
 # and a case here expected it. Now `tokens` says whose each credential is
 # ({token: {login, type}}), `reviews` is what the forge already has, and
 # env.approval says what becomes of the approval that is posted: "refused",
-# "unrecorded", or a jq program that changes the review the forge records.
-# env.reviews = "unreadable-after" makes the reviews unreadable once it is
-# posted; env.author = "unreadable" makes the change's author unreadable.
+# "unrecorded", "lost" (recorded, and the call fails), or a jq program that
+# changes the review the forge records. env.reviews = "unreadable" makes the
+# reviews unreadable, "unreadable-after" once the approval is posted;
+# env.author = "unreadable" makes the change's author unreadable. `comments`
+# is what has been said on the change; what a landing says is added to it.
 # A landing that exits 0 by any other road than "approved, then merged" is
 # reported as what was seen, and fails its case.
 #
@@ -115,20 +120,27 @@ skip~no token for the second identity~refused~no credential for the second ident
 start~the token is someone else's~refused~credential is someone-else's, not second-identity's~.tokens["second-token"].login = "someone-else"
 skip~the token is someone else's~refused~credential is someone-else's, not second-identity's~.tokens["second-token"].login = "someone-else"
 start~the token is the workflow's own~refused~credential is github-actions[bot]'s, not second-identity's~.env.token = "workflow-token"
-start~the token is an app's that took the name~refused~not a person's account~.tokens["second-token"].type = "Bot"
+start~the token is an app's that took the name~refused~credential is second-identity's, which is not a person's account~.tokens["second-token"].type = "Bot"
 start~the forge does not know the token~refused~would not say whose~.tokens |= del(.["second-token"])
 start~the second identity wrote the change~refused~second-identity is the author of #42~.pr.author = {login: "second-identity"}
 skip~the second identity wrote the change~refused~second-identity is the author of #42~.pr.author = {login: "second-identity"}
 start~the author of the change cannot be read~refused~would not say who the author of #42 is~.env.author = "unreadable"
-start~the forge refuses the approval~refused~the forge refused the approval of 1111111 by second-identity: gh: Unprocessable Entity~.env.approval = "refused"
-skip~the forge refuses the approval~refused~the forge refused the approval of 1111111 by second-identity~.env.approval = "refused"
-start~the forge refuses the approval, and another's approval of this commit is on record~refused~the forge refused the approval~.reviews = [{id: 5, user: {login: "a-person"}, state: "APPROVED", commit_id: "$HEAD"}] | .env.approval = "refused"
+start~the forge refuses the approval~refused~the forge did not accept the approval of 1111111 by second-identity: gh: Unprocessable Entity~.env.approval = "refused"
+skip~the forge refuses the approval~refused~the forge did not accept the approval of 1111111 by second-identity~.env.approval = "refused"
+start~the forge refuses the approval, and another's approval of this commit is on record~refused~the forge did not accept the approval~.reviews = [{id: 5, user: {login: "a-person"}, state: "APPROVED", commit_id: "$HEAD"}] | .env.approval = "refused"
 start~the approval is not on the forge's record~unmerged~shows no approval of 1111111 by second-identity~.env.approval = "unrecorded"
 skip~the approval is not on the forge's record~unmerged~shows no approval of 1111111 by second-identity~.env.approval = "unrecorded"
 start~the approval on record is of another commit~unmerged~shows no approval of 1111111~.env.approval = ".commit_id = \"$OTHER\""
 start~the approval on record is a comment~unmerged~shows no approval of 1111111~.env.approval = ".state = \"COMMENTED\""
 start~the approval on record is someone else's~unmerged~shows no approval of 1111111~.env.approval = ".user.login = \"someone-else\""
-start~the approval on record has another id, and an old one of this commit is there~unmerged~shows no approval of 1111111~.reviews = [{id: 5, user: {login: "second-identity"}, state: "APPROVED", commit_id: "$HEAD"}] | .env.approval = ".id = 6"
+start~the approval on record is dismissed~unmerged~shows no approval of 1111111~.env.approval = ".state = \"DISMISSED\""
+start~the forge accepts the approval and its answer is lost~landed~~.env.approval = "lost"
+skip~the forge accepts the approval and its answer is lost~landed~~.env.approval = "lost"
+start~the second identity's approval of this commit already stands~landed~~.reviews = [{id: 5, user: {login: "second-identity"}, state: "APPROVED", commit_id: "$HEAD"}]
+skip~the second identity's approval of this commit already stands~landed~~.reviews = [{id: 5, user: {login: "second-identity"}, state: "APPROVED", commit_id: "$HEAD"}]
+start~the second identity approved this commit and then asked for changes~landed~~.reviews = [{id: 5, user: {login: "second-identity"}, state: "APPROVED", commit_id: "$HEAD"}, {id: 6, user: {login: "second-identity"}, state: "CHANGES_REQUESTED", commit_id: "$HEAD"}]
+start~the second identity's approval was dismissed, and the forge refuses another~refused~the forge did not accept the approval~.reviews = [{id: 5, user: {login: "second-identity"}, state: "DISMISSED", commit_id: "$HEAD"}] | .env.approval = "refused"
+start~the reviews cannot be read before the approval~refused~could not read the reviews of #42~.env.reviews = "unreadable"
 start~the reviews cannot be read once the approval is posted~unmerged~could not read the reviews of #42~.env.reviews = "unreadable-after"
 skip~the reviews cannot be read once the approval is posted~unmerged~could not read the reviews of #42~.env.reviews = "unreadable-after"
 start~an old approval of another commit is on record~landed~~.reviews = [{id: 5, user: {login: "second-identity"}, state: "APPROVED", commit_id: "$OTHER"}]
@@ -206,7 +218,7 @@ start~two are stacked on it, and one on another branch~landed~~.stacked = [{numb
 skip~one is stacked on another branch, none on this~landed~~.stacked = [{number: 45, baseRefName: "feat/other", expect: "untouched"}]
 start~stacked on it, and no token for the second identity~refused~no credential for the second identity~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .env.token = ""
 skip~stacked on it, and the token is someone else's~refused~credential is someone-else's~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .tokens["second-token"].login = "someone-else"
-start~stacked on it, and the forge refuses the approval~refused~the forge refused the approval~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .env.approval = "refused"
+start~stacked on it, and the forge refuses the approval~refused~the forge did not accept the approval~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .env.approval = "refused"
 skip~stacked on it, and the approval is not on the forge's record~unmerged~shows no approval of 1111111~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .env.approval = "unrecorded"
 start~one stacked on it is closed~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}, {number: 46, baseRefName: "feat/thing", state: "CLOSED", expect: "untouched"}]
 start~one from another repository is stacked on it~landed~~.stacked = [{number: 48, baseRefName: "feat/thing", isCrossRepository: true, headRefName: "main"}]
@@ -268,14 +280,16 @@ build() {
       repo: {default: \"main\", protected: [\"main\"], deletion: []},
       tokens: {\"second-token\": {login: \"second-identity\", type: \"User\"},
                \"workflow-token\": {login: \"github-actions[bot]\", type: \"Bot\"}},
-      reviews: [],
+      reviews: [], comments: [],
       env: {ref: \"refs/heads/main\", token: \"second-token\", retarget: \"\", repo: \"\",
             limit: \"\", rounds: \"\", approval: \"\", reviews: \"\", author: \"\"}} | ($3)" >"$1/all.json"
-  for pair in pr:pr events:events run:run jobs:jobs files:files checks:check-runs collaborators:collaborators stacked:stacked repo:repo tokens:tokens reviews:reviews; do
+  for pair in pr:pr events:events run:run jobs:jobs files:files checks:check-runs collaborators:collaborators stacked:stacked repo:repo tokens:tokens reviews:reviews comments:comments; do
     jq ".${pair%%:*}" "$1/all.json" >"$1/${pair#*:}.json"
   done
   [ "$(jq -r .env.approval "$1/all.json")" = "" ] || jq -r .env.approval "$1/all.json" >"$1/approval"
   [ "$(jq -r .env.reviews "$1/all.json")" != unreadable-after ] || : >"$1/reviews-unreadable-after"
+  [ "$(jq -r .env.reviews "$1/all.json")" != unreadable ] || : >"$1/reviews-unreadable"
+  : >"$1/comments-live"
   [ "$(jq -r .env.author "$1/all.json")" != unreadable ] || : >"$1/author-unreadable"
   [ "$(jq -r .env.retarget "$1/all.json")" != unlisted ] || : >"$1/stacked-unreadable"
   for read in default branch rules; do
@@ -410,10 +424,27 @@ unmoved() {
   fi
 }
 
-# stopped_right <dir> <reason>: which of the two a refusal is held to.
+# moved_then_stopped <dir> <token>: for a landing stopped at the approval,
+# which comes after the move. Everything stacked on the change that was to be
+# moved HAS been moved, by that token, and the change's record says so.
+moved_then_stopped() {
+  w="$1/writes"
+  branch=$(jq -r .pr.headRefName "$1/all.json")
+  to=$(jq -r .pr.baseRefName "$1/all.json")
+  for k in $(jq -r --arg b "$branch" '.stacked[] | select(.baseRefName == $b and (.expect // "moved") == "moved") | .number' "$1/all.json"); do
+    grep -q "^pr edit $k --repo o/r --base $to \[as:$2\]\$" "$w" || {
+      echo "the landing stopped at the approval, and #$k had not been pointed at $to by $2 first"
+      return
+    }
+  done
+  recorded "$1"
+}
+
+# stopped_right <dir> <reason> [token]: which of these a refusal is held to.
 stopped_right() {
   case "$2" in
-    "could not "* | *"still stacked"* | *"refused the approval"* | *"shows no approval"*) recorded "$1" ;;
+    "could not "* | *"still stacked"*) recorded "$1" ;;
+    *"did not accept the approval"* | *"shows no approval"*) moved_then_stopped "$1" "${3:-workflow-token}" ;;
     *) unmoved "$1" ;;
   esac
 }
@@ -427,12 +458,34 @@ outcome() {
   merged=none
   approved=none
   if [ -f "$w" ]; then
-    grep -q "^pr merge 42 .*--match-head-commit $HEAD .*\[as:second-token\]$" "$w" && merged=second
-    grep -q "^pr merge 42 .*\[as:workflow-token\]$" "$w" && merged=workflow
-    grep -q "$POSTED-f commit_id=$HEAD -f event=APPROVE .*\[as:second-token\]$" "$w" && approved=second
-    grep -q "$POSTED.*\[as:workflow-token\]$" "$w" && approved=workflow
+    if grep -q '^pr merge 42 ' "$w"; then
+      merged=another
+      grep -q "^pr merge 42 .*--match-head-commit $HEAD .*\[as:second-token\]$" "$w" && merged=second
+      [ "$(grep -c '^pr merge 42 ' "$w")" = 1 ] || merged="more than once"
+    fi
+    if grep -q "$POSTED" "$w"; then
+      # One the forge refused was asked for and is not an approval. One made
+      # with any other token, or not of this commit, is not the second
+      # identity's approval of it.
+      made=$(grep "$POSTED" "$w" | grep -v ' refused$' || true)
+      if [ -z "$made" ]; then
+        approved=none
+      elif [ "$(printf '%s\n' "$made" | grep -c .)" != 1 ]; then
+        approved="more than once"
+      elif printf '%s\n' "$made" | grep -q "$POSTED-f commit_id=$HEAD -f event=APPROVE .*\[as:second-token\]$"; then
+        approved=second
+      else
+        approved=another
+      fi
+    elif [ -f "$1/all.json" ] && [ "$(jq -r --arg c "$HEAD" '
+        [.reviews[]? | select(.user.login == "second-identity")
+          | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")]
+        | last // {} | .state == "APPROVED" and .commit_id == $c' "$1/all.json")" = true ]; then
+      # Nothing was posted because the approval already stood.
+      approved=second
+    fi
     grep -q '^pr review 42 ' "$w" && approved=unpinned
-    if [ "$merged:$approved" = second:second ]; then
+    if [ "$merged:$approved" = second:second ] && grep -q "$POSTED" "$w"; then
       at=$(grep -n "$POSTED" "$w" | head -1 | cut -d: -f1)
       [ "$at" -lt "$(grep -n '^pr merge 42 ' "$w" | head -1 | cut -d: -f1)" ] || merged="second, before the approval"
     fi
@@ -475,11 +528,11 @@ said() {
       ;;
     *)
       [ "$2" != 0 ] || {
-        printf '%s' "$3" | grep -q '^control approval: operated: second-identity, review 900[0-9] on 1111111' || {
+        printf '%s' "$3" | grep -q '^control approval: operated: second-identity, review [0-9]* on 1111111' || {
           echo "landed, and the log does not say the approval operated"
           return
         }
-        grep -q '^| approval | second-identity, under its standing delegation: review 900[0-9] on `1111111`' "$w" || {
+        grep -q '^| approval | second-identity, under its standing delegation: review [0-9]* on `1111111`' "$w" || {
           echo "landed, and the PIR does not name the approver, the review and the commit"
           return
         }
@@ -533,7 +586,7 @@ while IFS='~' read -r verb name want reason change <&3; do
     case "$got" in
       landed) why=$(moves "$fx" workflow-token) ;;
       refused) why=$(stopped_right "$fx" "$reason") ;;
-      unmerged) why=$(recorded "$fx") ;;
+      unmerged) why=$(moved_then_stopped "$fx" workflow-token) ;;
     esac
   fi
   [ "$why" != ok ] || why=$(said "$fx" "$rc" "$out")
@@ -678,7 +731,7 @@ direct() { # direct <name> <landed|refused|asked> <reason, or what it must say> 
       ;;
     refused | unmerged)
       printf '%s' "$out" | grep -qF -- "$reason" || why="$wanted, but not for '$reason'"
-      [ "$why" != ok ] || why=$(stopped_right "$fx" "$reason")
+      [ "$why" != ok ] || why=$(stopped_right "$fx" "$reason" second-token)
       # --check was not asked to act, and says nothing on the change about
       # an approval nobody asked it to make.
       case " $* " in
@@ -727,8 +780,8 @@ direct "unaffected.sh --check: a gate is red" refused "gates not green" \
   '.checks.check_runs |= map(if .name == "e2e" then .conclusion = "failure" else . end)' 42 "$HEAD" --check
 # The approval, when unaffected.sh is called alone. --check asks whether it
 # can be made, and says nothing on the change: nobody asked it to act.
-direct "unaffected.sh alone: the forge refuses the approval, with something stacked" refused "the forge refused the approval of 1111111" \
-  "$ONE | .stacked[0].expect = \"untouched\" | .env.approval = \"refused\"" 42
+direct "unaffected.sh alone: the forge refuses the approval, with something stacked" refused "the forge did not accept the approval of 1111111" \
+  "$ONE | .env.approval = \"refused\"" 42
 direct "unaffected.sh alone: the approval is not on the forge's record" unmerged "shows no approval of 1111111 by second-identity" \
   '.env.approval = "unrecorded"' 42
 direct "unaffected.sh alone: the second identity wrote the change, with something stacked" refused "second-identity is the author of #42" \
@@ -795,6 +848,91 @@ printf '%s' "$out" | grep -qF -- "no credential for the second identity" || why=
 [ "$why" != ok ] || why=$(unmoved "$fx")
 [ "$why" != ok ] || why=$(said "$fx" "$rc" "$out")
 report skip "unaffected.sh on a host, nothing in the keychain for the second identity" refused "$got" "$why" "$out"
+
+# ... and with the second identity's token in the keychain, a host lands it:
+# the approval is the second identity's, of this commit, and the merge is
+# the operator's own, after it.
+n=$((n + 1))
+fx="$WORK/$n"
+mkdir "$fx"
+build "$fx" skip .
+jq -n '{"second-identity": "second-token"}' >"$fx/keychain.json"
+rc=0
+out=$(env -u GITHUB_ACTIONS -u APPROVER_TOKEN FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GH_TOKEN=a-person-token \
+  GUARD4_WRITES="$fx/writes" SKIP_CHECK_WT="$fx/wt" ./change/unaffected.sh 42 "$HEAD" 2>&1) || rc=$?
+got=refused
+[ "$rc" != 0 ] || got=landed
+why=ok
+at=$(grep -n "$POSTED-f commit_id=$HEAD -f event=APPROVE .*\[as:second-token\]$" "$fx/writes" | head -1 | cut -d: -f1)
+by=$(grep -n "^pr merge 42 .*--match-head-commit $HEAD .*\[as:a-person-token\]$" "$fx/writes" | head -1 | cut -d: -f1)
+if [ -z "$at" ] || [ -z "$by" ] || [ "$at" -ge "$by" ]; then
+  why="not approved by the keychain's token and then merged by the operator's"
+fi
+report skip "unaffected.sh on a host, the keychain has the second identity's token" landed "$got" "$why" "$out"
+
+# change/land.sh takes the token from APPROVER_TOKEN and nowhere else. Run
+# off Actions with a keychain that has one, it must not approve with the
+# keychain's and then merge with whatever token it was started with.
+n=$((n + 1))
+fx="$WORK/$n"
+mkdir "$fx"
+build "$fx" start "$ONE"
+jq -n '{"second-identity": "second-token"}' >"$fx/keychain.json"
+rc=0
+out=$(env -u GITHUB_ACTIONS -u APPROVER_TOKEN FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GITHUB_RUN_ID=999 \
+  GITHUB_REF=refs/heads/main GH_TOKEN=workflow-token GUARD4_WRITES="$fx/writes" \
+  LAND_WAIT_TRIES=2 LAND_WAIT_SLEEP=0 ./change/land.sh start 42 "$HEAD" 777 1 2>&1) || rc=$?
+got=$(outcome "$fx" "$rc")
+why=ok
+printf '%s' "$out" | grep -qF -- "takes it from APPROVER_TOKEN and nowhere else" || why="refused, but not for want of APPROVER_TOKEN"
+[ "$why" != ok ] || why=$(unmoved "$fx")
+[ "$why" != ok ] || why=$(said "$fx" "$rc" "$out")
+report start "land.sh off Actions, a token in the keychain and none handed in" refused "$got" "$why" "$out"
+
+# THE SCHEDULER ASKS AGAIN. On a host change/unaffected.sh is called every
+# twenty seconds for as long as release:skip is on the change. Asked twice
+# about a change the second identity cannot approve, it tells the change
+# once; asked twice when the approval is posted and never shows, it tells
+# the change once.
+twice() { # twice <name> <jq change> <what the change is told>
+  n=$((n + 1))
+  fx="$WORK/$n"
+  mkdir "$fx"
+  build "$fx" skip "$2"
+  asked=0
+  while [ "$asked" -lt 2 ]; do
+    asked=$((asked + 1))
+    rc=0
+    out=$(FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GITHUB_ACTIONS=true GH_TOKEN=second-token \
+      APPROVER_TOKEN=second-token GUARD4_WRITES="$fx/writes" ./change/unaffected.sh 42 2>&1) || rc=$?
+  done
+  got=refused
+  [ "$rc" != 0 ] || got=landed
+  why=ok
+  told=$(grep -cF -- "$3" "$fx/writes" || true)
+  [ "$told" = 1 ] || why="asked twice, and the change was told $told times"
+  ! grep -q '^pr merge ' "$fx/writes" || why="${why#ok}; and it was merged"
+  report skip "$1" refused "$got" "${why#; }" "$out"
+}
+twice "asked twice about a change the second identity wrote" '.pr.author = {login: "second-identity"}' \
+  "- approval control not operating: second-identity is the author of #42"
+twice "asked twice, and the approval posted never shows" '.env.approval = "unrecorded"' \
+  "- approval control not operating: an approval was posted"
+# An approval that stands is found, not posted again: the first call is
+# refused by a red gate after nothing, the approval is made by hand in
+# between (here: it is in the fixture), and the second identity posts none.
+n=$((n + 1))
+fx="$WORK/$n"
+mkdir "$fx"
+build "$fx" skip ".reviews = [{id: 5, user: {login: \"second-identity\"}, state: \"APPROVED\", commit_id: \"$HEAD\"}]"
+rc=0
+out=$(FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GITHUB_ACTIONS=true GH_TOKEN=second-token \
+  APPROVER_TOKEN=second-token GUARD4_WRITES="$fx/writes" ./change/unaffected.sh 42 2>&1) || rc=$?
+got=$(outcome "$fx" "$rc")
+why=ok
+! grep -q "$POSTED" "$fx/writes" || why="the approval already stood, and another was posted"
+printf '%s' "$out" | grep -q '^control approval: operated: second-identity, review 5 on 1111111' || why="${why#ok}; the log does not name the approval that stood"
+report skip "unaffected.sh alone: the approval already stands" landed "$got" "${why#; }" "$out"
 
 # change/hand-to-land.sh: what the release run concludes from what it finds
 # on main, look after look. Each argument after the reason is what one look

@@ -69,6 +69,15 @@ esac
 R="${GH_REPO:-${GITHUB_REPOSITORY:-aygp-dr/standard-change}}"; export GH_REPO="$R"
 cd "$(dirname "$0")/.."
 say() { gh pr comment "$PR" --repo "$R" --body "$1" >/dev/null 2>&1 || true; }
+# say_once <reason> <words>: the words, unless the last comment on the change
+# already carries that reason. The host's scheduler asks again every twenty
+# seconds for as long as release:skip is on, and a change the second identity
+# cannot approve would be told so three times a minute.
+say_once() {
+  last=$(gh api "repos/$R/issues/$PR/comments?per_page=100" --paginate --jq '.[] | .body | @json' 2>/dev/null | tail -1) || last=''
+  if printf '%s' "$last" | grep -qF -- "$1"; then return 0; fi
+  say "$2"
+}
 j=$(gh pr view "$PR" --repo "$R" --json state,isDraft,headRefOid,headRefName,baseRefName,isCrossRepository,labels)
 [ "$(printf '%s' "$j" | jq -r .state)" = OPEN ] || { echo "#$PR is not open"; exit 2; }
 full_sha=$(printf '%s' "$j" | jq -r '.headRefOid')
@@ -147,12 +156,13 @@ fi
 rc=0
 able=$(./change/approve.sh check "$PR" 2>&1) || rc=$?
 if [ "$rc" != 0 ]; then
-  [ "$CHECK" = --check ] || say "Not merged: the second identity's approval is a control on this path, and it cannot operate. Nothing was moved or merged.
+  why=$(printf '%s\n' "$able" | tail -1)
+  [ "$CHECK" = --check ] || say_once "$why" "Not merged: the second identity's approval is a control on this path, and it cannot operate. Nothing was moved or merged.
 
-- $(printf '%s\n' "$able" | tail -1)
+- $why
 
 \`release:skip\` waives the estate, never the approval."
-  echo "not merged: $(printf '%s\n' "$able" | tail -1)" >&2
+  echo "not merged: $why" >&2
   exit "$rc"
 fi
 if [ "$CHECK" = --check ]; then
@@ -189,15 +199,16 @@ fi
 # review and nothing on the ticket saying so. Then the refusal was written
 # into the PIR and the merge went on, which is how nine changes landed
 # between 2026-12-15 and 2026-12-23 with no review on any of them and
-# "approval: NONE" in each PIR. A line nobody has to read stops nothing. change/approve.sh now makes the approval, of this
-# commit, and reads it back from the forge's record; if the control did not
-# operate, the change is told why and nothing is merged.
+# "approval: NONE" in each PIR. A line nobody has to read stops nothing.
+# change/approve.sh now makes the approval, of this commit, unless it
+# already stands, and reads it back from the forge's record; if the control
+# did not operate, the change is told why, once, and nothing is merged.
 rc=0
 approved=$(./change/approve.sh approve "$PR" "$full_sha" \
   "Approved by the second identity under its standing delegation: \`release:skip\`, no \`app:*\` from the labeller, gates green on \`$sha\`. No deployment is owed." 2>&1) || rc=$?
 if [ "$rc" != 0 ]; then
   why=$(printf '%s\n' "$approved" | tail -1)
-  say "Not merged: the second identity's approval is a control on this path, and it did not operate. Nothing was merged.
+  say_once "$why" "Not merged: the second identity's approval is a control on this path, and it did not operate. Nothing was merged.
 
 - $why
 
