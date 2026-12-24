@@ -44,7 +44,8 @@
 # Exit: 0 the control operated (check: it can);
 #       5 it did not, or cannot: one line on stderr beginning
 #         "approval control not operating:". Nothing is to be merged.
-#       1 the reviews could not be read, before the approval (nothing was
+#       1 the reviews could not be read, or what the forge sent for them
+#         could not be made sense of: before the approval (nothing was
 #         posted) or after it (not known to have operated). Nothing is to
 #         be merged.
 #       2 usage.
@@ -53,21 +54,27 @@ usage() {
   echo "usage: approve.sh check <pr> | approve <pr> <head> <body> | standing <pr> <head>" >&2
   exit 2
 }
+# A commit is forty characters of lower-case hex and nothing else: no second
+# line, no shorter name the forge would have to guess at.
+is_commit() {
+  case "$1" in '' | *[!0-9a-f]*) return 1 ;; esac
+  [ "${#1}" = 40 ]
+}
 MODE="${1:-}"
 PR="${2:-}"
-case "$PR" in '' | *[!0-9]*) usage ;; esac
+case "$PR" in '' | *[!0-9]* | 0*) usage ;; esac
 case "$MODE" in
   check) [ "$#" = 2 ] || usage ;;
   approve)
     [ "$#" = 4 ] || usage
     HEAD="$3"
     BODY="$4"
-    printf '%s' "$HEAD" | grep -Eq '^[0-9a-f]{40}$' || usage
+    is_commit "$HEAD" || usage
     ;;
   standing)
     [ "$#" = 3 ] || usage
     HEAD="$3"
-    printf '%s' "$HEAD" | grep -Eq '^[0-9a-f]{40}$' || usage
+    is_commit "$HEAD" || usage
     ;;
   *) usage ;;
 esac
@@ -100,6 +107,12 @@ unconfirmed() {
   echo "could not read the reviews of #$PR from the forge, $TRIES times: $1" >&2
   exit 1
 }
+# What the forge sent was read and is not a list of reviews. That is "could
+# not ask" too, and it must not leave with jq's own exit code, which is 5.
+garbled() {
+  echo "what the forge sent for the reviews of #$PR is not a list of reviews: $1" >&2
+  exit 1
+}
 # standing: the id of the second identity's approval of THIS commit, if that
 # is where it stands. Its last review that decides anything must be an
 # approval, and of this commit: one it has since dismissed or followed with
@@ -115,7 +128,7 @@ standing() {
 if [ "$MODE" = standing ]; then
   short=$(printf '%s' "$HEAD" | cut -c1-7)
   read_reviews || unconfirmed "whether an approval of $short stands is not known"
-  id=$(standing)
+  id=$(standing 2>/dev/null) || garbled "whether an approval of $short stands is not known"
   [ -n "$id" ] || idle "no approval of $short by $LOGIN stands on #$PR"
   echo "$LOGIN $id"
   exit 0
@@ -160,7 +173,7 @@ trap 'exit 143' TERM
 # attempt at a landing, or a scheduler asking every twenty seconds, finds
 # its own earlier act and does not repeat it.
 read_reviews || unconfirmed "nothing was posted"
-id=$(standing)
+id=$(standing 2>/dev/null) || garbled "nothing was posted"
 if [ -n "$id" ]; then
   echo "$LOGIN $id"
   exit 0
@@ -178,7 +191,7 @@ i=0
 while :; do
   i=$((i + 1))
   read_reviews || unconfirmed "an approval of $short may have been posted and is not confirmed"
-  id=$(standing)
+  id=$(standing 2>/dev/null) || garbled "an approval of $short may have been posted and is not confirmed"
   [ -z "$id" ] || break
   [ "$i" -lt "$TRIES" ] || break
   sleep "$NAP"

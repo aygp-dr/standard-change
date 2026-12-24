@@ -30,8 +30,9 @@ usage() {
 [ "$#" = 2 ] || usage
 PR="$1"
 HEAD="$2"
-case "$PR" in '' | *[!0-9]*) usage ;; esac
-printf '%s' "$HEAD" | grep -Eq '^[0-9a-f]{40}$' || usage
+case "$PR" in '' | *[!0-9]* | 0*) usage ;; esac
+case "$HEAD" in '' | *[!0-9a-f]*) usage ;; esac
+[ "${#HEAD}" = 40 ] || usage
 R="${GH_REPO:-${GITHUB_REPOSITORY:-aygp-dr/standard-change}}"
 cd "$(dirname "$0")/.."
 short=$(printf '%s' "$HEAD" | cut -c1-7)

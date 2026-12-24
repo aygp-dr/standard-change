@@ -43,7 +43,11 @@ tick() {
          | tr ' ' '\n' | grep -qx 'production:healthy'; then
       log "#$pr: production:healthy on the head -- settling and merging, not closing"
       src=0; ./change/settle.sh "$pr" || src=$?
-      if [ "$src" != 0 ]; then
+      if [ "$src" = 5 ] || [ "$src" = 6 ]; then
+        # The approval: settle.sh asked before it wrote anything and has said
+        # on the change what to do. Nothing to add, and nothing is closed.
+        log "#$pr: settle.sh exit $src -- the second identity's approval; production serves it, so it is left open, and settle.sh has said why on the change"
+      elif [ "$src" != 0 ]; then
         log "#$pr: settle.sh exit $src -- production serves it, so it is left open for a person"
         gh pr comment "$pr" --repo "$R" --body "Heard \`release:end\`. Production is serving this change (\`production:healthy\` on the head), so it was settled rather than closed -- and settle refused (exit $src, see its output on the host). It is **not** closed: closing it would leave production ahead of \`main\`. A person decides: fix what settle refused and say \`release:end\` again, or roll production back and run \`./change/abort.sh $pr \"<reason>\" --backed-out --to <sha>\`." >/dev/null 2>&1 || true
       fi
