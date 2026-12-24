@@ -1,0 +1,9 @@
+Timeline
+- 2026-12-24: an independent read-only review of 4055997. Fixed here: the host scheduler commented on every 20-second tick; the approval was posted again when one already stood; the record was read back once where ADR 0008 says three times; outcome() did not see a third token; land.sh run off Actions approved from the keychain; two refusal reasons shared their words; rows could pass without their move having happened; the keychain path had no case; the trap did not exit; a lost answer was called a refusal.
+- Left as found: --selftest forces why=ok; one use of env -u, which POSIX does not list.
+- Failed on the way: an edit to stopped_right merged two branches of its pattern and six rows failed (230/236); split again.
+
+Reproduction
+- sh gates/land-test.sh at 9fd2a8e (this commit plus a docs commit) -> land-test: 236/236 cases, 0 failure(s)
+- sh gates/land-test.sh --selftest -> asked for another outcome on all 236 rows, and all 236 failed
+- Twenty single-line mutations of change/approve.sh, land.sh and unaffected.sh, each on a clean git archive of 9fd2a8e, full suite each: 20 caught, 0 survived. The list is a comment on pull request #167.
