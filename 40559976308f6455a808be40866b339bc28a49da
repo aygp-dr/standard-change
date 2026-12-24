@@ -1,0 +1,9 @@
+Timeline
+- 2026-12-23: counted the landings since 2026-12-15: nine (#148, #155, #158, #160 to #165), each merged by github-actions with no review and no review decision. APPROVER_TOKEN is an empty secret; change/land.sh fell back to the workflow's own token and went on.
+- 2026-12-24: change/approve.sh written; land.sh and unaffected.sh refuse with exit 5 when the second identity cannot act.
+- Failed on the way: the stub ran wc -l on a file that did not exist and its error landed in a captured value (the file is created first now); a --check case demanded that the change be told (--check says nothing about the approval); gh prints a hint block on stderr for pulls paths even on success, which would have been taken for the review id (stderr goes to a file, and the id is read from the forge's record).
+
+Reproduction
+- sh gates/land-test.sh -> land-test: 224/224 cases, 0 failure(s)
+- gh api user --jq '.login, .type' with each of the two accounts -> a login and "User" (read-only).
+- Not run: anything on GitHub with this script. GET /user with a fine-grained token (the docs page is silent on them).
