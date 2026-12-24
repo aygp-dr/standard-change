@@ -89,12 +89,20 @@ latest)
   # that is the point: a re-run supersedes its predecessor without anyone
   # having to withdraw anything.
   #
-  # The author is carried through and reported. It is not enforced here --
-  # nothing stops a person typing the marker by hand, exactly as nothing stops
-  # a person adding the label by hand -- but an unattributed observation and
-  # one signed by the gate should not look alike to a reader.
+  # The author is carried through and reported. A marker counts only when
+  # its comment was written by someone with write access to this repository
+  # (author_association OWNER, MEMBER or COLLABORATOR) or by this repository's
+  # own workflows (github-actions[bot]). The repository is public: anyone with
+  # a GitHub account can comment on a pull request, and before this filter a
+  # stranger's comment carrying a pass marker for the head was the latest
+  # observation, so settle.sh and guard 4 would have read it as evidence.
+  # A collaborator can still type a marker by hand, exactly as a collaborator
+  # can add a label by hand; that is a person with write access vouching.
   line=$(gh api "repos/$repo/issues/$pr/comments" --paginate \
-           --jq '.[] | . as $c | ($c.body | split("\n")[])
+           --jq '.[] | select(.user.login == "github-actions[bot]"
+                              or ((.author_association // "")
+                                  | IN("OWNER", "MEMBER", "COLLABORATOR")))
+                 | . as $c | ($c.body | split("\n")[])
                  | select(startswith("'"$marker_prefix"'"))
                  | "\($c.user.login) \(.)"' 2>/dev/null \
          | grep " env=$env_ " | grep " instrument=$inst " | tail -1) || true
