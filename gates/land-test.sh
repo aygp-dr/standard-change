@@ -251,6 +251,8 @@ skip~main's head has no audit, and an earlier one names a commit~landed~~.audits
 start~main's head has no audit, with something stacked on the change~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.expect = "pre"
 start~main's head has no audit, and this landing may start none~refused~this landing starts none (AUDIT_HEAL=never)~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.heal = "never"
 skip~main's head has no audit, and this landing may start none~refused~gh workflow run trunk-audit.yml --repo o/r --ref main -f after=$MAIN~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.heal = "never"
+start~main's head has no audit, none may be started, and something is stacked on the change: it is not moved~refused~this landing starts none (AUDIT_HEAL=never)~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.heal = "never"
+skip~main's head has no audit, none may be started, and something is stacked on the change: it is not moved~refused~this landing starts none (AUDIT_HEAL=never)~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.heal = "never"
 start~main's head has no audit, and no run of it is on record at all~landed~~.audits = [] | .env.expect = "pre"
 start~main's head has no audit, and the earlier ones carry no commit in their names~landed~~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08") | .display_title = "docs: a commit message"] | .env.expect = "pre"
 start~main went back to a commit audited earlier, and an audit is started~landed~~.audits = [run("trunk-audit"; "$OTHER"; "push"; "success"; "a-person"; "09"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "08")] | .env.expect = "pre"
@@ -261,7 +263,7 @@ start~main moved while the landing waited, and its new head is audited~landed~~.
 skip~main moved while the landing waited, and its new head is audited~landed~~.env.then = "$OTHER" | .then_audits = [run("trunk-audit"; "$OTHER"; "push"; "success"; "a-person"; "10"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "09")]
 start~main moved while the landing waited, and its new head has no audit~refused~no successful run of trunk-audit for 2222222 on main~.env.then = "$OTHER"
 skip~main moved while the landing waited, and its new head has no audit~refused~no successful run of trunk-audit for 2222222 on main~.env.then = "$OTHER"
-skip~main's head cannot be read again just before acting~refused~could not read main's head from the forge, just before acting~.env.then = "unreadable"
+skip~main's head cannot be read again just before acting~refused~not landed: could not read main's head from the forge, just before acting~.env.then = "unreadable"
 start~main's head has no audit, and one cannot be started~refused~could not start trunk-audit on main for 4444444~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.dispatch = "refused" | .env.expect = "pre-refused"
 start~the audit started for main's head fails~refused~the run of trunk-audit for 4444444 failed~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.dispatched = "failure" | .env.expect = "pre-refused"
 start~the audit started for main's head never appears~refused~never appeared~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.dispatched = "never" | .env.expect = "pre-refused"
@@ -274,7 +276,7 @@ start~the last three were started by a landing, and the audit of main's head is 
 start~two of the last three were started by a landing and one by a person~landed~~.audits = [run("trunk-audit"; "$EARLIER"; "workflow_dispatch"; "success"; "$BOT"; "08"), run("trunk-audit"; "$OTHER"; "workflow_dispatch"; "success"; "a-person"; "07"), run("trunk-audit"; "$HEAD"; "workflow_dispatch"; "success"; "$BOT"; "06")] | .env.expect = "pre"
 start~two were started by a landing, and a third is still running~landed~~.audits = [run("trunk-audit"; "$EARLIER"; "workflow_dispatch"; "success"; "$BOT"; "08"), run("trunk-audit"; "$OTHER"; "workflow_dispatch"; "success"; "$BOT"; "07"), run("trunk-audit"; "$HEAD"; "workflow_dispatch"; "running"; "$BOT"; "09")] | .env.expect = "pre"
 start~the audits of main cannot be read~refused~could not read the runs of trunk-audit on main~.env.audits = "unreadable"
-start~main's head cannot be read~refused~could not read main's head~.env.main = "unreadable"
+start~main's head cannot be read~refused~not landed: could not read main's head from the forge~.env.main = "unreadable"
 start~the audit of main's head ran on another branch~refused~no successful run of trunk-audit for 4444444 on main~.audits[0].head_branch = "feat/thing" | .env.heal = "never"
 start~a run of another workflow carries the audit's name~refused~no successful run of trunk-audit for 4444444 on main~.audits[0].path = ".github/workflows/gate.yml" | .env.heal = "never"
 start~a run started by a push carries the name and is of another commit~refused~no successful run of trunk-audit for 4444444 on main~.audits[0].head_sha = "$OTHER" | .env.heal = "never"
@@ -625,6 +627,16 @@ said() {
       }
       grep -q '^- trunk-audit not on record: ' "$w" || {
         echo "main's head has no audit on record, and the change was not told why"
+        return
+      }
+      ;;
+    *"not landed: could not read main's head"*)
+      [ "$2" = 1 ] || {
+        echo "main's head could not be read, and the exit code is $2, not 1"
+        return
+      }
+      grep -q "^- could not read main's head" "$w" || {
+        echo "main's head could not be read, and the change was not told"
         return
       }
       ;;
