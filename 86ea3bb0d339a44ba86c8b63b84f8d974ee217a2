@@ -1,0 +1,7 @@
+Timeline
+- 2026-12-24: two mutations of change/land.sh survived at f49e909: its first look at the audit taken out, and an unreadable main head no longer said on the change. Cases added: two with something stacked on the change that must stay untouched, and the two that plant an unreadable head now require the comment.
+
+Reproduction
+- the landing cases about the audit, at this commit -> 38/38
+- the same with the first look taken out -> 36/38; with the comment taken out -> 37/38
+- sh gates/land-test.sh -> land-test: 342/342 cases, 0 failure(s)
