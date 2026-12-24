@@ -1,0 +1,7 @@
+Timeline
+- 2026-12-24: the case for two runs made in the same second listed them oldest first; the forge lists newest first, and the order is what the case is about. Reordered.
+- Then 44 mutations were planted in change/audited.sh, change/trunk-audit.sh and change/land.sh at this commit: 42 caught, 2 survived (a commit answered with no list of files; the first look at the audit taken out of land.sh). Both are answered in the next commit.
+
+Reproduction
+- sh gates/land-test.sh, on a clean copy of this commit -> land-test: 363/363 cases, 0 failure(s)
+- sh gates/land-test.sh --selftest -> asked for another outcome on all 363 rows, and all 363 failed
