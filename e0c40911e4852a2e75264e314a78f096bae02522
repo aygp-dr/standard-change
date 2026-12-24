@@ -1,0 +1,11 @@
+Timeline
+- 2026-12-24: an independent read-only review of dfe8e9f found that the record proved one commit's run and not that the audits joined up: a merge that started no audit, then a push that did, left main's head with a record and the earlier commit never audited. Its findings are a comment on pull request #168.
+- Two ways to mend it were weighed: record a (before, after) pair for each audit and have a landing walk an unbroken chain; or have the audit take its own start from the last record. The second is here: the same guarantee by construction, with no walk over the run history at each landing.
+- Failed on the way: a case statement inside a command substitution inside a quoted string was misread by bash 3.2, and three refusals printed "echo has" (335/340); two workflow-rule cases pointed at a line this commit removes. Then 340/340.
+- Two mutations survived and showed that nothing pinned "refused before anything is moved" or "the change is told when main's head cannot be read". Fixed in 86ea3bb.
+
+Reproduction
+- sh gates/land-test.sh at f49e909 (this commit plus a docs commit) -> land-test: 340/340 cases, 0 failure(s)
+- sh gates/land-test.sh --selftest -> asked for another outcome on all 340 rows, and all 340 failed
+- Twenty-eight single-line mutations on a clean git archive of f49e909: 26 caught, 2 survived. The table is a comment on pull request #168.
+- Not run: either workflow on GitHub; change/audited.sh last against the real list of runs; whether gh api --jq exits non-zero when its filter raises an error.
