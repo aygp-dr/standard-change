@@ -1,0 +1,10 @@
+Timeline
+- 2026-12-24: two of 44 mutations survived at efa7516, both because a neighbouring check refused the planted input.
+- A commit answered with no list of files: the recorded forge turned such an answer into no answer at all, so change/trunk-audit.sh's own check of the list was never reached. The stub now passes on what the fixture holds.
+- The first look at the audit taken out of change/land.sh: every landing it refuses was refused again by the second look, after the gates, in the same words. The rows now also require that the gates were not waited for.
+
+Reproduction
+- sh gates/land-test.sh, on a clean copy of this commit -> land-test: 363/363 cases, 0 failure(s)
+- sh gates/land-test.sh --selftest -> asked for another outcome on all 363 rows, and all 363 failed
+- with "else error(\"no list of files\")" answered as no files -> the audit script's cases 57/58
+- with the first look's refusal taken out of change/land.sh -> the landing rows about the audit 33/45
