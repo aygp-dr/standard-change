@@ -178,7 +178,8 @@ nothing by itself; it only makes step 3 possible without stopping releases.
   back again is not seen.
 - **Without the second identity's token the merge is still made**, by the
   workflow's own token, with no approval, and the PIR says so. That is ADR
-  0006's behaviour, kept.
+  0006's behaviour, kept. (Ended by ADR 0008, after nine landings were made
+  that way: the approval is required, and without the token nothing lands.)
 - The role check does not tell a person from an agent using a person's
   account.
 

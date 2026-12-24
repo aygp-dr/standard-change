@@ -103,8 +103,22 @@ case "${1:-}" in
                    fi
                    echo "$3" >> "$FIX/moved" ;;
                esac
-               printf '%s [as:%s]\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}" ;;
+               printf '%s [as:%s]\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}"
+               if [ "$2" = comment ] && [ -f "$FIX/comments-live" ]; then
+                 body=''; prev=''
+                 for a in "$@"; do case "$prev" in --body) body="$a" ;; esac; prev="$a"; done
+                 jq -c -n --arg b "$body" '{body: $b}' >> "$FIX/comments-made"
+               fi ;;
       *)       echo "gh stub: unhandled 'pr $2'" >&2; exit 1 ;;
+    esac ;;
+  auth)
+    # `gh auth token --user L`: a host's keychain, from keychain.json
+    # ({login: token}). No such file, or no such login: there is none.
+    case "${2:-}" in
+      token) u=''; prev=''
+             for a in "$@"; do case "$prev" in --user) u="$a" ;; esac; prev="$a"; done
+             [ -f "$FIX/keychain.json" ] && jq -e -r --arg u "$u" '.[$u] // empty | select(. != "")' "$FIX/keychain.json" || exit 1 ;;
+      *)     echo "gh stub: unhandled 'auth $2'" >&2; exit 1 ;;
     esac ;;
   workflow)
     # `gh workflow run`: recorded like a write. A fixture with a file named
@@ -114,6 +128,15 @@ case "${1:-}" in
     if [ -f "$FIX/dispatch-refused" ]; then echo "gh stub: HTTP 404" >&2; exit 1; fi ;;
   api)
     case "${2:-}" in
+      # WHOSE A CREDENTIAL IS. tokens.json maps a token to {login, type}; a
+      # token that is not in it, or none, is answered as the forge answers a
+      # bad credential. No such file: no credential is anyone's.
+      user)    if [ -f "$FIX/tokens.json" ] &&
+                 jq -e --arg t "${GH_TOKEN:-}" 'has($t)' "$FIX/tokens.json" >/dev/null; then
+                 jq --arg t "${GH_TOKEN:-}" '.[$t]' "$FIX/tokens.json" | jq -r "$filter"
+               else
+                 echo "gh stub: HTTP 401: Bad credentials" >&2; exit 1
+               fi ;;
       # WHAT change/retarget.sh ASKS ABOUT A BRANCH, three reads any reader may
       # make: the repository (its default branch), the branch (is it
       # protected) and the rules that apply to the branch (is one of them
@@ -154,9 +177,80 @@ case "${1:-}" in
       # a different fact from "there are no reviews" -- exit 1 so the guard takes
       # its unreachable branch, exactly as it would against a real forge that
       # refused. Fixtures that want the reachable case ship the file.
-      */reviews*)   [ -f "$FIX/reviews.json" ] || exit 1
-                    jq -r "$filter" "$FIX/reviews.json" ;;
-      *comments*)   jq -r "$filter" "$FIX/comments.json" ;;
+      #
+      # AN APPROVAL POSTED (`-X POST ... -f commit_id=C -f event=APPROVE`) is a
+      # write: recorded with its token, like the others. The forge then has a
+      # review by whoever the token is (tokens.json), APPROVED, on C, and the
+      # next read of the reviews shows it. A fixture's file `approval` says
+      # otherwise, so that each thing a caller reads back can be false:
+      #   refused      the forge refuses the call, and the line ends "refused"
+      #   unrecorded   the call succeeds and no review appears
+      #   lost         the review appears and the call fails: the forge
+      #                accepted it and its answer did not come back
+      #   <jq>         the review that appears is changed by that program
+      # reviews-unreadable makes every read of the reviews fail;
+      # reviews-unreadable-after, every read after the post.
+      */reviews*)
+               case " $* " in
+                 *" -X POST "*)
+                   commit=''; prev=''
+                   for a in "$@"; do
+                     case "$prev:$a" in -f:commit_id=*) commit="${a#commit_id=}" ;; esac
+                     prev="$a"
+                   done
+                   how=''
+                   if [ -f "$FIX/approval" ]; then how=$(cat "$FIX/approval"); fi
+                   if [ "$how" = refused ]; then
+                     printf '%s [as:%s] refused\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}"
+                     printf 'gh: Unprocessable Entity (HTTP 422)\nhint: the stub adds a second line, as gh does\n' >&2
+                     exit 1
+                   fi
+                   printf '%s [as:%s]\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}"
+                   : >> "$FIX/reviews-made"
+                   id=$((9000 + $(wc -l < "$FIX/reviews-made") + 1))
+                   who=$(jq -r --arg t "${GH_TOKEN:-}" '.[$t].login // "nobody"' "$FIX/tokens.json" 2>/dev/null || echo nobody)
+                   made=$(jq -c -n --argjson id "$id" --arg who "$who" --arg c "$commit" \
+                     '{id: $id, user: {login: $who}, state: "APPROVED", commit_id: $c}')
+                   case "$how" in
+                     '' | lost) ;;
+                     unrecorded) made='' ;;
+                     *) made=$(printf '%s' "$made" | jq -c "$how") ;;
+                   esac
+                   [ -z "$made" ] || printf '%s\n' "$made" >> "$FIX/reviews-made"
+                   : > "$FIX/approval-posted"
+                   if [ "$how" = lost ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
+                   # Advice on stderr with a call that succeeded, as some
+                   # versions of gh give: it is not part of the answer.
+                   echo "hint: the stub says something on stderr here, as gh may" >&2
+                   jq -n --argjson id "$id" '{id: $id}' | jq -r "$filter" ;;
+                 *)
+                   [ -f "$FIX/reviews.json" ] || exit 1
+                   if [ -f "$FIX/reviews-unreadable" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
+                   if [ -f "$FIX/approval-posted" ] && [ -f "$FIX/reviews-unreadable-after" ]; then
+                     echo "gh stub: HTTP 502" >&2; exit 1
+                   fi
+                   if [ -f "$FIX/reviews-made" ]; then
+                     jq -s '.[0] + .[1:]' "$FIX/reviews.json" "$FIX/reviews-made" | jq -r "$filter"
+                   else
+                     jq -r "$filter" "$FIX/reviews.json"
+                   fi ;;
+               esac ;;
+      # The comments on a change: comments.json. In a fixture with a file
+      # named comments-live, every comment made through this stub follows
+      # them, so that a script which looks for its own earlier words finds
+      # them.
+      *comments*)   if [ -f "$FIX/comments-live" ] && [ -f "$FIX/comments-made" ]; then
+                      jq -s '.[0] + .[1:]' "$FIX/comments.json" "$FIX/comments-made" | jq -r "$filter"
+                    else
+                      jq -r "$filter" "$FIX/comments.json"
+                    fi ;;
+      # The pull request, as REST gives it: its author, from pr.json's
+      # author.login (an-author if the fixture names none). Not one of the
+      # reads `pr view` counts.
+      repos/*/*/pulls/*)
+                    if [ -f "$FIX/author-unreadable" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
+                    jq '{user: {login: (.author.login // "an-author")}, head: {sha: .headRefOid}}' "$FIX/pr.json" \
+                      | jq -r "$filter" ;;
       repos/*/*/*)  echo "gh stub: unhandled api path '$2'" >&2; exit 1 ;;
       repos/*/*)    asked default
                     repo | jq '{default_branch: (.default // "main")}' | jq -r "$filter" ;;
