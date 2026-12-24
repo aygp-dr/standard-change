@@ -140,10 +140,40 @@ it does for the other codes.
   `release:skip` in Actions the script that approves runs as the second
   identity, and reads the reviews back with the same token. What it reads
   is still the forge's record.
-- That the merges outside this path ask for the approval. `change/settle.sh`
-  and `change/release.sh` also merge, and do not call `change/approve.sh`.
-  `change/driver.sh` runs guard 4 before it settles; what stands before the
-  other callers of those two was not examined here.
+- That the merges outside this path ask for the approval. Two do not; see
+  "Every way main can change".
+
+## Every way main can change
+
+A requirement is only as wide as the paths it is on. `change/merge-paths.tsv`
+lists every place in this repository that merges a pull request, pushes,
+writes a branch's ref, or holds `contents: write`, and `gates/land-test.sh`
+fails when one appears that is not listed, when a row names something that
+is gone, when a row marked as behind the approval does not ask
+`change/approve.sh` before it merges, or when a row not behind it gives no
+reason.
+
+| path | reached by | behind the approval | what gates it |
+|---|---|---|---|
+| `change/land.sh` | `release:start`, through `release.yml` and `land.yml` on `main` | yes | a person's word, the gates, the estates, the process rule, the approval |
+| `change/unaffected.sh` | `release:skip`: `land.yml` in Actions, the scheduler on the host | yes | the labeller's finding, the gates, the approval |
+| `change/settle.sh` | the host only: `change/driver.sh` after guard 4, and the scheduler for `release:end` on a change production is serving | **no** | production serving the build, asked at that moment; the observation records. Under `driver.sh`, guard 4 has read a review of the head. Under `release:end`, nothing asks for a review |
+| `change/release.sh` | `deploy-production.yml` and `merge-on-healthy.yml`, on a pull request's label event, with the workflow's own token | **no** | guard 4b and the labels those workflows wait for. It runs the pull request's own copy of the workflow and the script |
+| `land.yml` (`contents: write`) | `workflow_dispatch` on `main` | yes | it runs `change/land.sh` |
+| `deploy-production.yml`, `merge-on-healthy.yml` (`contents: write`) | a pull request's label event | **no** | the permission is for `change/release.sh`'s merge |
+
+**Two merge paths are not yet behind this control**: `change/settle.sh` and
+`change/release.sh`. The first needs the host, its estate and a person's own
+credentials. The second needs neither: nothing in this repository stops it
+being the way round the approval. Putting both behind `change/approve.sh`,
+or removing the second, is a change of its own.
+
+Two more ways are not files, so no gate here can list them:
+
+- A workflow on a branch can grant itself `contents: write` and push to
+  `main`. Only a rule on `main` stops that, and a rule is a setting.
+- A person who may write can push to `main` or use the forge's merge button.
+  `main` requires no review. `trunk-audit` sees it afterwards.
 
 ## The same defect, elsewhere
 

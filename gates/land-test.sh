@@ -1148,6 +1148,136 @@ cr=$(printf '\r')
     's|^      - if: failure()$|      - if: ${{ failure() }}|'
 }
 
+# EVERY WAY MAIN CAN CHANGE IS WRITTEN DOWN (change/merge-paths.tsv). The
+# approval is required on the paths that go through change/approve.sh, and
+# a requirement is only as wide as the paths it is on: a merge added
+# somewhere else is the way round it. So the tree is searched for every
+# merge of a pull request, every push, every write to a branch's ref and
+# every workflow that holds contents: write, on lines that are not comments,
+# in every file that is not prose or data; and what is found must be exactly
+# what the table lists. A row marked yes must ask change/approve.sh for the
+# approval before its merge, or run only something that does. A row marked
+# no must say why. (The words searched for are put together from two halves
+# so that this file does not find itself.)
+merge_paths() { # merge_paths <root>; prints one line per finding
+  root="$1"
+  table="$root/change/merge-paths.tsv"
+  [ -f "$table" ] || {
+    echo "merge-path-table: change/merge-paths.tsv is not there"
+    return
+  }
+  half='mer'
+  merge="gh pr ${half}ge|pulls/[^ \"]*/${half}ge|${half}gePullRequest|[Aa]uto[Mm]erge"
+  push='git pu''sh'
+  ref='update-re''f[^|]*refs/heads|git/re''fs/heads'
+  write='contents: *wri''te|write-a''ll'
+  (cd "$root" && find . \( -name .git -o -name node_modules -o -name worktrees -o -name research \) -prune -o \
+    -type f ! -name '*.md' ! -name '*.org' ! -name '*.json' ! -name '*.tsv' ! -name '*.txt' \
+    ! -name '*.svg' ! -name '*.html' ! -name '*.tla' ! -name '*.cfg' -print | sed 's|^\./||' | sort) >"$WORK/paths-files"
+  : >"$WORK/paths-found"
+  while read -r f; do
+    for kind in merge push ref write; do
+      case "$kind" in
+        merge) pattern="$merge" ;;
+        push) pattern="$push" ;;
+        ref) pattern="$ref" ;;
+        *) pattern="$write" ;;
+      esac
+      if grep -Ev '^[[:space:]]*#' "$root/$f" 2>/dev/null | grep -Eq -- "$pattern"; then
+        printf '%s\t%s\n' "$f" "$kind" >>"$WORK/paths-found"
+      fi
+    done
+  done <"$WORK/paths-files"
+  grep -v '^#' "$table" | cut -f1,2 | sort >"$WORK/paths-listed"
+  sort -o "$WORK/paths-found" "$WORK/paths-found"
+  comm -23 "$WORK/paths-found" "$WORK/paths-listed" | while IFS="$(printf '\t')" read -r f kind; do
+    echo "merge-path-unlisted: $f has a $kind that can change main and is not in change/merge-paths.tsv"
+  done
+  comm -13 "$WORK/paths-found" "$WORK/paths-listed" | while IFS="$(printf '\t')" read -r f kind; do
+    echo "merge-path-stale: change/merge-paths.tsv lists a $kind in $f, and there is none"
+  done
+  grep -v '^#' "$table" | while IFS="$(printf '\t')" read -r f kind behind reached gated; do
+    case "$behind" in
+      yes)
+        [ "$kind" = merge ] || continue
+        [ -f "$root/$f" ] || continue
+        asked=$(grep -Ev '^[[:space:]]*#' "$root/$f" | grep -n 'change/approve\.sh approve ' | head -1 | cut -d: -f1)
+        merged=$(grep -Ev '^[[:space:]]*#' "$root/$f" | grep -En -- "$merge" | head -1 | cut -d: -f1)
+        if [ -z "$asked" ] || [ "$asked" -ge "${merged:-0}" ]; then
+          echo "merge-path-not-behind-approval: $f is listed as behind the approval and does not ask change/approve.sh for it before it merges"
+        fi
+        ;;
+      no)
+        [ -n "$reached" ] && [ -n "$gated" ] ||
+          echo "merge-path-unexplained: $f is listed as not behind the approval, and the table does not say who reaches it and what gates it"
+        ;;
+      *) echo "merge-path-table: the row for $f says '$behind' where yes or no belongs" ;;
+    esac
+  done
+}
+paths_case() { # paths_case <name> <finding expected, or none> <sh that changes the copy; runs in it>
+  n=$((n + 1))
+  root="$WORK/paths-$n"
+  mkdir -p "$root/.github" "$root/gates"
+  cp -R change "$root/change"
+  cp -R .github/workflows "$root/.github/workflows"
+  cp gates/land-test.sh "$root/gates/land-test.sh"
+  (cd "$root" && eval "$3")
+  found=$(merge_paths "$root")
+  if [ "$2" = none ]; then
+    got=passes
+    [ -z "$found" ] || got=refused
+    report paths "$1" passes "$got" ok "$found"
+  else
+    got=passes
+    why=ok
+    if [ -n "$found" ]; then
+      got=refused
+      printf '%s\n' "$found" | grep -q "^$2:" || why="refused, but not by $2"
+    fi
+    report paths "$1" refused "$got" "$why" "$found"
+  fi
+}
+# The whole tree first, and not a copy of part of it.
+n=$((n + 1))
+found=$(merge_paths "$PWD")
+got=passes
+[ -z "$found" ] || got=refused
+report paths "every way main can change is in the table" passes "$got" ok "$found"
+paths_case "the scripts and workflows, copied" none :
+# shellcheck disable=SC2016  # the dollars are for the script being written
+paths_case "a new script merges a pull request" merge-path-unlisted \
+  'printf "%s\n" "#!/bin/sh" "gh pr mer""ge \"\$1\" --squash" >change/quick.sh'
+paths_case "a script that merged nothing now does" merge-path-unlisted \
+  'printf "%s\n" "gh pr mer""ge 1 --admin" >>change/scheduler.sh'
+paths_case "a new script merges through the API" merge-path-unlisted \
+  'printf "%s\n" "#!/bin/sh" "gh api -X PUT repos/o/r/pulls/7/mer""ge" >change/quick.sh'
+paths_case "a new script turns on auto-merge" merge-path-unlisted \
+  'printf "%s\n" "#!/bin/sh" "gh api graphql -f query=enablePullRequestAutoMer""ge" >change/quick.sh'
+paths_case "a new script pushes" merge-path-unlisted \
+  'printf "%s\n" "#!/bin/sh" "git pu""sh origin HEAD:main" >change/quick.sh'
+paths_case "a new script writes a branch through the API" merge-path-unlisted \
+  'printf "%s\n" "#!/bin/sh" "gh api -X PATCH repos/o/r/git/re""fs/heads/main -f sha=x" >change/quick.sh'
+paths_case "a workflow is given the permission to write contents" merge-path-unlisted \
+  'sed "s|^permissions: {contents: read}$|permissions: {contents: wri""te}|" .github/workflows/gate.yml >x && mv x .github/workflows/gate.yml && grep -q "contents: wri""te" .github/workflows/gate.yml'
+paths_case "a new workflow may write everything" merge-path-unlisted \
+  'printf "%s\n" "name: x" "on: push" "permissions: write-a""ll" "jobs: {}" >.github/workflows/x.yml'
+paths_case "a merge in a comment is not a merge" none \
+  'printf "%s\n" "#!/bin/sh" "# gh pr mer""ge was here once" >change/quick.sh'
+paths_case "the row for change/settle.sh is taken out" merge-path-unlisted \
+  'grep -v "^change/settle.sh$(printf "\t")" change/merge-paths.tsv >x && mv x change/merge-paths.tsv'
+paths_case "the table lists a merge that is gone" merge-path-stale \
+  'grep -v "gh pr mer""ge" change/release.sh >x && mv x change/release.sh'
+paths_case "change/land.sh no longer asks for the approval" merge-path-not-behind-approval \
+  'sed "s|approved=\$(./change/approve.sh approve |approved=\$(echo second-identity 1 # |" change/land.sh >x && mv x change/land.sh && ! grep -v "^ *#" change/land.sh | grep -q "change/approve.sh approve "'
+paths_case "change/settle.sh is marked as behind the approval, and is not" merge-path-not-behind-approval \
+  'awk -F"\t" -v OFS="\t" "\$1 == \"change/settle.sh\" { \$3 = \"yes\" } { print }" change/merge-paths.tsv >x && mv x change/merge-paths.tsv'
+paths_case "a row marked no gives no reason" merge-path-unexplained \
+  'awk -F"\t" -v OFS="\t" "\$1 == \"change/release.sh\" { \$5 = \"\" } { print }" change/merge-paths.tsv >x && mv x change/merge-paths.tsv'
+paths_case "a row is marked maybe" merge-path-table \
+  'awk -F"\t" -v OFS="\t" "\$1 == \"change/release.sh\" { \$3 = \"maybe\" } { print }" change/merge-paths.tsv >x && mv x change/merge-paths.tsv'
+paths_case "the table is gone" merge-path-table 'rm change/merge-paths.tsv'
+
 if [ "$SELFTEST" = 1 ]; then
   if [ "$fails" = "$n" ]; then
     echo "  land-test: asked for another outcome on all $n rows, and all $n failed; the harness can fail"
