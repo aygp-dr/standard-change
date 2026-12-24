@@ -1,0 +1,9 @@
+Timeline
+- 2026-12-24: change/settle.sh and change/release.sh each had a merge of their own and asked nobody. change/merge-approved.sh written; both call it.
+- 2026-12-24: an independent read-only review of this commit and the next found no merge without the approval, and found what a refusal left behind: release:completed on an unmerged change, what was stacked already pointed at main, and change/driver.sh aborting a change production was serving. Fixed in f4452c1. Its findings are a comment on pull request #169.
+
+Reproduction
+- sh gates/land-test.sh at 977c146 (this commit plus a docs commit) -> land-test: 271/271 cases, 0 failure(s)
+- sh gates/land-test.sh --selftest -> asked for another outcome on all 271 rows, and all 271 failed
+- Eight single-line mutations on a clean git archive of 977c146, full suite each: 8 caught.
+- Not run: change/settle.sh's new lines (no harness then), change/release.sh past its refusal.
