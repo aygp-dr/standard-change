@@ -33,6 +33,11 @@ commits has one pull request behind it; one touches `apps/` (#164). Of the
 changes open today, none has carried `staging:passed` since 2026-09-13, so
 `main-moved` had nothing to withdraw.
 
+The tenth landing, ADR 0008's own (#167, `0fa98ca`, 2026-12-24 21:53Z), was
+merged by the second identity, and both workflows ran for it in their
+earlier form. A run in the earlier form does not carry the commit in its
+name, so it is not a record in the sense decided below.
+
 Two further things were wrong inside the audit itself:
 
 - A read that failed was counted as "no pull request" or "no files touched"
@@ -61,8 +66,9 @@ workflows' runs for the merge commit, and says what it found.**
    came and went between two audits; see "What this does not establish".
    Before the first audit in this form there is no last one: it starts at
    an anchor kept in `change/audited.sh`, `189ef0a`, the last commit the
-   audit ran for in its earlier form. The first run therefore covers the
-   nine commits above, with nothing started by hand.
+   audit ran for in its earlier form before the gap. The first run
+   therefore covers the nine commits above and the landing after them,
+   with nothing started by hand.
 3. **History rewritten since the last audit is a force push, however it is
    learned of**: the push says it was forced; or the commit the last audit
    names has diverged from the one audited now; or it is ahead of it and no
@@ -286,7 +292,14 @@ And for `change/trunk-audit.sh` itself:
 - `change/trunk-audit.sh` and `change/audited.sh check` in their first
   form were run read-only against this repository (the dry audit above;
   `check` answered "not on record" for `main`'s head, exit 5).
-- Not run: either workflow in its new form on GitHub; `change/audited.sh
-  last` against the real list of runs; a start of either workflow by
-  `land.yml`; the wait for a started run; that the forge answers 404, and
-  `gh` says so in those words, for a commit it no longer knows.
+- In this form, read-only against this repository, 2026-12-24, with `main`
+  at `0fa98ca`: `change/audited.sh last trunk-audit` answered
+  `189ef0a49da8e50bb34a6cdbd12961347c8dec6b anchor`;
+  `TRUNK_AUDIT_DRY=1 change/trunk-audit.sh` to `0fa98ca` printed
+  `audited 10 commit(s), 189ef0a..0fa98ca: 0 finding(s)`; `check` answered
+  "not on record", exit 5, for both workflows at `0fa98ca`, whose runs in
+  the earlier form had succeeded.
+  A comparison with a commit the forge does not know answered
+  `gh: Not Found (HTTP 404)`, the words both scripts look for.
+- Not run: either workflow in its new form on GitHub; a start of either
+  workflow by `land.yml`; the wait for a started run.
