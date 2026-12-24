@@ -1,0 +1,7 @@
+Timeline
+- 2026-12-24: the line in change/audited.sh that says a record is missing printed the forge's words with echo, and echo in sh may rewrite backslash sequences. It is printf '%s\n' now.
+
+Reproduction
+- sh gates/land-test.sh -> land-test: 304/304 cases, 0 failure(s)
+- sh gates/land-test.sh --selftest -> asked for another outcome on all 304 rows, and all 304 failed
+- Seventeen single-line mutations of change/audited.sh, trunk-audit.sh and land.sh, each on a clean git archive of this commit, full suite each: 17 caught, 0 survived. Eight are held by one case each. The table is a comment on pull request #168.
