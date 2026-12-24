@@ -1,0 +1,11 @@
+Timeline
+- 2026-12-24: rework after the review of 6fc3602. settle.sh and release.sh ask before they write; driver.sh asks before the lock and does not abort on settlement's 5 or 6; the merge-path gate is widened and change/state.sh's contents backend listed; the recorded forge holds a merge to the commit named.
+- A harness for settle.sh and for driver.sh up to its first write: stand-ins for curl and git under gates/fixtures/host.
+- Failed on the way: a new case placed before the recovery case took over the fixture that case reads (37/38, then moved); a refused deployment record ended settlement after the merge under set -e, where its own comment expects a warning (now the warning).
+- Two mutations survived and showed two merge-path cases that passed for the wrong reason. Fixed in f0abc8d.
+
+Reproduction
+- sh gates/land-test.sh at b1295a6 (this commit plus a docs commit) -> land-test: 319/319 cases, 0 failure(s)
+- sh gates/land-test.sh --selftest -> asked for another outcome on all 319 rows, and all 319 failed
+- Thirty-three single-line mutations on a clean git archive of b1295a6: 31 caught, 2 survived. The table is a comment on pull request #169.
+- Not run: change/driver.sh past the lock; change/scheduler.sh's changed branch; change/release.sh past its merge.
