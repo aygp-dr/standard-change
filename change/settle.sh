@@ -203,8 +203,25 @@ $(printf '%s\n' "$stacked" | sed 's/^/- /')" >/dev/null 2>&1 || true
     echo "  Recover: do what the lines above ask, then re-settle." >&2
     exit 8
   fi
-  if gh pr merge "$pr" --repo "$R" --squash --delete-branch >/dev/null 2>&1; then
-    ok "merged, branch deleted"
+  # THE MERGE IS change/merge-approved.sh's: the commit that was settled, and
+  # only if the second identity's approval of it stands (ADR 0008). This
+  # script had its own merge and asked nobody. Under change/driver.sh the
+  # approval was made a step earlier; under release:end it must already be
+  # on record from the landing, and if it is not, settlement stops here.
+  mrc=0
+  merged_as=$(./change/merge-approved.sh "$pr" "$head" 2>&1) || mrc=$?
+  if [ "$mrc" = 0 ]; then
+    ok "merged, branch deleted ($(printf '%s\n' "$merged_as" | tail -1 | sed 's/^merged [^:]*: //'))"
+  elif [ "$mrc" = 5 ] || [ "$mrc" = 1 ]; then
+    echo >&2
+    echo "REFUSED: the second identity's approval of $short is not on record. Settlement STOPS here." >&2
+    printf '%s\n' "$merged_as" | tail -1 | sed 's/^/  /' >&2
+    echo "  Nothing below this line has run: no merge, no PIR, no window redline, no" >&2
+    echo "  label clearing. The change is deployed and NOT merged." >&2
+    echo "  Recover: the second identity approves this commit" >&2
+    echo "    ./change/approve.sh approve $pr $head \"<what it is approving, and why>\"" >&2
+    echo "  then re-settle." >&2
+    exit 8
   else
     echo >&2
     echo "REFUSED: the merge failed. Settlement STOPS here." >&2

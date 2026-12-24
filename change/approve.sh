@@ -1,6 +1,8 @@
 #!/bin/sh
 # approve.sh check <pr>                  can the second identity approve this change? Writes nothing.
 # approve.sh approve <pr> <head> <body>  approve THAT commit, then read the approval back.
+# approve.sh standing <pr> <head>        does its approval of THAT commit stand? Writes nothing,
+#                                        and needs no credential but the caller's own.
 #
 # THE APPROVAL IS A CONTROL, AND A CONTROL THAT DID NOT OPERATE REFUSES THE
 # LANDING (ADR 0008). Before this, a landing with no token for the second
@@ -32,7 +34,12 @@
 #                   record is. A call that failed and whose approval is on
 #                   record all the same has operated.
 #
-# Out: `check` prints the login; `approve` prints "<login> <review id>".
+# `standing` is for a merge made somewhere the second identity's token is not
+# (change/merge-approved.sh): it reads the same record by the same rule, and
+# answers 5 when no approval of that commit stands.
+#
+# Out: `check` prints the login; `approve` and `standing` print
+# "<login> <review id>".
 #
 # Exit: 0 the control operated (check: it can);
 #       5 it did not, or cannot: one line on stderr beginning
@@ -43,7 +50,7 @@
 #       2 usage.
 set -eu
 usage() {
-  echo "usage: approve.sh check <pr> | approve <pr> <head> <body>" >&2
+  echo "usage: approve.sh check <pr> | approve <pr> <head> <body> | standing <pr> <head>" >&2
   exit 2
 }
 MODE="${1:-}"
@@ -55,6 +62,11 @@ case "$MODE" in
     [ "$#" = 4 ] || usage
     HEAD="$3"
     BODY="$4"
+    printf '%s' "$HEAD" | grep -Eq '^[0-9a-f]{40}$' || usage
+    ;;
+  standing)
+    [ "$#" = 3 ] || usage
+    HEAD="$3"
     printf '%s' "$HEAD" | grep -Eq '^[0-9a-f]{40}$' || usage
     ;;
   *) usage ;;
@@ -69,6 +81,45 @@ idle() {
   exit 5
 }
 first_line() { grep -v -e '^hint:' -e '^  ' | head -1; }
+
+# The reviews of the change, as the caller may read them. A read that fails
+# is tried again: "could not ask" is never "it is not there".
+read_reviews() {
+  k=0
+  while :; do
+    k=$((k + 1))
+    if listed=$(gh api "repos/$R/pulls/$PR/reviews?per_page=100" --paginate --jq '.[]' 2>/dev/null) &&
+      reviews=$(printf '%s\n' "$listed" | jq -s -c . 2>/dev/null); then
+      return 0
+    fi
+    [ "$k" -lt "$TRIES" ] || return 1
+    sleep "$NAP"
+  done
+}
+unconfirmed() {
+  echo "could not read the reviews of #$PR from the forge, $TRIES times: $1" >&2
+  exit 1
+}
+# standing: the id of the second identity's approval of THIS commit, if that
+# is where it stands. Its last review that decides anything must be an
+# approval, and of this commit: one it has since dismissed or followed with
+# a request for changes does not stand, and neither does one of an earlier
+# commit.
+standing() {
+  printf '%s' "$reviews" | jq -r --arg l "$LOGIN" --arg c "$HEAD" '
+    [.[] | select(.user.login == $l)
+         | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")]
+    | last // {} | select(.state == "APPROVED" and .commit_id == $c) | .id'
+}
+
+if [ "$MODE" = standing ]; then
+  short=$(printf '%s' "$HEAD" | cut -c1-7)
+  read_reviews || unconfirmed "whether an approval of $short stands is not known"
+  id=$(standing)
+  [ -n "$id" ] || idle "no approval of $short by $LOGIN stands on #$PR"
+  echo "$LOGIN $id"
+  exit 0
+fi
 
 # The credential is read into a shell variable and handed to the two calls
 # that are the second identity's. It is never exported: gh prefers GH_TOKEN
@@ -104,36 +155,6 @@ said=$(mktemp) || idle "no file could be made to keep the forge's words in; noth
 trap 'rm -f "$said" 2>/dev/null' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
-
-# The reviews of the change, as the caller may read them. A read that fails
-# is tried again: "could not ask" is never "it is not there".
-read_reviews() {
-  k=0
-  while :; do
-    k=$((k + 1))
-    if listed=$(gh api "repos/$R/pulls/$PR/reviews?per_page=100" --paginate --jq '.[]' 2>/dev/null) &&
-      reviews=$(printf '%s\n' "$listed" | jq -s -c . 2>/dev/null); then
-      return 0
-    fi
-    [ "$k" -lt "$TRIES" ] || return 1
-    sleep "$NAP"
-  done
-}
-unconfirmed() {
-  echo "could not read the reviews of #$PR from the forge, $TRIES times: $1" >&2
-  exit 1
-}
-# standing: the id of the second identity's approval of THIS commit, if that
-# is where it stands. Its last review that decides anything must be an
-# approval, and of this commit: one it has since dismissed or followed with
-# a request for changes does not stand, and neither does one of an earlier
-# commit.
-standing() {
-  printf '%s' "$reviews" | jq -r --arg l "$LOGIN" --arg c "$HEAD" '
-    [.[] | select(.user.login == $l)
-         | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED")]
-    | last // {} | select(.state == "APPROVED" and .commit_id == $c) | .id'
-}
 
 # Asked first. An approval that already stands is not posted again: a second
 # attempt at a landing, or a scheduler asking every twenty seconds, finds

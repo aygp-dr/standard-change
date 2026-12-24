@@ -90,6 +90,13 @@ case "${1:-}" in
       # stderr, and N stays where it was. Otherwise N leaves its old base's
       # list, as on the forge.
       edit|comment|merge|review)
+               # A fixture with a file named merge-refused: the forge refuses
+               # the merge, and the line ends in "refused".
+               if [ "$2" = merge ] && [ -f "$FIX/merge-refused" ]; then
+                 printf '%s [as:%s] refused\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}"
+                 printf 'GraphQL: Pull Request is not mergeable\nhint: the stub adds a second line, as gh does\n' >&2
+                 exit 1
+               fi
                case "$2 $*" in
                  "edit "*" --base "*)
                    why=''

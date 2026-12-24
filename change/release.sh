@@ -1,7 +1,15 @@
 #!/bin/sh
 # release.sh <pr> -- merge (if auto-merge enabled) and free the queue.
+#
+# Exit: 8 merge refused (main moved under the change, or the forge refused
+#       the merge); 5 the second identity's approval of the head is not on
+#       record; 1 what is stacked on the change could not be made ready, or
+#       the reviews could not be read.
 set -eu
 pr="$1"; repo="${GH_REPO:-$GITHUB_REPOSITORY}"
+# The commit this is about, read once: guard 4b is asked of it and the merge
+# is of it (change/merge-approved.sh), or of nothing.
+head=$(gh pr view "$pr" --repo "$repo" --json headRefOid -q .headRefOid)
 
 # Guard 4b, at the MERGE. Not redundant with the activation check: with more
 # than one deployment in flight, two changes can both pass guard 4b (trunk has
@@ -55,7 +63,17 @@ $(printf '%s\n' "$stacked" | sed 's/^/- /')" >/dev/null 2>&1 ||
         echo "could not comment on #$pr; what was moved is in the lines above" >&2
     fi
   fi
-  gh pr merge "$pr" --repo "$repo" --squash --delete-branch
+  # THE MERGE IS change/merge-approved.sh's: that commit, and only if the
+  # second identity's approval of it stands (ADR 0008). This script had its
+  # own merge and asked nobody. Nothing here makes the approval: this runs
+  # with a workflow's own token, which is not a reviewer.
+  mrc=0
+  ./change/merge-approved.sh "$pr" "$head" || mrc=$?
+  if [ "$mrc" != 0 ]; then
+    [ "$mrc" = 8 ] || gh pr comment "$pr" --repo "$repo" --body \
+      "Merge refused: the second identity's approval of \`$(printf '%s' "$head" | cut -c1-7)\` is not on record, so nothing was merged. Production is deployed and this change is not on \`main\`. The berth is held. The second identity approves this commit, then the label that started this is said again." >/dev/null 2>&1 || true
+    exit "$mrc"
+  fi
 else
   gh pr comment "$pr" --repo "$repo" --body "Production healthy. Ready to merge; the staging queue frees on merge."
 fi
