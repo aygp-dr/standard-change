@@ -1,0 +1,9 @@
+Timeline
+- 2026-12-24: a second independent read of e0c4091/86ea3bb found: an audit asked for a commit behind the last audited one was reported as a force push and became the latest record, leaving main's head reading unaudited; findings were written before the run knew it could finish; a commit too large to list, or a last-audited commit that could not be compared, failed every later audit.
+- "Audited" was re-decided by ancestry (ADR 0009, rules 3 and 6). The recorded forge was made less obliging: a started run is listed one reading late, runs must be asked for by branch, an undeclared input is refused, main moves only after the gates are read, a pair of commits may be unknown (404) or unreadable.
+- What failed on the way: a bulk edit of the case table deleted 18 landing rows and the suite still passed, 345/345; found by shellcheck reporting a variable no row used any more; restored from HEAD. `$(case ... esac)` inside a quoted `$( )` is misparsed by bash 3.2; the value is computed first.
+
+Reproduction
+- the audit script's cases -> 58/58
+- sh gates/land-test.sh -> land-test: 363/363 cases, 0 failure(s)
+- gates/shellcheck.sh -> 6 finding(s), the same six as on main, none in these files
