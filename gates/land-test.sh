@@ -1582,13 +1582,13 @@ paths_case "a merge in a file named .txt" merge-path-unlisted \
   'printf "%s\n" "gh pr mer""ge 5 --squash" >change/quick.txt'
 # shellcheck disable=SC2016
 paths_case "change/land.sh gains a second merge, over the forge's rules" merge-path-loose \
-  'printf "%s\n" "gh pr mer""ge \"\$PR\" --squash --adm""in" >>change/land.sh'
+  'printf "%s\n" "gh pr mer""ge \"\$PR\" --squash --match-head-commit \"\$HEAD\" --adm""in" >>change/land.sh'
 # shellcheck disable=SC2016
 paths_case "change/merge-approved.sh merges without naming the commit" merge-path-loose \
   'sed "s| --match-head-commit \"\$HEAD\"||" change/merge-approved.sh >x && mv x change/merge-approved.sh && ! grep -v "^ *#" change/merge-approved.sh | grep -q "pr mer""ge.*--match-head-commit"'
 # shellcheck disable=SC2016
 paths_case "change/merge-approved.sh only prints the question" merge-path-not-behind-approval \
-  'sed "s|stands=\$(./change/approve.sh standing |echo ./change/approve.sh standing; stands=\$(echo second-identity 1 # |" change/merge-approved.sh >x && mv x change/merge-approved.sh && grep -q "^echo ./change/approve.sh standing" change/merge-approved.sh'
+  'sed "s|stands=\$(./change/approve.sh standing |echo ./change/approve.sh standing 42; stands=\$(echo second-identity 1 # |" change/merge-approved.sh >x && mv x change/merge-approved.sh && grep -q "^echo ./change/approve.sh standing 42" change/merge-approved.sh'
 paths_case "land.yml runs a script the table marks as not behind the approval" merge-path-not-behind-approval \
   'printf "%s\n" "      - run: ./change/state.sh" >>.github/workflows/land.yml'
 paths_case "a merge in a comment is not a merge" none \
