@@ -329,7 +329,9 @@ case "${1:-}" in
                # A file is a name, or {filename, previous_filename} for one
                # that moved; `by` is the login of whoever made the commit.
                jq --arg c "$c" '{author: {login: (.[$c].by // "a-pusher")},
-                                 files: [.[$c].files[] | if type == "string" then {filename: .} else . end]}' "$FIX/commits.json" \
+                                 files: (.[$c].files | if type == "array"
+                                                       then map(if type == "string" then {filename: .} else . end)
+                                                       else . end)}' "$FIX/commits.json" \
                  | jq -r "$filter" ;;
       # A fixture without reviews.json is a fixture that cannot ANSWER, which is
       # a different fact from "there are no reviews" -- exit 1 so the guard takes
