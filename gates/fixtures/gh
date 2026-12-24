@@ -9,6 +9,8 @@
 # stub.
 set -eu
 FIX="${FIXTURE:?gh stub: FIXTURE is not set}"
+# The commit a merge made through this stub produces.
+MERGED=3333333333333333333333333333333333333333
 
 # gh spells the same thing -q for `pr view` and --jq for `api`.
 filter='.'
@@ -125,7 +127,48 @@ case "${1:-}" in
     # dispatch-refused makes it fail, as the forge does for a workflow it
     # cannot find on the default branch.
     printf '%s [as:%s]\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}"
-    if [ -f "$FIX/dispatch-refused" ]; then echo "gh stub: HTTP 404" >&2; exit 1; fi ;;
+    if [ -f "$FIX/dispatch-refused" ]; then echo "gh stub: HTTP 404" >&2; exit 1; fi
+    # trunk-audit.yml and main-moved.yml, started for a commit (-f after=C):
+    # the forge then has a run of that workflow on main named "<workflow> C",
+    # started by workflow_dispatch by whoever the token is, and the next read
+    # of the workflow's runs shows it. A fixture's file `dispatched` says how
+    # that run ends: success (if there is no such file), failure, running
+    # (it never finishes) or never (it never appears).
+    case "${3:-}" in
+      trunk-audit.yml|main-moved.yml)
+        w="${3%.yml}"; after=''; prev=''
+        for a in "$@"; do
+          case "$prev:$a" in -f:after=*) after="${a#after=}" ;; esac
+          prev="$a"
+        done
+        how=success
+        if [ -f "$FIX/dispatched" ]; then how=$(cat "$FIX/dispatched"); fi
+        : >> "$FIX/runs-made-$w"
+        k=$(($(wc -l < "$FIX/runs-made-$w") + 1))
+        who=$(jq -r --arg t "${GH_TOKEN:-}" '.[$t].login // "nobody"' "$FIX/tokens.json" 2>/dev/null || echo nobody)
+        case "$how" in
+          never) ;;
+          running) jq -c -n --arg w "$w" --arg c "$after" --arg who "$who" --argjson k "$k" \
+                     '{display_title: "\($w) \($c)", event: "workflow_dispatch", head_branch: "main",
+                       path: ".github/workflows/\($w).yml", status: "in_progress", conclusion: null,
+                       triggering_actor: {login: $who}, created_at: "2026-12-01T11:0\($k):00Z",
+                       html_url: "started-\($w)-\($k)"}' >> "$FIX/runs-made-$w" ;;
+          *)       jq -c -n --arg w "$w" --arg c "$after" --arg who "$who" --argjson k "$k" --arg how "$how" \
+                     '{display_title: "\($w) \($c)", event: "workflow_dispatch", head_branch: "main",
+                       path: ".github/workflows/\($w).yml", status: "completed", conclusion: $how,
+                       triggering_actor: {login: $who}, created_at: "2026-12-01T11:0\($k):00Z",
+                       html_url: "started-\($w)-\($k)"}' >> "$FIX/runs-made-$w" ;;
+        esac ;;
+    esac ;;
+  issue)
+    # `gh issue comment N --body B`: a finding written to the estate issue.
+    # Recorded like a write; a fixture with a file named issue-refused
+    # refuses it.
+    case "${2:-}" in
+      comment) if [ -f "$FIX/issue-refused" ]; then echo "gh stub: HTTP 403" >&2; exit 1; fi
+               printf '%s [as:%s]\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}" ;;
+      *)       echo "gh stub: unhandled 'issue $2'" >&2; exit 1 ;;
+    esac ;;
   api)
     case "${2:-}" in
       # WHOSE A CREDENTIAL IS. tokens.json maps a token to {login, type}; a
@@ -158,7 +201,46 @@ case "${1:-}" in
                b=$(printf '%s' "${2#repos/*/*/branches/}" | sed 's/?.*//; s/#.*//; s/%2F/\//g; s/%23/#/g')
                repo | jq --arg b "$b" '{name: $b, protected: (((.protected // []) | index($b)) != null)}' \
                  | jq -r "$filter" ;;
+      # THE RUNS OF trunk-audit.yml AND main-moved.yml ON MAIN. audit-runs.json
+      # and moved-runs.json are what the forge already has (none if there is
+      # no such file). To them are added the runs started through this stub
+      # (see `workflow`), and, once the change is merged, the run a push to
+      # main starts for the merge commit, for each workflow named in the
+      # fixture's file push-starts. A file runs-unreadable-<workflow> refuses
+      # the read.
+      */actions/workflows/trunk-audit.yml/runs*|*/actions/workflows/main-moved.yml/runs*)
+               w=${2#*/actions/workflows/}; w=${w%%.yml*}
+               if [ -f "$FIX/runs-unreadable-$w" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
+               had="$FIX/audit-runs.json"
+               [ "$w" = trunk-audit ] || had="$FIX/moved-runs.json"
+               [ -f "$had" ] || had=/dev/null
+               made="$FIX/runs-made-$w"
+               [ -f "$made" ] || made=/dev/null
+               pushed='[]'
+               if grep -q '^pr merge ' "${GUARD4_WRITES:-/dev/null}" 2>/dev/null &&
+                  grep -qw "$w" "$FIX/push-starts" 2>/dev/null; then
+                 pushed=$(jq -c -n --arg w "$w" --arg c "$MERGED" \
+                   '[{display_title: "\($w) \($c)", event: "push", head_sha: $c, head_branch: "main",
+                      path: ".github/workflows/\($w).yml", status: "completed", conclusion: "success",
+                      triggering_actor: {login: "second-identity"}, created_at: "2026-12-01T10:30:00Z",
+                      html_url: "pushed-\($w)"}]')
+               fi
+               { if [ "$had" = /dev/null ]; then echo '[]'; else cat "$had"; fi; echo "$pushed"; jq -s '.' "$made"; } \
+                 | jq -s '{workflow_runs: (.[0] + .[1] + .[2])}' | jq -r "$filter" ;;
       */actions/workflows/*/runs*) answer land-runs ;;
+      # main's head, from main.json ({sha}); main-unreadable refuses the read.
+      repos/*/*/commits/main)
+               if [ -f "$FIX/main-unreadable" ] || [ ! -f "$FIX/main.json" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
+               jq -r "$filter" "$FIX/main.json" ;;
+      # WHAT change/trunk-audit.sh READS. compare.json maps "base...head" to
+      # what the forge says of the two ({status, total_commits, commits});
+      # commits.json maps a commit to {pulls: [...], files: [...]}. A pair or
+      # a commit that is not there cannot be read, as on the forge.
+      repos/*/*/compare/*)
+               pair=${2#repos/*/*/compare/}; pair=${pair%%\?*}
+               [ -f "$FIX/compare.json" ] && jq -e --arg p "$pair" 'has($p)' "$FIX/compare.json" >/dev/null || {
+                 echo "gh stub: HTTP 404" >&2; exit 1; }
+               jq --arg p "$pair" '.[$p]' "$FIX/compare.json" | jq -r "$filter" ;;
       */actions/runs/*/jobs*) answer jobs ;;
       */actions/runs/*)       jq -r "$filter" "$FIX/run.json" ;;
       */issues/*/events*)     answer events ;;
@@ -173,6 +255,16 @@ case "${1:-}" in
       # No statuses.json: nothing was reported from a host. An empty list, not
       # a refusal, which is what the forge answers for a commit with none.
       */statuses*)  if [ -f "$FIX/statuses.json" ]; then jq -r "$filter" "$FIX/statuses.json"; fi ;;
+      repos/*/*/commits/*/pulls)
+               c=${2#repos/*/*/commits/}; c=${c%/pulls}
+               [ -f "$FIX/commits.json" ] && jq -e --arg c "$c" 'has($c) and (.[$c] | has("pulls"))' "$FIX/commits.json" >/dev/null || {
+                 echo "gh stub: HTTP 502" >&2; exit 1; }
+               jq --arg c "$c" '.[$c].pulls' "$FIX/commits.json" | jq -r "$filter" ;;
+      repos/*/*/commits/*)
+               c=${2#repos/*/*/commits/}
+               [ -f "$FIX/commits.json" ] && jq -e --arg c "$c" 'has($c) and (.[$c] | has("files"))' "$FIX/commits.json" >/dev/null || {
+                 echo "gh stub: HTTP 502" >&2; exit 1; }
+               jq --arg c "$c" '{files: [.[$c].files[] | {filename: .}]}' "$FIX/commits.json" | jq -r "$filter" ;;
       # A fixture without reviews.json is a fixture that cannot ANSWER, which is
       # a different fact from "there are no reviews" -- exit 1 so the guard takes
       # its unreachable branch, exactly as it would against a real forge that
@@ -245,11 +337,17 @@ case "${1:-}" in
                       jq -r "$filter" "$FIX/comments.json"
                     fi ;;
       # The pull request, as REST gives it: its author, from pr.json's
-      # author.login (an-author if the fixture names none). Not one of the
-      # reads `pr view` counts.
+      # author.login (an-author if the fixture names none), and, once it is
+      # merged through this stub, its merge commit. Not one of the reads
+      # `pr view` counts. merge-unreadable refuses the read after the merge.
       repos/*/*/pulls/*)
                     if [ -f "$FIX/author-unreadable" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
-                    jq '{user: {login: (.author.login // "an-author")}, head: {sha: .headRefOid}}' "$FIX/pr.json" \
+                    if [ -f "$FIX/merge-unreadable" ] && grep -q '^pr merge ' "${GUARD4_WRITES:-/dev/null}" 2>/dev/null; then
+                      echo "gh stub: HTTP 502" >&2; exit 1
+                    fi
+                    merged=null
+                    if grep -q '^pr merge ' "${GUARD4_WRITES:-/dev/null}" 2>/dev/null; then merged="\"$MERGED\""; fi
+                    jq --argjson m "$merged" '{user: {login: (.author.login // "an-author")}, head: {sha: .headRefOid}, merge_commit_sha: $m}' "$FIX/pr.json" \
                       | jq -r "$filter" ;;
       repos/*/*/*)  echo "gh stub: unhandled api path '$2'" >&2; exit 1 ;;
       repos/*/*)    asked default

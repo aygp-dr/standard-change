@@ -1,53 +1,53 @@
 name: trunk-audit
+# WHAT REACHED MAIN, AUDITED, AND THE AUDIT IS ON RECORD (ADR 0009).
+#
+# Started by a push to main. A merge made with a workflow's own token is a
+# push that starts no workflow, so this can also be started by hand or by a
+# landing, for two commits of main that the caller names. Nothing the caller
+# names is believed: change/trunk-audit.sh refuses a commit that is not on
+# main, and reads the range between the two from the forge.
+#
+# The run's name carries the commit it audited. change/audited.sh looks for
+# a successful run of this file, on main, with that name, and change/land.sh
+# refuses a landing when main's head has none.
+run-name: "trunk-audit ${{ inputs.after || github.sha }}"
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      before:
+        description: "the last commit of main that was audited, all 40 characters"
+        required: true
+      after:
+        description: "the commit of main to audit up to, all 40 characters"
+        required: true
 permissions: {contents: read}
 jobs:
   audit:
     runs-on: ubuntu-latest
     # issues: write is the comment on the estate issue.
     permissions: {contents: read, issues: write}
-    env: {GH_TOKEN: "${{ github.token }}"}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BEFORE: ${{ inputs.before || github.event.before }}
+      AFTER: ${{ inputs.after || github.event.after }}
+      FORCED: ${{ github.event.forced || 'false' }}
     steps:
-      - name: a force push overwrote history
-        if: github.event.forced
-        env: {BEFORE: "${{ github.event.before }}", AFTER: "${{ github.event.after }}"}
-        run: |
-          gh issue comment 1 --body "FORCE PUSH to main at $(date -u +%FT%TZ) by $GITHUB_ACTOR: before=$BEFORE after=$AFTER. A ruleset would have blocked this; on this plan it can only be recorded, and the overwritten objects may already be unreachable."
-          echo "::error::force push to main detected"
+      # main's script, whatever ref this was started on. No credential is
+      # left in the checkout: nothing here fetches or pushes with git.
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with: {ref: main, persist-credentials: false}
       # DIRECT PUSH TO MAIN IS NOT THE DEFECT. The original rule commented on
       # issue #1 for EVERY commit with no pull request, on the grounds that
       # "every change is supposed to be a PR". That is not how this repo works
       # -- 182 commits reached main on 2026-09-13 and the working practice is to
       # fix control-plane code directly and use PRs to validate the deployment
-      # path. The rule would have produced 182 comments on the estate holder,
-      # burying the one thing that issue exists to carry.
-      #
-      # A warning that fires on the normal case trains its reader to ignore it,
-      # which is the same defect as preflight claiming a 5-app blast radius for a
-      # 1-app change.
-      #
-      # What is actually worth flagging is a direct push that skips the
-      # DEPLOYMENT path -- a commit touching apps/**, the deployable entity,
-      # with no pull request behind it. That is a change reaching the artifact
-      # without a window, a berth, or an observation. Everything else --
-      # gates/, change/, docs/, the dashboard -- is control-plane and is
-      # expected to land directly.
-      - name: a deployable change arrived without a pull request
-        if: "!github.event.forced"
-        env:
-          COMMIT_IDS: ${{ toJson(github.event.commits.*.id) }}
-        run: |
-          for sha in $(printf '%s' "$COMMIT_IDS" | jq -r '.[]?'); do
-            n=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" \
-                  -H "Accept: application/vnd.github.groot-preview+json" --jq 'length' 2>/dev/null || echo 0)
-            [ "$n" -gt 0 ] && continue
-            # Only apps/** -- the deployable entity. A control-plane commit
-            # landing directly is the expected case, not an incident.
-            touched=$(gh api "repos/$GITHUB_REPOSITORY/commits/$sha" \
-                        --jq '[.files[].filename|select(startswith("apps/"))]|length' 2>/dev/null || echo 0)
-            [ "$touched" -gt 0 ] || continue
-            gh issue comment 1 --body "DIRECT PUSH of a DEPLOYABLE change: \`$sha\` by $GITHUB_ACTOR touches $touched file(s) under \`apps/\` with no pull request behind it. That is an artifact change reaching \`main\` without a window, a berth, or an observation."
-            echo "::warning::$sha changed apps/ and reached main without a PR"
-          done
+      # path. A warning that fires on the normal case trains its reader to
+      # ignore it. What is worth flagging is a force push, and a commit
+      # touching apps/** -- the deployable entity -- with no pull request
+      # behind it: a change reaching the artifact without a window, a berth,
+      # or an observation.
+      - name: audit what reached main (change/trunk-audit.sh)
+        run: ./change/trunk-audit.sh "$BEFORE" "$AFTER" "$FORCED"

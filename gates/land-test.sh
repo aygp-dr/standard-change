@@ -17,8 +17,9 @@
 # change is written in the table below as a jq program over
 #
 #   {pr, events, run, jobs, files, checks, collaborators, stacked, repo,
-#    tokens, reviews, comments,
-#    env: {ref, token, retarget, limit, rounds, approval, reviews, author}}
+#    tokens, reviews, comments, main, audits, moved,
+#    env: {ref, token, retarget, limit, rounds, approval, reviews, author,
+#          push, dispatched, dispatch, heal, audits, main, merge, expect}}
 #
 # so a case differs from the one that lands in exactly what its row says. A
 # refusal counts only if it gives the reason the row names: a case refused
@@ -84,6 +85,28 @@
 # A landing that exits 0 by any other road than "approved, then merged" is
 # reported as what was seen, and fails its case.
 #
+# WHAT IS ON MAIN HAS BEEN AUDITED, OR NOTHING LANDS (ADR 0009). `main` is
+# main's head; `audits` and `moved` are the runs of trunk-audit.yml and
+# main-moved.yml the forge already has, each written run(workflow; commit;
+# event; conclusion or "running"; who started it; hour). In the base main's
+# head has a successful audit, started by a push. env.push names the
+# workflows a push to main starts once the change is merged (both, in the
+# base); env.dispatched says how a run started through the stub ends
+# (success, failure, running, never); env.dispatch = "refused" refuses to
+# start one; env.heal is AUDIT_HEAL; env.audits, env.main and env.merge =
+# "unreadable" refuse those reads. EVERY case is held to env.expect, which
+# says what the landing may start:
+#
+#   ""            (the default) neither workflow is started by the landing
+#   pre           trunk-audit is started once for main's head, from the commit
+#                 the latest audit names, before anything is approved, and
+#                 the change is told
+#   pre-refused   the same, and the landing is then refused
+#   post          after the merge both are started for the merge commit, the
+#                 audit from main's head as it was, and the change is told
+#   post-moved    after the merge main-moved alone is started
+#   post-missing  it lands, and the change is told neither is on record
+#
 #   ./gates/land-test.sh             run the cases
 #   ./gates/land-test.sh --selftest  expect another outcome for every row,
 #                                    and require every row to FAIL: a harness
@@ -107,6 +130,13 @@ SELFTEST=0
 # reads of the approval's record.
 export APPROVER_LOGIN=second-identity
 export APPROVE_READ_SLEEP=0
+# main's head, the commit a merge through the stub makes, and an earlier
+# commit of main. No pause between two looks for a run, and few looks.
+MAIN=4444444444444444444444444444444444444444
+MERGED=3333333333333333333333333333333333333333
+EARLIER=5555555555555555555555555555555555555555
+export AUDIT_APPEAR_SLEEP=0 AUDIT_WAIT_SLEEP=0 AUDIT_APPEAR_TRIES=2 AUDIT_WAIT_TRIES=3
+BOT='github-actions[bot]'
 
 # verb ~ case ~ wanted ~ the reason it must give ~ the change (jq)
 cat >"$WORK/cases" <<TABLE
@@ -212,6 +242,38 @@ skip~touches an app, a person said labeler:skip, then a workflow did~refused~tou
 skip~touches an app, and no label says so~refused~touches the deployable estate~.files += [{filename: "apps/plp/src/server.js"}] | .pr.changedFiles = 3
 skip~touches an app, and a bot that may write said labeler:skip~refused~touches the deployable estate~.files += [{filename: "shared/oneui.js"}] | .pr.changedFiles = 3 | .pr.labels += [{name: "labeler:skip"}] | .collaborators["some-app[bot]"] = "write" | .events += [{event: "labeled", label: {name: "labeler:skip"}, actor: {login: "some-app[bot]", type: "Bot"}, created_at: "2026-12-01T09:59:00Z"}]
 skip~touches an app, and a reader said labeler:skip~refused~touches the deployable estate~.files += [{filename: "shared/oneui.js"}] | .pr.changedFiles = 3 | .pr.labels += [{name: "labeler:skip"}] | .events += [{event: "labeled", label: {name: "labeler:skip"}, actor: {login: "a-reader", type: "User"}, created_at: "2026-12-01T09:59:00Z"}]
+start~main's head has no audit, and an earlier one names a commit~landed~~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.expect = "pre"
+skip~main's head has no audit, and an earlier one names a commit~landed~~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.expect = "pre"
+start~main's head has no audit, with something stacked on the change~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.expect = "pre"
+start~main's head has no audit, and this landing may start none~refused~this landing starts none (AUDIT_HEAL=never)~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.heal = "never"
+skip~main's head has no audit, and this landing may start none~refused~gh workflow run trunk-audit.yml --repo o/r --ref main -f before=$EARLIER -f after=$MAIN~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.heal = "never"
+start~main's head has no audit, and no run of it is on record at all~refused~A person names the range~.audits = []
+start~main's head has no audit, and the earlier ones carry no commit in their names~refused~A person names the range~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08") | .display_title = "docs: a commit message"]
+start~main's head has no audit, and one cannot be started~refused~could not start trunk-audit on main for 4444444~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.dispatch = "refused" | .env.expect = "pre-refused"
+start~the audit started for main's head fails~refused~the run of trunk-audit for 4444444 failed~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.dispatched = "failure" | .env.expect = "pre-refused"
+start~the audit started for main's head never appears~refused~never appeared~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.dispatched = "never" | .env.expect = "pre-refused"
+skip~the audit started for main's head never finishes~refused~has not finished~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.dispatched = "running" | .env.expect = "pre-refused"
+start~the audit of main's head is still running~refused~has not finished~.audits = [run("trunk-audit"; "$MAIN"; "push"; "running"; "a-person"; "09")]
+start~the only audit of main's head failed, and one is started again~landed~~.audits = [run("trunk-audit"; "$MAIN"; "push"; "failure"; "a-person"; "09"), run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.expect = "pre"
+start~the only audit of main's head failed, and the one started again fails~refused~the run of trunk-audit for 4444444 failed~.audits = [run("trunk-audit"; "$MAIN"; "push"; "failure"; "a-person"; "09"), run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.dispatched = "failure" | .env.expect = "pre-refused"
+start~the last three audits were all started by a landing, and main's head has none~refused~does not start itself~.audits = [run("trunk-audit"; "$EARLIER"; "workflow_dispatch"; "success"; "$BOT"; "08"), run("trunk-audit"; "$OTHER"; "workflow_dispatch"; "success"; "$BOT"; "07"), run("trunk-audit"; "$HEAD"; "workflow_dispatch"; "failure"; "$BOT"; "06")]
+start~the last three were started by a landing, and the audit of main's head is one of them~landed~~.audits = [run("trunk-audit"; "$MAIN"; "workflow_dispatch"; "success"; "$BOT"; "08"), run("trunk-audit"; "$OTHER"; "workflow_dispatch"; "success"; "$BOT"; "07"), run("trunk-audit"; "$HEAD"; "workflow_dispatch"; "success"; "$BOT"; "06")]
+start~two of the last three were started by a landing and one by a person~landed~~.audits = [run("trunk-audit"; "$EARLIER"; "workflow_dispatch"; "success"; "$BOT"; "08"), run("trunk-audit"; "$OTHER"; "workflow_dispatch"; "success"; "a-person"; "07"), run("trunk-audit"; "$HEAD"; "workflow_dispatch"; "success"; "$BOT"; "06")] | .env.expect = "pre"
+start~two were started by a landing, and a third is still running~landed~~.audits = [run("trunk-audit"; "$EARLIER"; "workflow_dispatch"; "success"; "$BOT"; "08"), run("trunk-audit"; "$OTHER"; "workflow_dispatch"; "success"; "$BOT"; "07"), run("trunk-audit"; "$HEAD"; "workflow_dispatch"; "running"; "$BOT"; "09")] | .env.expect = "pre"
+start~the audits of main cannot be read~refused~could not read the runs of trunk-audit on main~.env.audits = "unreadable"
+start~main's head cannot be read~refused~could not read main's head~.env.main = "unreadable"
+start~the audit of main's head ran on another branch~refused~no successful run of trunk-audit for 4444444 on main~.audits[0].head_branch = "feat/thing" | .env.heal = "never"
+start~a run of another workflow carries the audit's name~refused~no successful run of trunk-audit for 4444444 on main~.audits[0].path = ".github/workflows/gate.yml" | .env.heal = "never"
+start~a run started by a push carries the name and is of another commit~refused~no successful run of trunk-audit for 4444444 on main~.audits[0].head_sha = "$OTHER" | .env.heal = "never"
+start~a run started by a pull request carries the name~refused~no successful run of trunk-audit for 4444444 on main~.audits[0].event = "pull_request" | .env.heal = "never"
+start~the audit of main's head was started by hand~landed~~.audits[0].event = "workflow_dispatch" | .audits[0].head_sha = "$OTHER"
+start~the push starts neither workflow for the merge~landed~~.env.push = "" | .env.expect = "post"
+skip~the push starts neither workflow for the merge~landed~~.env.push = "" | .env.expect = "post"
+start~the push starts the audit and not main-moved~landed~~.env.push = "trunk-audit" | .env.expect = "post-moved"
+start~the push starts neither, and this landing may start none~landed~~.env.push = "" | .env.heal = "never" | .env.expect = "post-missing"
+skip~the push starts neither, and neither can be started~landed~~.env.push = "" | .env.dispatch = "refused" | .env.expect = "post-missing"
+start~the push starts neither, and the ones started fail~landed~~.env.push = "" | .env.dispatched = "failure" | .env.expect = "post-missing"
+start~the merge commit cannot be read~landed~~.env.merge = "unreadable" | .env.expect = "post-missing"
 start~a pull request is stacked on it~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}]
 skip~a pull request is stacked on it~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}]
 start~two are stacked on it, and one on another branch~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}, {number: 44, baseRefName: "feat/thing"}, {number: 45, baseRefName: "feat/other", expect: "untouched"}]
@@ -271,19 +333,31 @@ build() {
     jobs="jobs-skip.json"
     files="files-skip.json"
   fi
-  jq -n --slurpfile pr "$BASE/pr.json" --slurpfile events "$BASE/events.json" \
+  jq -n --arg main "$MAIN" --slurpfile pr "$BASE/pr.json" --slurpfile events "$BASE/events.json" \
     --slurpfile run "$BASE/run.json" --slurpfile jobs "$BASE/$jobs" \
     --slurpfile files "$BASE/$files" --slurpfile checks "$BASE/check-runs.json" \
     --slurpfile collaborators "$BASE/collaborators.json" \
-    "{pr: \$pr[0], events: \$events[0], run: \$run[0], jobs: \$jobs[0], files: \$files[0],
+    "def run(\$w; \$c; \$event; \$how; \$who; \$at):
+       {display_title: \"\\(\$w) \\(\$c)\", event: \$event, head_sha: \$c, head_branch: \"main\",
+        path: \".github/workflows/\\(\$w).yml\",
+        status: (if \$how == \"running\" then \"in_progress\" else \"completed\" end),
+        conclusion: (if \$how == \"running\" then null else \$how end),
+        triggering_actor: {login: \$who}, created_at: \"2026-12-01T\\(\$at):00:00Z\",
+        html_url: \"\\(\$w)-\\(\$c[0:4])-\\(\$at)\"};
+     {pr: \$pr[0], events: \$events[0], run: \$run[0], jobs: \$jobs[0], files: \$files[0],
       checks: \$checks[0], collaborators: \$collaborators[0], stacked: [],
       repo: {default: \"main\", protected: [\"main\"], deletion: []},
       tokens: {\"second-token\": {login: \"second-identity\", type: \"User\"},
                \"workflow-token\": {login: \"github-actions[bot]\", type: \"Bot\"}},
       reviews: [], comments: [],
+      main: {sha: \$main},
+      audits: [run(\"trunk-audit\"; \$main; \"push\"; \"success\"; \"a-person\"; \"09\")],
+      moved: [],
       env: {ref: \"refs/heads/main\", token: \"second-token\", retarget: \"\", repo: \"\",
-            limit: \"\", rounds: \"\", approval: \"\", reviews: \"\", author: \"\"}} | ($3)" >"$1/all.json"
-  for pair in pr:pr events:events run:run jobs:jobs files:files checks:check-runs collaborators:collaborators stacked:stacked repo:repo tokens:tokens reviews:reviews comments:comments; do
+            limit: \"\", rounds: \"\", approval: \"\", reviews: \"\", author: \"\",
+            push: \"trunk-audit main-moved\", dispatched: \"\", dispatch: \"\", heal: \"once\",
+            audits: \"\", main: \"\", merge: \"\", expect: \"\"}} | ($3)" >"$1/all.json"
+  for pair in pr:pr events:events run:run jobs:jobs files:files checks:check-runs collaborators:collaborators stacked:stacked repo:repo tokens:tokens reviews:reviews comments:comments main:main audits:audit-runs moved:moved-runs; do
     jq ".${pair%%:*}" "$1/all.json" >"$1/${pair#*:}.json"
   done
   [ "$(jq -r .env.approval "$1/all.json")" = "" ] || jq -r .env.approval "$1/all.json" >"$1/approval"
@@ -291,6 +365,12 @@ build() {
   [ "$(jq -r .env.reviews "$1/all.json")" != unreadable ] || : >"$1/reviews-unreadable"
   : >"$1/comments-live"
   [ "$(jq -r .env.author "$1/all.json")" != unreadable ] || : >"$1/author-unreadable"
+  jq -r .env.push "$1/all.json" >"$1/push-starts"
+  [ "$(jq -r .env.dispatched "$1/all.json")" = "" ] || jq -r .env.dispatched "$1/all.json" >"$1/dispatched"
+  [ "$(jq -r .env.dispatch "$1/all.json")" != refused ] || : >"$1/dispatch-refused"
+  [ "$(jq -r .env.audits "$1/all.json")" != unreadable ] || : >"$1/runs-unreadable-trunk-audit"
+  [ "$(jq -r .env.main "$1/all.json")" != unreadable ] || : >"$1/main-unreadable"
+  [ "$(jq -r .env.merge "$1/all.json")" != unreadable ] || : >"$1/merge-unreadable"
   [ "$(jq -r .env.retarget "$1/all.json")" != unlisted ] || : >"$1/stacked-unreadable"
   for read in default branch rules; do
     case "$(jq -r .env.repo "$1/all.json")" in "$read" | all) : >"$1/repo-unreadable-$read" ;; esac
@@ -443,6 +523,8 @@ moved_then_stopped() {
 # stopped_right <dir> <reason> [token]: which of these a refusal is held to.
 stopped_right() {
   case "$2" in
+    # The audit of main's head is asked for before anything is moved.
+    *"trunk-audit"* | *"main's head"*) unmoved "$1" ;;
     "could not "* | *"still stacked"*) recorded "$1" ;;
     *"did not accept the approval"* | *"shows no approval"*) moved_then_stopped "$1" "${3:-workflow-token}" ;;
     *) unmoved "$1" ;;
@@ -516,6 +598,22 @@ said() {
         return
       }
       ;;
+    *"not landed: trunk-audit not on record:"*)
+      [ "$2" = 5 ] || {
+        echo "main's head has no audit on record, and the exit code is $2, not 5"
+        return
+      }
+      grep -q '^- trunk-audit not on record: ' "$w" || {
+        echo "main's head has no audit on record, and the change was not told why"
+        return
+      }
+      ;;
+    *"not landed: could not read the runs of trunk-audit"*)
+      [ "$2" = 1 ] || {
+        echo "the audits could not be read, and the exit code is $2, not 1"
+        return
+      }
+      ;;
     *"could not read the reviews of #42"*)
       [ "$2" = 1 ] || {
         echo "the approval's record could not be read, and the exit code is $2, not 1"
@@ -537,6 +635,114 @@ said() {
           return
         }
       }
+      ;;
+  esac
+  echo ok
+}
+
+# audits_right <dir> <exit code> <output>: ok, or the first thing wrong with
+# what the landing started, measured against env.expect. STARTED is a run of
+# trunk-audit or main-moved asked for through the stub, with the token.
+STARTED='^workflow run \(trunk-audit\|main-moved\)\.yml '
+audits_right() {
+  w="$1/writes"
+  expect=$(jq -r .env.expect "$1/all.json")
+  merge_at=$(grep -n '^pr merge 42 ' "$w" | head -1 | cut -d: -f1)
+  post_at=$(grep -n "$POSTED" "$w" | head -1 | cut -d: -f1)
+  pre="workflow run trunk-audit.yml --repo o/r --ref main -f before=$EARLIER -f after=$MAIN [as:workflow-token]"
+  after_audit="workflow run trunk-audit.yml --repo o/r --ref main -f before=$MAIN -f after=$MERGED [as:workflow-token]"
+  after_moved="workflow run main-moved.yml --repo o/r --ref main -f after=$MERGED [as:workflow-token]"
+  count=$(grep -c "$STARTED" "$w" || true)
+  case "$expect" in
+    "")
+      [ "$count" = 0 ] || {
+        echo "the landing started $count run(s) of the workflows that answer a push, and none was due"
+        return
+      }
+      if [ "$2" = 0 ] && [ -n "$merge_at" ]; then
+        printf '%s' "$3" | grep -q "^control audit: operated: main's head 4444444 has one on record" || {
+          echo "landed, and the log does not say main's head had an audit on record"
+          return
+        }
+        for k in trunk-audit main-moved; do
+          printf '%s' "$3" | grep -q "^control $k: operated: 3333333: push, pushed-$k" || {
+            echo "landed, and the log does not say $k ran for the merge commit"
+            return
+          }
+        done
+        ! grep -q '^pr comment 42 .*After the merge' "$w" || {
+          echo "both were started by the push, and the change was told as if they were not"
+          return
+        }
+      fi
+      ;;
+    pre | pre-refused)
+      at=$(grep -nxF -- "$pre" "$w" | head -1 | cut -d: -f1)
+      [ -n "$at" ] || {
+        echo "main's head had no audit, and none was started for it from the commit the latest audit names"
+        return
+      }
+      [ "$(grep -c '^workflow run trunk-audit\.yml .*-f after='"$MAIN" "$w")" = 1 ] || {
+        echo "the audit of main's head was started more than once"
+        return
+      }
+      [ "$at" -lt "${post_at:-999999}" ] && [ "$at" -lt "${merge_at:-999999}" ] || {
+        echo "the audit of main's head was started after the approval or the merge"
+        return
+      }
+      if [ "$expect" = pre ]; then
+        grep -q "^pr comment 42 .*had no audit on record. This landing started one and it succeeded" "$w" || {
+          echo "the audit of main's head was started here, and the change was not told"
+          return
+        }
+        printf '%s' "$3" | grep -q "^control audit: operated: main's head 4444444 had no audit on record; one was started by this landing" || {
+          echo "the audit of main's head was started here, and the log does not say so"
+          return
+        }
+      fi
+      ;;
+    post | post-moved)
+      [ -n "$merge_at" ] || {
+        echo "nothing was merged"
+        return
+      }
+      wanted="$after_moved"
+      [ "$expect" = post-moved ] || wanted="$after_audit
+$after_moved"
+      [ "$count" = "$(printf '%s\n' "$wanted" | grep -c .)" ] || {
+        echo "$count run(s) were started, and that is not what was due"
+        return
+      }
+      printf '%s\n' "$wanted" >"$1/wanted"
+      while read -r line; do
+        at=$(grep -nxF -- "$line" "$w" | head -1 | cut -d: -f1)
+        [ -n "$at" ] && [ "$at" -gt "$merge_at" ] || {
+          echo "not started after the merge: $line"
+          return
+        }
+      done <"$1/wanted"
+      grep -q '^pr comment 42 .*## After the merge' "$w" && grep -q 'on record, but the push did not start it (started-here)' "$w" || {
+        echo "a workflow was started by the landing after the merge, and the change was not told"
+        return
+      }
+      ;;
+    post-missing)
+      [ "$2" = 0 ] && [ -n "$merge_at" ] || {
+        echo "the change is merged by then, and the landing did not exit 0 (exit $2)"
+        return
+      }
+      [ "$(grep -c '^| `\(trunk-audit\|main-moved\)` | NOT ON RECORD: ' "$w")" = 2 ] || {
+        echo "neither workflow is on record for the merge commit, and the change was not told so of both"
+        return
+      }
+      printf '%s' "$3" | grep -q '^::error::after the merge: ' || {
+        echo "neither workflow is on record for the merge commit, and the log has no error"
+        return
+      }
+      ;;
+    *)
+      echo "the case expects '$expect' of the audits, which is not a thing to expect"
+      return
       ;;
   esac
   echo ok
@@ -571,7 +777,7 @@ while IFS='~' read -r verb name want reason change <&3; do
   out=$(FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GITHUB_ACTIONS=true GITHUB_RUN_ID=999 \
     GITHUB_REF="$(jq -r .env.ref "$fx/all.json")" GH_TOKEN=workflow-token \
     APPROVER_TOKEN="$(jq -r .env.token "$fx/all.json")" GUARD4_WRITES="$fx/writes" \
-    LAND_WAIT_TRIES=2 LAND_WAIT_SLEEP=0 \
+    LAND_WAIT_TRIES=2 LAND_WAIT_SLEEP=0 AUDIT_HEAL="$(jq -r .env.heal "$fx/all.json")" \
     RETARGET_LIMIT="$(jq -r '.env.limit | if . == "" then "100" else . end' "$fx/all.json")" \
     RETARGET_ROUNDS="$(jq -r '.env.rounds | if . == "" then "10" else . end' "$fx/all.json")" \
     ./change/land.sh "$verb" 42 "$HEAD" 777 1 2>&1) || rc=$?
@@ -590,6 +796,7 @@ while IFS='~' read -r verb name want reason change <&3; do
     esac
   fi
   [ "$why" != ok ] || why=$(said "$fx" "$rc" "$out")
+  [ "$why" != ok ] || why=$(audits_right "$fx" "$rc" "$out")
   report "$verb" "$name" "$want" "$got" "$why" "$out"
 done 3<"$WORK/cases"
 
@@ -988,6 +1195,73 @@ hand "the landing never finishes" never "has not finished" "$going"
 hand "seen once, then three looks in a row are refused" never "3 times in a row" "$going" FAIL FAIL FAIL
 hand "land.yml cannot be started" never "could not start" REFUSED-TO-START
 
+# change/trunk-audit.sh: what reached main between two of its commits. The
+# forge is compare.json ("base...head" -> {status, total_commits, commits})
+# and commits.json (commit -> {pulls, files}); a pair or a commit that is not
+# there cannot be read. A is the last commit audited, B and C came after it,
+# and main's head is C. X is on no branch of main's.
+A=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+B=bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb
+C=cccccccccccccccccccccccccccccccccccccccc
+X=dddddddddddddddddddddddddddddddddddddddd
+ZERO=0000000000000000000000000000000000000000
+taudit() { # taudit <name> <exit wanted> <phrase it must print> <findings written> <jq change> <args...>
+  n=$((n + 1))
+  fx="$WORK/$n"
+  mkdir "$fx"
+  name="$1"
+  want="$2"
+  phrase="$3"
+  written="$4"
+  change="$5"
+  shift 5
+  jq -n --arg a "$A" --arg b "$B" --arg c "$C" --arg x "$X" "
+    {compare: {\"\(\$c)...main\": {status: \"identical\"}, \"\(\$b)...main\": {status: \"ahead\"},
+               \"\(\$x)...main\": {status: \"diverged\"},
+               \"\(\$a)...\(\$c)\": {status: \"ahead\", total_commits: 2, commits: [{sha: \$b}, {sha: \$c}]},
+               \"\(\$a)...\(\$b)\": {status: \"ahead\", total_commits: 1, commits: [{sha: \$b}]},
+               \"\(\$c)...\(\$b)\": {status: \"behind\", total_commits: 0, commits: []}},
+     commits: {(\$b): {pulls: [{number: 7}], files: [\"apps/plp/src/server.js\"]},
+               (\$c): {pulls: [], files: [\"gates/smoke.sh\"]}},
+     refuse: \"\"} | ($change)" >"$fx/all.json"
+  jq .compare "$fx/all.json" >"$fx/compare.json"
+  jq .commits "$fx/all.json" >"$fx/commits.json"
+  [ "$(jq -r .refuse "$fx/all.json")" != issue ] || : >"$fx/issue-refused"
+  : >"$fx/writes"
+  rc=0
+  out=$(FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GH_TOKEN=workflow-token GITHUB_ACTOR=a-person \
+    GUARD4_WRITES="$fx/writes" ./change/trunk-audit.sh "$@" 2>&1) || rc=$?
+  why=ok
+  [ "$rc" = "$want" ] || why="exit $rc, not $want"
+  printf '%s' "$out" | grep -qF -- "$phrase" || why="${why#ok}; did not say '$phrase'"
+  got=$(grep -c '^issue comment 1 ' "$fx/writes" || true)
+  [ "$got" = "$written" ] || why="${why#ok}; $got finding(s) written to the issue, not $written"
+  # Told apart as the landings are: 0 is "landed", anything else "refused".
+  wanted=refused
+  [ "$want" != 0 ] || wanted=landed
+  seen=refused
+  [ "$rc" != 0 ] || seen=landed
+  report audit "$name" "$wanted" "$seen" "${why#; }" "$out"
+}
+taudit "two commits, one behind a pull request, one to the control plane" 0 "audited 2 commit(s), aaaaaaa..ccccccc: 0 finding(s)" 0 . "$A" "$C"
+taudit "a commit to an app with no pull request" 0 "1 finding(s)" 1 ".commits[\"$B\"].pulls = []" "$A" "$C"
+taudit "the finding names the commit" 0 "$B changed apps/ and reached main without a pull request" 1 ".commits[\"$B\"].pulls = []" "$A" "$C"
+taudit "two commits to apps with no pull request" 0 "2 finding(s)" 2 ".commits[\"$B\"].pulls = [] | .commits[\"$C\"].files = [\"apps/pdp/x.js\"]" "$A" "$C"
+taudit "history was rewritten between the two" 0 "force push to main detected" 1 ".compare[\"$A...$C\"].status = \"diverged\"" "$A" "$C"
+taudit "the push says it was forced" 0 "force push to main detected" 1 . "$A" "$C" true
+taudit "the commit named is not on main" 3 "is not on main (diverged)" 0 . "$A" "$X"
+taudit "the commit named is behind what was audited" 0 "force push to main detected" 1 . "$C" "$B"
+taudit "whether it is on main cannot be read" 1 "could not read whether ccccccc is on main" 0 "del(.compare[\"$C...main\"])" "$A" "$C"
+taudit "the range cannot be read" 1 "could not read the commits from aaaaaaa to ccccccc" 0 "del(.compare[\"$A...$C\"])" "$A" "$C"
+taudit "fewer commits are listed than the range holds" 1 "could not read all 3 commits" 0 ".compare[\"$A...$C\"].total_commits = 3" "$A" "$C"
+taudit "the pull requests behind a commit cannot be read" 1 "could not read the pull requests behind ccccccc" 0 ".commits[\"$C\"] |= del(.pulls)" "$A" "$C"
+taudit "the files of a commit cannot be read" 1 "could not read the files of ccccccc" 0 ".commits[\"$C\"] |= del(.files)" "$A" "$C"
+taudit "a finding cannot be written" 1 "a finding could not be written to issue #1" 0 ".commits[\"$B\"].pulls = [] | .refuse = \"issue\"" "$A" "$C"
+taudit "the branch was created by the push" 0 "audited 1 commit(s), 0000000..ccccccc: 0 finding(s)" 0 . "$ZERO" "$C"
+taudit "main was deleted" 3 "main was deleted" 0 . "$A" "$ZERO"
+taudit "a commit named by seven characters" 2 "usage: trunk-audit.sh" 0 . "$A" ccccccc
+taudit "no commit named" 2 "usage: trunk-audit.sh" 0 . "" "$C"
+
 # THE WORKFLOWS THEMSELVES. land.sh is only as good as the file that calls
 # it, and the token is only out of a branch's reach if land.yml is the one
 # workflow that names a secret. Five rules, read off the files; then the same
@@ -1108,7 +1382,7 @@ cr=$(printf '\r')
   rule_case "land.yml writes the run's id into the script" expression-in-script land.yml \
     's|"\$VERB" "\$PR"|"$VERB" "${{ github.run_id }}"|'
   rule_case "a block script names the pushed commit" expression-in-script main-moved.yml \
-    's|(\$GITHUB_SHA)|(${{ github.sha }})|'
+    's|(\$AFTER)|(${{ github.sha }})|'
   rule_case "a one-line script names the job status" expression-in-script deploy-production.yml \
     's|"\$PR" "\$JOB_STATUS"|"$PR" "${{ job.status }}"|'
   rule_case "a quoted one-line script names it" expression-in-script deploy-staging.yml \
@@ -1117,10 +1391,10 @@ cr=$(printf '\r')
     's|targets/"\$DEPLOY_TARGET"/|targets/${{ vars.DEPLOY_TARGET }}/|'
   rule_case "a script reads a variable as text" expression-in-script merge-on-healthy.yml \
     's|URL="\$PRODUCTION_URL"|URL="${{ vars.PRODUCTION_URL }}"|'
-  rule_case "a script names who pushed" expression-in-script trunk-audit.yml \
-    's|by \$GITHUB_ACTOR:|by ${{ github.actor }}:|'
-  rule_case "a script reads the pushed commits as text" expression-in-script trunk-audit.yml \
-    's|printf .%s. "\$COMMIT_IDS"|echo '"'"'${{ toJson(github.event.commits.*.id) }}'"'"'|'
+  rule_case "a script names the commit before the push" expression-in-script trunk-audit.yml \
+    's|"\$BEFORE" "\$AFTER"|"${{ github.event.before }}" "$AFTER"|'
+  rule_case "a script reads a commit a caller named as text" expression-in-script trunk-audit.yml \
+    's|"\$BEFORE" "\$AFTER"|"$BEFORE" "${{ inputs.after }}"|'
   rule_case "the labeller's script names the pull request" expression-in-script labeller.yml \
     's|N=\$PR_NUMBER|N=${{ github.event.number }}|'
   rule_case "promote's script names the head" expression-in-script promote.yml \
@@ -1130,7 +1404,7 @@ cr=$(printf '\r')
   rule_case "the gate's script names the event" expression-in-script gate.yml \
     's|^      - run: ./gates/docs-lint.py$|      - run: ./gates/docs-lint.py "${{ github.event_name }}"|'
   rule_case "a file named .yaml has an expression in its script" expression-in-script main-moved.yml \
-    's|(\$GITHUB_SHA)|(${{ github.sha }})|' yaml
+    's|(\$AFTER)|(${{ github.sha }})|' yaml
   rule_case "the run key has a space before its colon" expression-in-script gate.yml \
     's|^      - run: ./gates/docs-lint.py$|      - run : ./gates/docs-lint.py "${{ github.event_name }}"|'
   rule_case "the run key is quoted" expression-in-script gate.yml \
@@ -1140,10 +1414,11 @@ cr=$(printf '\r')
   rule_case "a script comes from an alias" expression-in-script gate.yml \
     's|^      - run: ./gates/docs-lint.py$|      - run: *lint|'
   rule_case "a block script in a file with carriage returns has a blank line before the expression" expression-in-script main-moved.yml \
-    's|$|'"$cr"'|; s|\(.*\)(\$GITHUB_SHA)\(.*\)|'"$cr"'\
+    's|$|'"$cr"'|; s|\(.*\)(\$AFTER)\(.*\)|'"$cr"'\
 \1(${{ github.sha }})\2|'
   rule_case "a step is given one more environment variable" none main-moved.yml \
-    's|env: {GH_TOKEN: "\${{ github.token }}"}|env: {GH_TOKEN: "${{ github.token }}", PUSHED: "${{ github.sha }}"}|'
+    's|^      GH_REPO: \(.*\)$|      GH_REPO: \1\
+      PUSHED: ${{ github.sha }}|'
   rule_case "the step after a script has an expression for a condition" none deploy-production.yml \
     's|^      - if: failure()$|      - if: ${{ failure() }}|'
 }
