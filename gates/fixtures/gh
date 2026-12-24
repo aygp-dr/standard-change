@@ -137,11 +137,22 @@ case "${1:-}" in
     # (it never finishes) or never (it never appears).
     case "${3:-}" in
       trunk-audit.yml|main-moved.yml)
-        w="${3%.yml}"; after=''; prev=''
+        w="${3%.yml}"; after=''; ref=main; prev=''
         for a in "$@"; do
-          case "$prev:$a" in -f:after=*) after="${a#after=}" ;; esac
+          case "$prev:$a" in
+            -f:after=*) after="${a#after=}" ;;
+            # The workflows declare one input. Any other is refused, as
+            # the forge refuses an input a workflow does not declare.
+            -f:*) echo "gh stub: HTTP 422: Unexpected inputs provided: ${a%%=*}" >&2; exit 1 ;;
+            --ref:*) ref="${a#refs/heads/}" ;;
+          esac
           prev="$a"
         done
+        # When it was started, counted in readings of the workflow's runs:
+        # a run is not listed at the reading after its start, but at the
+        # one after that, as on the forge it takes a moment to appear.
+        born=0
+        if [ -f "$FIX/slow-$w" ]; then born=$(wc -l < "$FIX/slow-$w" | tr -d ' '); fi
         how=success
         if [ -f "$FIX/dispatched" ]; then how=$(cat "$FIX/dispatched"); fi
         : >> "$FIX/runs-made-$w"
@@ -155,16 +166,19 @@ case "${1:-}" in
           never) ;;
           # running: it never finishes. slow: it is queued when first
           # listed, running at the next reading, and has succeeded at the
-          # one after (the readings are counted in slow-<workflow>).
+          # one after (the readings are counted in slow-<workflow>, from
+          # the run's own start).
           running|slow)
                    jq -c -n --arg w "$w" --arg c "$after" --arg who "$who" --argjson k "$k" --arg h "$hour" --arg how "$how" \
-                     '{display_title: "\($w) \($c)", event: "workflow_dispatch", head_branch: "main",
+                     --arg ref "$ref" --argjson born "$born" \
+                     '{display_title: "\($w) \($c)", event: "workflow_dispatch", head_branch: $ref, born: $born,
                        path: ".github/workflows/\($w).yml", status: (if $how == "slow" then "queued" else "in_progress" end),
                        conclusion: null, slow: ($how == "slow"),
                        triggering_actor: {login: $who}, created_at: "2026-12-01T\($h):0\($k):00Z",
                        html_url: "started-\($w)-\($k)"}' >> "$FIX/runs-made-$w" ;;
           *)       jq -c -n --arg w "$w" --arg c "$after" --arg who "$who" --argjson k "$k" --arg h "$hour" --arg how "$how" \
-                     '{display_title: "\($w) \($c)", event: "workflow_dispatch", head_branch: "main",
+                     --arg ref "$ref" --argjson born "$born" \
+                     '{display_title: "\($w) \($c)", event: "workflow_dispatch", head_branch: $ref, born: $born,
                        path: ".github/workflows/\($w).yml", status: "completed", conclusion: $how,
                        triggering_actor: {login: $who}, created_at: "2026-12-01T\($h):0\($k):00Z",
                        html_url: "started-\($w)-\($k)"}' >> "$FIX/runs-made-$w" ;;
@@ -221,6 +235,11 @@ case "${1:-}" in
       */actions/workflows/trunk-audit.yml/runs*|*/actions/workflows/main-moved.yml/runs*)
                w=${2#*/actions/workflows/}; w=${w%%.yml*}
                if [ -f "$FIX/runs-unreadable-$w" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
+               # The scripts ask for main's runs. The stub does not do the
+               # forge's filtering for them (their own is what the cases
+               # try), but a list asked for without the branch is refused,
+               # so that the question cannot lose it unseen.
+               case "$2" in *branch=main*) ;; *) echo "gh stub: the runs were asked for without branch=main" >&2; exit 1 ;; esac
                had="$FIX/audit-runs.json"
                # audit-runs-then.json: what the forge has for the audit once
                # main has moved (see commits/main), if the fixture says.
@@ -238,24 +257,28 @@ case "${1:-}" in
                       triggering_actor: {login: "second-identity"}, created_at: "2026-12-01T12:30:00Z",
                       html_url: "pushed-\($w)"}]')
                fi
-               # A slow run moves on one step at each reading after the one
-               # that first lists it: queued, in_progress, then success.
+               # A run started through the stub is first listed at the
+               # second reading after its start. A slow one is queued
+               # then, running at the next reading and done at the one
+               # after.
                : >> "$FIX/slow-$w"
                echo x >> "$FIX/slow-$w"
                seen=$(wc -l < "$FIX/slow-$w" | tr -d ' ')
                { if [ "$had" = /dev/null ]; then echo '[]'; else cat "$had"; fi; echo "$pushed"; jq -s '.' "$made"; } \
-                 | jq -s --argjson seen "$seen" '{workflow_runs: (.[0] + .[1] + (.[2] | map(
-                     if .slow == true and $seen >= 3 then .status = "completed" | .conclusion = "success"
-                     elif .slow == true and $seen == 2 then .status = "in_progress" else . end)))}' | jq -r "$filter" ;;
+                 | jq -s --argjson seen "$seen" '{workflow_runs: (.[0] + .[1] + (.[2]
+                     | map(select($seen >= (.born // 0) + 2))
+                     | map(($seen - (.born // 0)) as $age
+                         | if .slow == true and $age >= 4 then .status = "completed" | .conclusion = "success"
+                           elif .slow == true and $age == 3 then .status = "in_progress" else . end)))}' | jq -r "$filter" ;;
       */actions/workflows/*/runs*) answer land-runs ;;
       # main's head, from main.json ({sha}); main-unreadable refuses the read.
       repos/*/*/commits/main)
                if [ -f "$FIX/main-unreadable" ] || [ ! -f "$FIX/main.json" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
-               # main-then.json: what main's head is from its second reading
-               # on, for a main that moved while a landing waited.
-               # main-then-unreadable: that second reading is refused.
-               if [ -f "$FIX/main-was-read" ] && [ -f "$FIX/main-then-unreadable" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
-               if [ -f "$FIX/main-was-read" ] && [ -f "$FIX/main-then.json" ]; then
+               # main-then.json: what main's head is once the gates have been
+               # read, for a main that moved while a landing waited for
+               # them. main-then-unreadable: that later reading is refused.
+               if [ -f "$FIX/gates-were-read" ] && [ -f "$FIX/main-then-unreadable" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
+               if [ -f "$FIX/gates-were-read" ] && [ -f "$FIX/main-then.json" ]; then
                  : > "$FIX/main-has-moved"
                  jq -r "$filter" "$FIX/main-then.json"
                else
@@ -268,6 +291,12 @@ case "${1:-}" in
       # a commit that is not there cannot be read, as on the forge.
       repos/*/*/compare/*)
                pair=${2#repos/*/*/compare/}; pair=${pair%%\?*}
+               # A pair named in the fixture's file compare-unreadable is
+               # refused as a server would refuse it; a pair the fixture
+               # does not have is one the forge does not know (404).
+               if [ -f "$FIX/compare-unreadable" ] && grep -qxF "$pair" "$FIX/compare-unreadable"; then
+                 echo "gh stub: HTTP 502" >&2; exit 1
+               fi
                [ -f "$FIX/compare.json" ] && jq -e --arg p "$pair" 'has($p)' "$FIX/compare.json" >/dev/null || {
                  echo "gh stub: HTTP 404" >&2; exit 1; }
                jq --arg p "$pair" '.[$p]' "$FIX/compare.json" | jq -r "$filter" ;;
@@ -281,7 +310,10 @@ case "${1:-}" in
                     login=${2#*/collaborators/}; login=${login%%/*}
                     jq --arg l "$login" '{permission: (.[$l] // "none")}' "$FIX/collaborators.json" \
                       | jq -r "$filter" ;;
-      *check-runs*) jq -r "$filter" "$FIX/check-runs.json" ;;
+      # Reading the gates is noted: a main that moves "while the landing
+      # waits" moves after the gates have been read (see commits/main).
+      *check-runs*) : > "$FIX/gates-were-read"
+                    jq -r "$filter" "$FIX/check-runs.json" ;;
       # No statuses.json: nothing was reported from a host. An empty list, not
       # a refusal, which is what the forge answers for a commit with none.
       */statuses*)  if [ -f "$FIX/statuses.json" ]; then jq -r "$filter" "$FIX/statuses.json"; fi ;;
@@ -379,9 +411,12 @@ case "${1:-}" in
                     if [ -f "$FIX/merge-unreadable" ] && grep -q '^pr merge ' "${GUARD4_WRITES:-/dev/null}" 2>/dev/null; then
                       echo "gh stub: HTTP 502" >&2; exit 1
                     fi
-                    merged=null
-                    if grep -q '^pr merge ' "${GUARD4_WRITES:-/dev/null}" 2>/dev/null; then merged="\"$MERGED\""; fi
-                    jq --argjson m "$merged" '{user: {login: (.author.login // "an-author")}, head: {sha: .headRefOid}, merge_commit_sha: $m}' "$FIX/pr.json" \
+                    # Before the merge the forge has a commit of its own
+                    # there, made to try the merge, which is on no branch:
+                    # merged is what says whether it is the merge commit.
+                    merged='{"merged": false, "merge_commit_sha": "9999999999999999999999999999999999999999"}'
+                    if grep -q '^pr merge ' "${GUARD4_WRITES:-/dev/null}" 2>/dev/null; then merged="{\"merged\": true, \"merge_commit_sha\": \"$MERGED\"}"; fi
+                    jq --argjson m "$merged" '{user: {login: (.author.login // "an-author")}, head: {sha: .headRefOid}} + $m' "$FIX/pr.json" \
                       | jq -r "$filter" ;;
       repos/*/*/*)  echo "gh stub: unhandled api path '$2'" >&2; exit 1 ;;
       repos/*/*)    asked default

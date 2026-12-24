@@ -20,11 +20,24 @@
 # take its start from whoever started it: change/trunk-audit.sh begins at
 # the commit the latest successful audit names (`last`, here), so each
 # audit covers everything since the one before it, whatever happened in
-# between and whether or not anything ran for it. Main at <sha> is audited
-# when THE LATEST successful audit is of <sha>. A successful audit of <sha>
-# that is not the latest means main has been somewhere else since: it went
-# back, or was rewritten. That is not audited, and the audit that is then
-# started begins at that other commit and reports what it finds.
+# between and whether or not anything ran for it. So a commit is audited
+# when it lies within what the audits on record have covered, and main has
+# not gone back or been rewritten since the latest of them. Asked of the
+# forge, with L the commit the latest successful audit names:
+#
+#   L is the commit                  audited.
+#   L is not on main any more        not audited, whatever else is on record:
+#                                    main went back, or was rewritten. The
+#                                    audit then started begins at L and
+#                                    reports it.
+#   the commit is behind L           audited: it is inside L's audit. (A merge
+#                                    commit, once a later push has been
+#                                    audited.)
+#   the commit is ahead of L         audited only if it has a successful audit
+#                                    of its own. An audit of an earlier
+#                                    commit that ran later (an old run tried
+#                                    again, two that finished out of order)
+#                                    takes nothing away from it.
 #
 # Before any audit in this form there is none to start from. AUDIT_ANCHOR
 # is where the first one starts: 189ef0a, the last commit the audit ran for
@@ -45,7 +58,8 @@
 #     (workflow_dispatch, by the workflows' own account), no further one is
 #     started: the control is not operating and a person should see why.
 #
-# Out, one line. check and ensure: "<push|dispatch|started-here> <run url>".
+# Out, one line. check and ensure: "<push|dispatch|started-here|covered>
+# <run url>"; covered is the latest audit's run, for a commit inside it.
 # last: "<sha> <record|anchor>".
 #
 # Exit: 0 on record; 5 not on record, with one line on stderr beginning
@@ -104,7 +118,7 @@ read_runs() {
       runs=$(printf '%s\n' "$listed" | jq -s -c --arg p ".github/workflows/$W.yml" '
         [.[] | select(.head_branch == "main" and .path == $p
                       and (.event == "push" or .event == "workflow_dispatch"))]
-        | sort_by(.created_at) | reverse' 2>/dev/null); then
+        | sort_by(.created_at, .id) | reverse' 2>/dev/null); then
       return 0
     fi
     [ "$k" -lt "$UNREAD" ] || {
@@ -129,33 +143,86 @@ mine() {
   printf '%s' "$runs" | jq -c --arg t "$W $SHA" --arg s "$SHA" \
     '[.[] | select(.display_title == $t and (.event != "push" or .head_sha == $s))]'
 }
-# success, running, failed, none; and for an audit, elsewhere: a successful
-# audit of this commit is on record and the latest successful one is of
-# another commit.
+# How the second of two commits stands to the first, as the forge compares
+# them: identical, ahead, behind or diverged; or gone, when the forge does
+# not know one of them (404). A read that fails any other way is tried
+# again, and then it is "could not ask".
+relation() { # relation <base> <head>
+  k=0
+  while :; do
+    k=$((k + 1))
+    if rel=$(gh api "repos/$R/compare/$1...$2" --jq .status 2>"$said"); then
+      echo "$rel"
+      return 0
+    fi
+    if grep -q 'HTTP 404' "$said"; then
+      echo gone
+      return 0
+    fi
+    [ "$k" -lt "$UNREAD" ] || {
+      echo "could not read how $(printf '%s' "$2" | cut -c1-7) stands to $(printf '%s' "$1" | cut -c1-7), $k times" >&2
+      return 1
+    }
+    sleep "$APPEAR_NAP"
+  done
+}
+# success, covered, running, failed, none; and elsewhere: the latest
+# successful audit is of a commit main no longer includes, or one this
+# commit does not share a line with. See the table at the top.
 state() {
-  if [ "$W" = trunk-audit ] && [ "$(latest)" != "$SHA" ]; then
+  newest=$(latest)
+  if [ "$W" != trunk-audit ] || [ "$newest" = "$SHA" ]; then
     printf '%s' "$1" | jq -r '
-      if any(.[]; .status != "completed") then "running"
-      elif any(.[]; .conclusion == "success") then "elsewhere"
+      if any(.[]; .conclusion == "success") then "success"
+      elif any(.[]; .status != "completed") then "running"
       elif length > 0 then "failed" else "none" end'
     return
   fi
-  printf '%s' "$1" | jq -r '
-    if any(.[]; .conclusion == "success") then "success"
-    elif any(.[]; .status != "completed") then "running"
-    elif length > 0 then "failed" else "none" end'
+  own=$(printf '%s' "$1" | jq -r '
+    if any(.[]; .status != "completed") then "running"
+    elif any(.[]; .conclusion == "success") then "success"
+    elif length > 0 then "failed" else "none" end')
+  if [ "$own" = running ] || [ -z "$newest" ]; then
+    echo "$own"
+    return
+  fi
+  kept=$(relation "$newest" main) || return 1
+  case "$kept" in
+    identical | ahead) ;;
+    *)
+      echo elsewhere
+      return
+      ;;
+  esac
+  stands=$(relation "$SHA" "$newest") || return 1
+  case "$stands" in
+    identical | ahead) echo covered ;;
+    behind) echo "$own" ;;
+    *) echo elsewhere ;;
+  esac
 }
 found() { # "<push|dispatch> <url>" of the newest successful one
   printf '%s' "$1" | jq -r '[.[] | select(.conclusion == "success")] | first
     | (if .event == "push" then "push" else "dispatch" end) + " " + .html_url'
 }
+covering() { # "covered <url>": the latest successful audit's run
+  printf '%s' "$runs" | jq -r --arg t "$W $(latest)" \
+    '[.[] | select(.conclusion == "success" and .display_title == $t)] | first | "covered " + .html_url'
+}
 why() { # what the record lacks, in words, for the state given
   case "$1" in
-    elsewhere) echo "the latest successful audit on main is of $(latest | cut -c1-7), not of $short: main has been somewhere else since $short was audited" ;;
+    elsewhere) echo "the latest successful audit on main is of $(latest | cut -c1-7), which main no longer includes or which $short does not follow: main went back, or was rewritten, since that audit" ;;
     *) echo "no successful run of $W for $short on main ($1)" ;;
   esac
 }
 
+said=$(mktemp) || {
+  echo "no file could be made to keep the forge's words in" >&2
+  exit 1
+}
+trap 'rm -f "$said" 2>/dev/null' EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
 read_runs
 if [ "$MODE" = last ]; then
   from=$(latest)
@@ -168,8 +235,11 @@ if [ "$MODE" = last ]; then
 fi
 have=$(mine)
 st=$(state "$have")
-if [ "$st" = success ]; then
-  found "$have"
+answer() { # the line for a commit that is on record
+  if [ "$st" = covered ]; then covering; else found "$have"; fi
+}
+if [ "$st" = success ] || [ "$st" = covered ]; then
+  answer
   exit 0
 fi
 [ "$MODE" = ensure ] || absent "$(why "$st"). A person can start one: $(by_hand)"
@@ -183,8 +253,8 @@ while [ "$st" = none ] && [ "$i" -lt "$APPEAR" ]; do
   have=$(mine)
   st=$(state "$have")
 done
-if [ "$st" = success ]; then
-  found "$have"
+if [ "$st" = success ] || [ "$st" = covered ]; then
+  answer
   exit 0
 fi
 
@@ -217,11 +287,11 @@ while :; do
   # here, when there are more of them than there were.
   ended=$(printf '%s' "$have" | jq -r 'first | if . == null or .status != "completed" then "" else .conclusion end')
   case "$st" in
-    success)
-      if [ "$started" = 1 ]; then
+    success | covered)
+      if [ "$started" = 1 ] && [ "$st" = success ]; then
         echo "started-here $(found "$have" | cut -d' ' -f2-)"
       else
-        found "$have"
+        answer
       fi
       exit 0
       ;;

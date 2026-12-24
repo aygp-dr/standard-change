@@ -95,10 +95,14 @@
 # the stub ends (success, failure, running, never, or slow: queued, then
 # running, then done); env.dispatch = "refused" refuses to start one;
 # env.heal is AUDIT_HEAL; env.audits, env.main and env.merge = "unreadable"
-# refuse those reads. env.then is main's head from its second reading on
-# (or "unreadable"), and then_audits the audits the forge has once main has
-# moved there. EVERY case is held to env.expect, which says what the
-# landing may start:
+# refuse those reads. env.then is main's head once the gates have been
+# read (or "unreadable"), and then_audits the audits the forge has once
+# main has moved there. `compare` is how the forge says two commits stand
+# ("base...head" -> {status}): in the base the commits lie on one line,
+# oldest first HEAD, OTHER, EARLIER, MAIN, NEWER, MERGED, and each is on
+# main; a pair that is deleted is one the forge does not know, and a pair
+# named in `unreadable` is refused. EVERY case is held to env.expect,
+# which says what the landing may start:
 #
 #   ""            (the default) neither workflow is started by the landing
 #   pre           trunk-audit is started once for main's head, naming that
@@ -138,7 +142,8 @@ export APPROVE_READ_SLEEP=0
 MAIN=4444444444444444444444444444444444444444
 MERGED=3333333333333333333333333333333333333333
 EARLIER=5555555555555555555555555555555555555555
-export AUDIT_APPEAR_SLEEP=0 AUDIT_WAIT_SLEEP=0 AUDIT_APPEAR_TRIES=2 AUDIT_WAIT_TRIES=3
+NEWER=6666666666666666666666666666666666666666
+export AUDIT_APPEAR_SLEEP=0 AUDIT_WAIT_SLEEP=0 AUDIT_APPEAR_TRIES=2 AUDIT_WAIT_TRIES=5
 BOT='github-actions[bot]'
 
 # verb ~ case ~ wanted ~ the reason it must give ~ the change (jq)
@@ -255,15 +260,22 @@ start~main's head has no audit, none may be started, and something is stacked on
 skip~main's head has no audit, none may be started, and something is stacked on the change: it is not moved~refused~this landing starts none (AUDIT_HEAL=never)~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.heal = "never"
 start~main's head has no audit, and no run of it is on record at all~landed~~.audits = [] | .env.expect = "pre"
 start~main's head has no audit, and the earlier ones carry no commit in their names~landed~~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08") | .display_title = "docs: a commit message"] | .env.expect = "pre"
-start~main went back to a commit audited earlier, and an audit is started~landed~~.audits = [run("trunk-audit"; "$OTHER"; "push"; "success"; "a-person"; "09"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "08")] | .env.expect = "pre"
-skip~main went back to a commit audited earlier, and this landing may start none~refused~main has been somewhere else since 4444444 was audited~.audits = [run("trunk-audit"; "$OTHER"; "push"; "success"; "a-person"; "09"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "08")] | .env.heal = "never"
-start~a later audit of another commit was started by hand~refused~the latest successful audit on main is of 2222222, not of 4444444~.audits = [run("trunk-audit"; "$OTHER"; "workflow_dispatch"; "success"; "a-person"; "10"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "09")] | .env.heal = "never"
+start~main went back to a commit audited earlier, and an audit is started~landed~~.audits = [run("trunk-audit"; "$OTHER"; "push"; "success"; "a-person"; "09"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "08")] | .compare["$OTHER...main"].status = "behind" | .env.expect = "pre"
+skip~main went back to a commit audited earlier, and this landing may start none~refused~main went back, or was rewritten, since that audit~.audits = [run("trunk-audit"; "$OTHER"; "push"; "success"; "a-person"; "09"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "08")] | .compare["$OTHER...main"].status = "behind" | .env.heal = "never"
+start~the commit the latest audit names is gone from the forge~refused~main went back, or was rewritten, since that audit~.audits = [run("trunk-audit"; "$OTHER"; "push"; "success"; "a-person"; "09"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "08")] | del(.compare["$OTHER...main"]) | .env.heal = "never"
+start~a later audit of an earlier commit was started by hand: main's head is audited all the same~landed~~.audits = [run("trunk-audit"; "$OTHER"; "workflow_dispatch"; "success"; "a-person"; "10"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "09")]
+start~a later audit of an earlier commit, and whether main still has it cannot be read~refused~could not read how~.audits = [run("trunk-audit"; "$OTHER"; "workflow_dispatch"; "success"; "a-person"; "10"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "09")] | .unreadable = ["$OTHER...main"]
+start~an audit of main's head is queued, and none is started~refused~has not finished~.audits = [run("trunk-audit"; "$MAIN"; "push"; "running"; "a-person"; "09") | .status = "queued", run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")]
 start~the audit started for main's head is queued, then running, then done~landed~~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.dispatched = "slow" | .env.expect = "pre"
-start~main moved while the landing waited, and its new head is audited~landed~~.env.then = "$OTHER" | .then_audits = [run("trunk-audit"; "$OTHER"; "push"; "success"; "a-person"; "10"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "09")]
-skip~main moved while the landing waited, and its new head is audited~landed~~.env.then = "$OTHER" | .then_audits = [run("trunk-audit"; "$OTHER"; "push"; "success"; "a-person"; "10"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "09")]
-start~main moved while the landing waited, and its new head has no audit~refused~no successful run of trunk-audit for 2222222 on main~.env.then = "$OTHER"
-skip~main moved while the landing waited, and its new head has no audit~refused~no successful run of trunk-audit for 2222222 on main~.env.then = "$OTHER"
-skip~main's head cannot be read again just before acting~refused~not landed: could not read main's head from the forge, just before acting~.env.then = "unreadable"
+start~main moved while the landing waited, and its new head is audited~landed~~.env.then = "$NEWER" | .then_audits = [run("trunk-audit"; "$NEWER"; "push"; "success"; "a-person"; "10"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "09")]
+skip~main moved while the landing waited, and its new head is audited~landed~~.env.then = "$NEWER" | .then_audits = [run("trunk-audit"; "$NEWER"; "push"; "success"; "a-person"; "10"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "09")]
+start~main moved while the landing waited, and its new head has no audit~refused~no successful run of trunk-audit for 6666666 on main~.env.then = "$NEWER"
+skip~main moved while the landing waited, and its new head has no audit~refused~no successful run of trunk-audit for 6666666 on main~.env.then = "$NEWER"
+start~main moved while the landing waited, its new head has no audit, and something is stacked on the change: it is not moved~refused~no successful run of trunk-audit for 6666666 on main~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .env.then = "$NEWER"
+skip~main moved while the landing waited, its new head has no audit, and something is stacked on the change: it is not moved~refused~no successful run of trunk-audit for 6666666 on main~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .env.then = "$NEWER"
+start~main moved while the landing waited, and its new head's audit is still running~refused~has not finished~.env.then = "$NEWER" | .then_audits = [run("trunk-audit"; "$NEWER"; "push"; "running"; "a-person"; "10"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "09")]
+skip~main's head cannot be read again after the gates~refused~not landed: could not read main's head from the forge, after the gates~.env.then = "unreadable"
+start~main's head cannot be read again after the gates~refused~not landed: could not read main's head from the forge, after the gates~.env.then = "unreadable"
 start~main's head has no audit, and one cannot be started~refused~could not start trunk-audit on main for 4444444~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.dispatch = "refused" | .env.expect = "pre-refused"
 start~the audit started for main's head fails~refused~the run of trunk-audit for 4444444 failed~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.dispatched = "failure" | .env.expect = "pre-refused"
 start~the audit started for main's head never appears~refused~never appeared~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.dispatched = "never" | .env.expect = "pre-refused"
@@ -348,7 +360,8 @@ build() {
     jobs="jobs-skip.json"
     files="files-skip.json"
   fi
-  jq -n --arg main "$MAIN" --slurpfile pr "$BASE/pr.json" --slurpfile events "$BASE/events.json" \
+  jq -n --arg main "$MAIN" --argjson line "[\"$HEAD\", \"$OTHER\", \"$EARLIER\", \"$MAIN\", \"$NEWER\", \"$MERGED\"]" \
+    --slurpfile pr "$BASE/pr.json" --slurpfile events "$BASE/events.json" \
     --slurpfile run "$BASE/run.json" --slurpfile jobs "$BASE/$jobs" \
     --slurpfile files "$BASE/$files" --slurpfile checks "$BASE/check-runs.json" \
     --slurpfile collaborators "$BASE/collaborators.json" \
@@ -368,12 +381,17 @@ build() {
       main: {sha: \$main},
       audits: [run(\"trunk-audit\"; \$main; \"push\"; \"success\"; \"a-person\"; \"09\")],
       then_audits: [],
+      compare: ([\$line[] | {key: \"\\(.)...main\", value: {status: \"ahead\"}}]
+                + [range(0; \$line | length) as \$i | range(0; \$line | length) as \$j | select(\$i != \$j)
+                   | {key: \"\\(\$line[\$i])...\\(\$line[\$j])\", value: {status: (if \$i < \$j then \"ahead\" else \"behind\" end)}}]
+                | from_entries),
+      unreadable: [],
       moved: [],
       env: {ref: \"refs/heads/main\", token: \"second-token\", retarget: \"\", repo: \"\",
             limit: \"\", rounds: \"\", approval: \"\", reviews: \"\", author: \"\",
             push: \"trunk-audit main-moved\", dispatched: \"\", dispatch: \"\", heal: \"once\",
             audits: \"\", main: \"\", then: \"\", merge: \"\", expect: \"\"}} | ($3)" >"$1/all.json"
-  for pair in pr:pr events:events run:run jobs:jobs files:files checks:check-runs collaborators:collaborators stacked:stacked repo:repo tokens:tokens reviews:reviews comments:comments main:main audits:audit-runs moved:moved-runs; do
+  for pair in pr:pr events:events run:run jobs:jobs files:files checks:check-runs collaborators:collaborators stacked:stacked repo:repo tokens:tokens reviews:reviews comments:comments main:main audits:audit-runs moved:moved-runs compare:compare; do
     jq ".${pair%%:*}" "$1/all.json" >"$1/${pair#*:}.json"
   done
   [ "$(jq -r .env.approval "$1/all.json")" = "" ] || jq -r .env.approval "$1/all.json" >"$1/approval"
@@ -392,6 +410,7 @@ build() {
     *) jq '{sha: .env.then}' "$1/all.json" >"$1/main-then.json" ;;
   esac
   [ "$(jq '.then_audits | length' "$1/all.json")" = 0 ] || jq .then_audits "$1/all.json" >"$1/audit-runs-then.json"
+  jq -r '.unreadable[]' "$1/all.json" >"$1/compare-unreadable"
   [ "$(jq -r .env.merge "$1/all.json")" != unreadable ] || : >"$1/merge-unreadable"
   [ "$(jq -r .env.retarget "$1/all.json")" != unlisted ] || : >"$1/stacked-unreadable"
   for read in default branch rules; do
@@ -640,9 +659,13 @@ said() {
         return
       }
       ;;
-    *"not landed: could not read the runs of trunk-audit"*)
+    *"not landed: could not read the runs of trunk-audit"* | *"not landed: could not read how "*)
       [ "$2" = 1 ] || {
         echo "the audits could not be read, and the exit code is $2, not 1"
+        return
+      }
+      grep -q -e '^- could not read the runs of trunk-audit' -e '^- could not read how ' "$w" || {
+        echo "the audits could not be read, and the change was not told"
         return
       }
       ;;
@@ -675,7 +698,7 @@ said() {
 # audits_right <dir> <exit code> <output>: ok, or the first thing wrong with
 # what the landing started, measured against env.expect. STARTED is a run of
 # trunk-audit or main-moved asked for through the stub, with the token.
-STARTED='^workflow run \(trunk-audit\|main-moved\)\.yml '
+STARTED='^workflow run [a-z-]*\.yml '
 audits_right() {
   w="$1/writes"
   expect=$(jq -r .env.expect "$1/all.json")
@@ -763,7 +786,7 @@ $after_moved"
         echo "the change is merged by then, and the landing did not exit 0 (exit $2)"
         return
       }
-      [ "$(grep -c '^| `\(trunk-audit\|main-moved\)` | NOT ON RECORD: ' "$w")" = 2 ] || {
+      [ "$(grep -c -e '^| `trunk-audit` | NOT ON RECORD: ' -e '^| `main-moved` | NOT ON RECORD: ' "$w")" = 2 ] || {
         echo "neither workflow is on record for the merge commit, and the change was not told so of both"
         return
       }
@@ -1229,8 +1252,10 @@ hand "land.yml cannot be started" never "could not start" REFUSED-TO-START
 
 # change/trunk-audit.sh: what reached main since the last audit. The forge
 # is compare.json ("base...head" -> {status, total_commits, commits}),
-# commits.json (commit -> {pulls, files, by}) and the audit's own runs; a
-# pair or a commit that is not there cannot be read. A is the commit the
+# commits.json (commit -> {pulls, files, by}) and the audit's own runs. A
+# commit that is not there cannot be read; a pair that is not there is one
+# the forge does not know (404); a pair named in `unreadable` is refused as
+# a server refuses. A is the commit the
 # latest successful audit names, B and C came after it, and main's head is
 # C. X is on no branch of main's. N is the anchor: where the first audit in
 # this form starts, when none is on record.
@@ -1252,11 +1277,14 @@ taudit() { # taudit <name> <exit wanted> <phrase it must print> <findings writte
   last="$6"
   shift 6
   jq -n --arg a "$A" --arg b "$B" --arg c "$C" --arg x "$X" --arg anchor "$N" --arg last "$last" "
-    def run(\$c; \$at): {display_title: \"trunk-audit \(\$c)\", event: \"push\", head_sha: \$c, head_branch: \"main\",
+    def run(\$c; \$at): {id: (\$at | tonumber), display_title: \"trunk-audit \(\$c)\", event: \"push\", head_sha: \$c, head_branch: \"main\",
       path: \".github/workflows/trunk-audit.yml\", status: \"completed\", conclusion: \"success\",
       triggering_actor: {login: \"a-person\"}, created_at: \"2026-12-01T\(\$at):00:00Z\", html_url: \"audit-\(\$c[0:4])\"};
     {compare: {\"\(\$c)...main\": {status: \"identical\"}, \"\(\$b)...main\": {status: \"ahead\"},
-               \"\(\$x)...main\": {status: \"diverged\"},
+               \"\(\$a)...main\": {status: \"ahead\"}, \"\(\$x)...main\": {status: \"diverged\"},
+               \"\(\$c)...\(\$a)\": {status: \"behind\", total_commits: 0, commits: []},
+               \"\(\$b)...\(\$c)\": {status: \"ahead\", total_commits: 1, commits: [{sha: \$c}]},
+               \"\(\$c)...\(\$x)\": {status: \"diverged\", total_commits: 1, commits: [{sha: \$x}]},
                \"\(\$a)...\(\$c)\": {status: \"ahead\", total_commits: 2, commits: [{sha: \$b}, {sha: \$c}]},
                \"\(\$anchor)...\(\$c)\": {status: \"ahead\", total_commits: 2, commits: [{sha: \$b}, {sha: \$c}]},
                \"\(\$a)...\(\$b)\": {status: \"ahead\", total_commits: 1, commits: [{sha: \$b}]},
@@ -1265,10 +1293,11 @@ taudit() { # taudit <name> <exit wanted> <phrase it must print> <findings writte
      commits: {(\$b): {pulls: [{number: 7}], files: [\"apps/plp/src/server.js\"]},
                (\$c): {pulls: [], files: [\"gates/smoke.sh\"]}},
      audits: (if \$last == \"-\" then [] else [run(\$last; \"09\")] end),
-     refuse: \"\"} | ($change)" >"$fx/all.json"
+     unreadable: [], refuse: \"\"} | ($change)" >"$fx/all.json"
   jq .compare "$fx/all.json" >"$fx/compare.json"
   jq .commits "$fx/all.json" >"$fx/commits.json"
   jq .audits "$fx/all.json" >"$fx/audit-runs.json"
+  jq -r '.unreadable[]' "$fx/all.json" >"$fx/compare-unreadable"
   [ "$(jq -r .refuse "$fx/all.json")" != issue ] || : >"$fx/issue-refused"
   [ "$(jq -r .refuse "$fx/all.json")" != runs ] || : >"$fx/runs-unreadable-trunk-audit"
   : >"$fx/writes"
@@ -1307,9 +1336,24 @@ taudit "a file moved within the control plane with no pull request" 0 "0 finding
 taudit "history was rewritten since the last audit" 0 "force push to main detected" 1 ".compare[\"$A...$C\"].status = \"diverged\"" "$A" $T "$C"
 taudit "the push says it was forced" 0 "force push to main detected" 1 . "$A" $T "$C" true
 taudit "the commit named is not on main" 3 "is not on main (diverged)" 0 . "$A" $T "$X"
-taudit "main went back behind what was last audited" 0 "force push to main detected" 1 . "$C" $T "$B"
-taudit "whether it is on main cannot be read" 1 "could not read whether ccccccc is on main" 0 "del(.compare[\"$C...main\"])" "$A" $T "$C"
-taudit "the range cannot be read" 1 "could not read the commits from aaaaaaa to ccccccc" 0 "del(.compare[\"$A...$C\"])" "$A" $T "$C"
+taudit "an audit asked for a commit behind the last audited one, which is still on main" 0 "it is already inside an audit" 0 . "$C" $T "$B"
+taudit "main went back behind what was last audited" 0 "main went back" 1 \
+  ".compare[\"$C...main\"].status = \"behind\" | .compare[\"$B...main\"].status = \"identical\"" "$C" $T "$B"
+taudit "main went back, and whether the last audited commit is still on main cannot be read" 1 "could not read whether ccccccc is still on main" 0 \
+  ".compare[\"$B...main\"].status = \"identical\" | .unreadable = [\"$C...main\"]" "$C" $T "$B"
+taudit "the commit the last audit names is gone from the forge" 0 "IS NOT AUDITED" 1 "del(.compare[\"$A...$C\"])" "$A" $T "$C"
+taudit "whether it is on main cannot be read" 1 "could not read whether ccccccc is on main" 0 ".unreadable = [\"$C...main\"]" "$A" $T "$C"
+taudit "the commit named is one the forge does not know" 3 "is not on main (unknown to the forge)" 0 "del(.compare[\"$C...main\"])" "$A" $T "$C"
+taudit "the range cannot be read" 1 "could not read the commits from aaaaaaa to ccccccc" 0 ".unreadable = [\"$A...$C\"]" "$A" $T "$C"
+taudit "a forced push whose range then cannot be finished writes nothing" 1 "could not read the pull requests behind ccccccc" 0 \
+  ".commits[\"$C\"] |= del(.pulls)" "$A" $T "$C" true
+taudit "a finding, and then a commit that cannot be read: nothing is written" 1 "could not read the pull requests behind ccccccc" 0 \
+  ".commits[\"$B\"].pulls = [] | .commits[\"$C\"] |= del(.pulls)" "$A" $T "$C"
+taudit "a commit with no pull request, too large to read whole" 0 "is too large to read whole" 1 \
+  ".commits[\"$C\"].files = [range(3000) | \"docs/f\(.)\"]" "$A" $T "$C"
+taudit "a commit of 1500 renames outside the apps is read whole" 0 "0 finding(s)" 0 \
+  ".commits[\"$C\"].files = [range(1500) | {filename: \"docs/f\(.)\", previous_filename: \"docs/g\(.)\"}]" "$A" $T "$C"
+taudit "a commit answered with no list of files" 1 "could not read the files of ccccccc" 0 ".commits[\"$C\"].files = \"none\"" "$A" $T "$C"
 taudit "fewer commits are listed than the range holds" 1 "could not read all 3 commits" 0 ".compare[\"$A...$C\"].total_commits = 3" "$A" $T "$C"
 taudit "a rewritten range that is not all listed writes no finding" 1 "could not read all 3 commits" 0 \
   ".compare[\"$A...$C\"].total_commits = 3 | .compare[\"$A...$C\"].status = \"diverged\"" "$A" $T "$C"
@@ -1321,7 +1365,7 @@ taudit "a finding cannot be written" 1 "a finding could not be written to issue 
 taudit "the finding says who made the commit" 0 "1 finding(s)" 1 ".commits[\"$B\"].pulls = [] | .commits[\"$B\"].by = \"someone-else\"" "$A" $T "$C"
 n=$((n + 1))
 got=landed
-grep -q '^issue comment 1 .*by someone-else, touches 1 file' "$fx/writes" || got=refused
+grep -q '^issue comment 1 .*authored by someone-else, touches 1 file' "$fx/writes" || got=refused
 report audit "the finding on the issue names who made the commit" landed "$got" ok "$(cut -c1-200 "$fx/writes")"
 taudit "main was deleted" 3 "main was deleted" 0 . "$A" $T "$ZERO"
 taudit "a commit named by seven characters" 2 "usage: trunk-audit.sh" 0 . "$A" $T ccccccc
@@ -1338,8 +1382,17 @@ taudit "a dry run from a start named by hand writes nothing" 0 "finding (not wri
 # prints is run as printed, and the answer must then be yes.
 taudit "audited: the latest successful audit is of the commit" 0 "push audit-cccc" 0 . "$C" ./change/audited.sh check trunk-audit "$C"
 taudit "not audited: the latest is of an earlier commit" 5 "no successful run of trunk-audit for ccccccc on main (none)" 0 . "$A" ./change/audited.sh check trunk-audit "$C"
-taudit "not audited: a later audit is of another commit" 5 "the latest successful audit on main is of bbbbbbb, not of ccccccc" 0 \
+taudit "audited: a later audit of an earlier commit takes nothing away" 0 "push audit-cccc" 0 \
   ".audits += [run(\"$B\"; \"10\")]" "$C" ./change/audited.sh check trunk-audit "$C"
+taudit "audited: the commit is behind the one the latest audit names" 0 "covered audit-cccc" 0 . "$C" ./change/audited.sh check trunk-audit "$B"
+taudit "not audited: the latest audit is of a commit main no longer includes" 5 "main went back, or was rewritten, since that audit" 0 \
+  ".audits += [run(\"$X\"; \"10\")]" "$C" ./change/audited.sh check trunk-audit "$C"
+taudit "not audited: the latest audit is of a commit the forge no longer knows" 5 "main went back, or was rewritten, since that audit" 0 \
+  ".audits += [run(\"$N\"; \"10\")]" "$C" ./change/audited.sh check trunk-audit "$C"
+taudit "whether main still includes the commit the latest audit names cannot be read" 1 "could not read how" 0 \
+  ".audits += [run(\"$B\"; \"10\")] | .unreadable = [\"$B...main\"]" "$C" ./change/audited.sh check trunk-audit "$C"
+taudit "last: of two runs made in the same second, the one the forge numbered later" 0 "$B record" 0 \
+  ".audits = [run(\"$A\"; \"09\") + {id: 1}, run(\"$B\"; \"09\") + {id: 2}]" - ./change/audited.sh last trunk-audit
 taudit "last: the commit the latest successful audit names" 0 "$B record" 0 ".audits += [run(\"$B\"; \"10\")]" "$A" ./change/audited.sh last trunk-audit
 taudit "last: with none on record, the anchor" 0 "$N anchor" 0 . - ./change/audited.sh last trunk-audit
 taudit "last: a run started by a push for another commit than it names is no record" 0 "$N anchor" 0 ".audits[0].head_sha = \"$B\"" "$A" ./change/audited.sh last trunk-audit
@@ -1359,7 +1412,7 @@ again=$(FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GH_TOKEN=a-person-token GUA
 rc=0
 again="$again
 $(FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GH_TOKEN=workflow-token AUDIT_ANCHOR="$N" GUARD4_WRITES="$fx/writes" \
-  ./change/audited.sh check trunk-audit "$C" 2>&1)" || rc=$?
+  AUDIT_HEAL=never ./change/audited.sh ensure trunk-audit "$C" 2>&1)" || rc=$?
 [ "$rc" = 0 ] || why="${why#ok}; asked again, it answered $rc"
 got=landed
 [ "$why" = ok ] || got=refused

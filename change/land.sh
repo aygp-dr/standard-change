@@ -93,11 +93,13 @@
 # still follows a look at the run that is one step old, not two.
 #
 # WHAT REACHES MAIN IS AUDITED, AND THE AUDIT IS LOOKED FOR (ADR 0009).
-# Before anything is moved, main's head must be audited: the latest
-# successful trunk-audit on main's record must be of it. One that is
-# missing is started here once, and if that does not produce it nothing
-# lands (exit 5). It is asked again of main's head, as it is by then, just
-# before the approval; that time none is started. After the merge the same
+# Before anything is moved, main's head must be audited: it must lie
+# within what the audits on main's record have covered, with main not gone
+# back or rewritten since the latest of them. An audit that is missing is
+# started here once, and if that does not produce it nothing lands (exit
+# 5). It is asked again of main's head, as it is by then, once the gates
+# are in and still before anything is moved; that time none is started.
+# After the merge the same
 # is asked for the merge commit, for trunk-audit and for main-moved, and
 # what was found is printed and said on the change (change/audited.sh).
 #
@@ -194,7 +196,9 @@ idle_approval() { idle approval "$@"; }
 # landing finds main's head unaudited and deals with it before it does
 # anything else.
 after_merge() {
-  merged=$(gh api "repos/$R/pulls/$PR" --jq '.merge_commit_sha // empty' 2>/dev/null) || merged=''
+  # Only a merged change has a merge commit: before the merge that field
+  # holds a commit the forge made to try the merge, which is on no branch.
+  merged=$(gh api "repos/$R/pulls/$PR" --jq 'if .merged == true then .merge_commit_sha // empty else empty end' 2>/dev/null) || merged=''
   rows=''
   usual=1
   for w in trunk-audit main-moved; do
@@ -213,6 +217,8 @@ after_merge() {
       case "$got" in
         push\ *) rows="$rows
 | \`$w\` | on record, started by the push: ${got#* } |" ;;
+        covered\ *) rows="$rows
+| \`$w\` | on record, inside a later audit of \`main\`: ${got#* } |" ;;
         *)
           usual=0
           rows="$rows
@@ -382,10 +388,10 @@ able=$(./change/approve.sh check "$PR" 2>&1) || rc=$?
 [ "$rc" = 0 ] || idle_approval "$rc" "$able" "Nothing was moved, approved or merged."
 
 # --- has what is on main been audited? ----------------------------------------
-# main's head, as it is now, must be what the latest successful trunk-audit
-# on main's record is of. If it is not, one is started here, once, and
-# waited for; if that does not produce it, nothing lands (change/audited.sh;
-# ADR 0009). Where that audit starts is not this script's to say. The
+# main's head, as it is now, must be audited (change/audited.sh says what
+# that means). If it is not, an audit is started here, once, and waited
+# for; if that does not produce it, nothing lands (ADR 0009). Where that
+# audit starts is not this script's to say. The
 # landing does not vouch for itself by this: the audit is another workflow,
 # and what it finds goes to the estate issue.
 main_head=$(gh api "repos/$R/commits/main" --jq .sha 2>/dev/null) ||
@@ -402,15 +408,17 @@ case "$audit" in
     ;;
   *) control audit "main's head $main_short has one on record (${audit%% *}): ${audit#* }" ;;
 esac
-# MAIN'S HEAD AGAIN, JUST BEFORE ACTING. The audit above was asked for before
+# MAIN'S HEAD AGAIN, AFTER THE GATES. The audit above was asked for before
 # the gates were waited for, which for release:skip can be half an hour,
 # and another landing may have merged since, or main may have been moved
-# some other way. So it is asked again just before the approval, of main's
-# head as it is then. If main has moved, the push that moved it should have
-# started the audit: this waits a little for that one and starts none.
+# some other way. So it is asked again once the gates are in, of main's
+# head as it is then, before anything is moved and before the last look
+# at the release run: what follows it is a move, that look, and the
+# approval. If main has moved, the push that moved it should have started
+# the audit: this waits a little for that one and starts none.
 audited_still() { # audited_still <what was done so far>
   now=$(gh api "repos/$R/commits/main" --jq .sha 2>/dev/null) ||
-    idle audit 1 "could not read main's head from the forge, just before acting" "$1"
+    idle audit 1 "could not read main's head from the forge, after the gates" "$1"
   rc=0
   again=$(AUDIT_HEAL=never ./change/audited.sh ensure trunk-audit "$now" 2>&1) || rc=$?
   [ "$rc" = 0 ] || idle audit "$rc" "$again" "$1"
@@ -457,12 +465,16 @@ if [ "$VERB" = start ]; then
   # The run is read, what is stacked on the change is moved, and the run is
   # read again: a person who cancels while the move is made has taken the
   # word back.
+  # Main's head is asked about again here: after the gates, before
+  # anything is moved, and before the last look at the run. A refusal has
+  # moved nothing, and a wait for an audit that is still running is over
+  # before that last look.
+  audited_still "Nothing was moved, approved or merged."
   live
   move_stacked
   live
   control gates "$green of 4 green on $short, as GitHub Actions reported them"
   control estates "claim, staging and production succeeded in run $RUN attempt $ATTEMPT"
-  audited_still "What is stacked on the change was moved; nothing was approved or merged."
   # Only the second identity approves, and it approves THIS commit. Its
   # approval is read back from the forge before anything is merged.
   rc=0
@@ -559,11 +571,13 @@ still_asked
 # call reads them as the second identity. A read that fails only for the
 # second identity is then "gates not green", after the move.)
 ./change/unaffected.sh "$PR" "$HEAD" --check
+# Main's head is asked about again here, for the reasons given where
+# release:start does it: before the move, and before the last questions.
+audited_still "Nothing was moved, approved or merged."
 move_stacked
 still_asked
 # The move is made. unaffected.sh is told so, and the second identity neither
 # lists nor moves anything.
 export LAND_MOVED_STACKED=1
-audited_still "What is stacked on the change was moved; nothing was approved or merged."
 as_second ./change/unaffected.sh "$PR" "$HEAD"
 after_merge
