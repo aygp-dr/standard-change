@@ -1392,7 +1392,7 @@ taudit "not audited: the latest audit is of a commit the forge no longer knows" 
 taudit "whether main still includes the commit the latest audit names cannot be read" 1 "could not read how" 0 \
   ".audits += [run(\"$B\"; \"10\")] | .unreadable = [\"$B...main\"]" "$C" ./change/audited.sh check trunk-audit "$C"
 taudit "last: of two runs made in the same second, the one the forge numbered later" 0 "$B record" 0 \
-  ".audits = [run(\"$A\"; \"09\") + {id: 1}, run(\"$B\"; \"09\") + {id: 2}]" - ./change/audited.sh last trunk-audit
+  ".audits = [run(\"$B\"; \"09\") + {id: 2}, run(\"$A\"; \"09\") + {id: 1}]" - ./change/audited.sh last trunk-audit
 taudit "last: the commit the latest successful audit names" 0 "$B record" 0 ".audits += [run(\"$B\"; \"10\")]" "$A" ./change/audited.sh last trunk-audit
 taudit "last: with none on record, the anchor" 0 "$N anchor" 0 . - ./change/audited.sh last trunk-audit
 taudit "last: a run started by a push for another commit than it names is no record" 0 "$N anchor" 0 ".audits[0].head_sha = \"$B\"" "$A" ./change/audited.sh last trunk-audit
