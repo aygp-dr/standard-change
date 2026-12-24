@@ -134,6 +134,15 @@ it does for the other codes.
   without running `change/land.sh` is not held to it.
 - That the one who approves is not the one who asked. The second identity
   may not be the author; it may be the account that said the word.
+- That the identity that approves cannot merge. It does both, with one
+  token, and has since ADR 0006. `research/findings/reviewer-identity.org`
+  states the opposite as its second rule ("the reviewer must not be able to
+  merge"), and issue #78 records that the rule is not met. For a landing
+  through `land.yml` it is not met by design, and this ADR does not restore
+  it. What holds instead: the approval and the merge are of one commit, both
+  read from the forge, and the script that holds the token is `main`'s.
+  Separating the two (a token that may approve and not merge, and a merge
+  made by something else) is not done here.
 - That `GET /user` answers for a fine-grained token. The call was run here
   with the two accounts' own tokens and returned `login` and `type` as
   used. It was not run with a fine-grained token. If it does not answer,
