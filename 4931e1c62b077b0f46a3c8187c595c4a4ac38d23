@@ -1,0 +1,8 @@
+Timeline
+- 2026-12-24: searched the tree for every merge, push to main, ref write and contents: write. Seven places; change/settle.sh and change/release.sh merge without asking for the approval. change/merge-paths.tsv records them and merge_paths in gates/land-test.sh holds the table to the tree.
+- Failed on the way: the gate found itself (the words it searches for are in gates/land-test.sh) and the stub's text for a GraphQL merge. The search words are now split in two in the test, and the stub's message was reworded.
+
+Reproduction
+- sh gates/land-test.sh -> land-test: 254/254 cases, 0 failure(s)
+- the 18 merge-path cases alone -> 18/18
+- Checks on the pull request at this commit: e2e, gate-selftest, label, lint, production-first, test all pass.
