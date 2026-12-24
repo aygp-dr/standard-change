@@ -1,0 +1,146 @@
+# ADR 0008: A control that did not operate refuses the landing
+
+Status: proposed, 2026-12-24. Not in force until this change is on `main`.
+
+## Context
+
+ADR 0007 gave the second identity one place to act: `land.yml`, started on
+`main`, running `change/land.sh`. Its token was to live in the `approver`
+environment. Until that token exists the secret is empty, and the scripts
+were written to go on without it: the workflow's own token merged, and the
+post-implementation review carried the line `approval | NONE`.
+
+What that produced, read from the forge on 2026-12-24
+(`gh pr view N --json mergedBy,reviews,reviewDecision`):
+
+| change | merged | merged by | reviews | review decision |
+|---|---|---|---|---|
+| #148 | 2026-12-15 | `app/github-actions` | 0 | none |
+| #155 | 2026-12-16 | `app/github-actions` | 0 | none |
+| #158 | 2026-12-17 | `app/github-actions` | 0 | none |
+| #160 | 2026-12-23 | `app/github-actions` | 0 | none |
+| #161 | 2026-12-23 | `app/github-actions` | 0 | none |
+| #162 | 2026-12-23 | `app/github-actions` | 0 | none |
+| #163 | 2026-12-23 | `app/github-actions` | 0 | none |
+| #164 | 2026-12-23 | `app/github-actions` | 0 | none |
+| #165 | 2026-12-23 | `app/github-actions` | 0 | none |
+
+Nine landings, none approved by anyone. Each one said so, accurately, in its
+own PIR and in its run's log. Nothing read those lines, and nothing had to.
+
+The approval step was a control that was configured, was not operating, and
+passed. A report of a control's absence is not the control.
+
+## Decision
+
+**The second identity's approval is required for `release:start` and
+`release:skip`. If it did not operate, the landing is refused with a named
+reason and nothing is merged.**
+
+1. The approval is made in one place, `change/approve.sh`. `change/land.sh`
+   and `change/unaffected.sh` call it and do nothing in the second
+   identity's name without it.
+2. Everything the approval depends on is asked of the forge, not assumed:
+   - there is a credential (`APPROVER_TOKEN`; on a host, the keychain's
+     token for the login);
+   - the credential is the second identity's: `GET /user` answers the login
+     named in `APPROVER_LOGIN` (default `aygp-dr`) and an account of type
+     `User`;
+   - the second identity is not the change's author.
+3. These three are asked **before** anything is moved, approved or merged,
+   and for `release:skip` before the wait for the gates: `approve.sh check`.
+4. The approval is posted with `commit_id`, so it is of the commit that was
+   checked. `gh pr review --approve` approves whatever the head is when the
+   call arrives.
+5. The approval is then **read back** from the forge's list of reviews, with
+   the caller's own credential: the review just posted, by that login,
+   `APPROVED`, on that commit. The exit code of the call that posted it is
+   not the evidence.
+6. `as_second` in `change/land.sh` no longer falls back to the workflow's
+   own token. There is no second road to a merge.
+7. What operated is written down where it is read: one line a control in
+   the run's log and step summary (`control approval: operated: ...`), and
+   the PIR names the approver, the review id and the commit.
+
+## What is refused, and how it ends
+
+Each row is a case in `gates/land-test.sh`, planted in the recorded forge
+that the scripts run against unmodified. "Nothing moved" means no pull
+request stacked on the change had its base changed.
+
+| planted fault | where it stops | exit | final state |
+|---|---|---|---|
+| no token for the second identity | `approve.sh check` | 5 | nothing moved, approved or merged; the change is told |
+| the token is another account's | `approve.sh check` | 5 | same |
+| the token is the workflow's own | `approve.sh check` | 5 | same |
+| the token is an app's, under the expected name | `approve.sh check` | 5 | same |
+| the forge does not know the token | `approve.sh check` | 5 | same |
+| the second identity wrote the change | `approve.sh check` | 5 | same |
+| the change's author cannot be read | `approve.sh check` | 5 | same |
+| the forge refuses the approval | `approve.sh approve` | 5 | what was stacked is moved and on record; nothing approved or merged |
+| the approval is not on the forge's record | read-back | 5 | approval posted; nothing merged; the change is told |
+| the record is of another commit, a comment, another login, or another id | read-back | 5 | same |
+| the reviews cannot be read once the approval is posted | read-back, three tries | 1 | approval posted and unconfirmed; nothing merged; the change is told |
+
+Exit 5 is new and means only this: the approval did not operate, or cannot.
+It is not a refusal of the change (3) and not the gates (4). A release run
+that hands over to `land.yml` reports the landing as refused or failed, as
+it does for the other codes.
+
+## Consequences
+
+- **Until the second identity's token is in the `approver` environment,
+  neither verb lands anything.** Every landing stops at the first check
+  with "no credential for the second identity". That is the decision, not a
+  side effect: the alternative is the table above.
+- The landing of this change itself is made by `main`'s copy of the
+  scripts, which is the copy from before it. It can land without the token.
+  The first landing after it cannot.
+- With the token present the merge is made by the second identity, not by
+  the workflow's own token, so the merge starts the workflows that listen
+  for a push to `main`. See the next section.
+- A change opened by the second identity's account can no longer land by
+  `release:skip`. Before, it merged with no review (#135).
+- `change/unaffected.sh --check` now also answers "can it be approved", so
+  "would be merged" keeps meaning what it says.
+- The host path through `change/driver.sh` is unchanged. It was already
+  closed: its approval is followed by guard 4, which fails without a review
+  or a proxy record on the head.
+
+## What this does not establish
+
+- That the forge requires the approval. `main` has no rule requiring a
+  review, so the requirement is this script's. Anything that can merge
+  without running `change/land.sh` is not held to it.
+- That the one who approves is not the one who asked. The second identity
+  may not be the author; it may be the account that said the word.
+- That `GET /user` answers for a fine-grained token. The call was run here
+  with the two accounts' own tokens and returned `login` and `type` as
+  used. It was not run with a fine-grained token. If it does not answer,
+  the landing stops at the first check and says so.
+- That the read-back survives a forge that is slow to show a new review.
+  Three reads, two seconds apart, then exit 1 with the approval left posted.
+  A second attempt posts a second approval; that is harmless and visible.
+
+## The same defect, elsewhere
+
+`trunk-audit.yml` and `main-moved.yml` listen for a push to `main`. A merge
+made with a workflow's own token starts no other workflow (ADR 0006,
+Consequences), so neither has run since 2026-12-15 (`189ef0a`): the same
+nine landings. One audits what reached `main`; the other withdraws staging
+verdicts that `main` has outrun. Both are configured, neither operated, and
+nothing said so.
+
+This change does not fix that. With the token present the merges will start
+both again, but nothing would notice if they stopped. That is a separate
+change: `land.yml` starting both for the merged commit, and the next
+landing refusing if `main`'s head has no audit on record.
+
+## Evidence
+
+- `sh gates/land-test.sh`: every case in the table above, and every earlier
+  case with the approval now required. `--selftest` expects another outcome
+  for every row and requires every row to fail.
+- Not run: any of this against GitHub. The first landing with the token is
+  the first run of `approve.sh` on the forge, and the first run of
+  `main-moved` and `trunk-audit` since 2026-12-15.

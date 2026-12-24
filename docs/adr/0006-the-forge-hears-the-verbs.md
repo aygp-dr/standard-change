@@ -62,7 +62,8 @@ estate. A verb is consumed by whichever acts first.
   the approval is recorded as refused and a merge by the default token
   triggers no other workflow. Since ADR 0007 only `land.yml` names that
   secret; `release:end` and a failed release are ended with the workflow's
-  own token.
+  own token. (ADR 0008 ends the second sentence: without the token nothing
+  is merged.)
 - An Actions release is evidence that the build starts, serves and crawls
   clean. It is not evidence about the host estate, and the PIR says so.
 - Guard 0 refuses a branch behind `main` instead of updating it: a push made
