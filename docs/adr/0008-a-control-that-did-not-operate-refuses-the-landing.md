@@ -49,16 +49,23 @@ reason and nothing is merged.**
    - the second identity is not the change's author.
 3. These three are asked **before** anything is moved, approved or merged,
    and for `release:skip` before the wait for the gates: `approve.sh check`.
-4. The approval is posted with `commit_id`, so it is of the commit that was
-   checked. `gh pr review --approve` approves whatever the head is when the
-   call arrives.
-5. The approval is then **read back** from the forge's list of reviews, with
-   the caller's own credential: the review just posted, by that login,
-   `APPROVED`, on that commit. The exit code of the call that posted it is
-   not the evidence.
-6. `as_second` in `change/land.sh` no longer falls back to the workflow's
-   own token. There is no second road to a merge.
-7. What operated is written down where it is read: one line a control in
+4. **An approval that already stands is not posted again.** The reviews are
+   read first. If the second identity's last deciding review is an approval
+   of this commit, that is the approval. A second attempt at a landing, or a
+   scheduler that asks every twenty seconds, finds its own earlier act.
+5. Otherwise the approval is posted with `commit_id`, so it is of the commit
+   that was checked. `gh pr review --approve` approves whatever the head is
+   when the call arrives.
+6. The approval is then **read back** from the forge's list of reviews, up
+   to three times: the second identity's last deciding review must be an
+   approval of that commit. One it has since dismissed, or followed with a
+   request for changes, does not stand. The exit code of the call that
+   posted it is not the evidence either way: a call that failed, whose
+   approval is on record all the same, has operated.
+7. `as_second` in `change/land.sh` no longer falls back to the workflow's
+   own token, and `change/land.sh` takes the second identity's token from
+   `APPROVER_TOKEN` and nowhere else. There is no second road to a merge.
+8. What operated is written down where it is read: one line a control in
    the run's log and step summary (`control approval: operated: ...`), and
    the PIR names the approver, the review id and the commit.
 
@@ -77,10 +84,14 @@ request stacked on the change had its base changed.
 | the forge does not know the token | `approve.sh check` | 5 | same |
 | the second identity wrote the change | `approve.sh check` | 5 | same |
 | the change's author cannot be read | `approve.sh check` | 5 | same |
-| the forge refuses the approval | `approve.sh approve` | 5 | what was stacked is moved and on record; nothing approved or merged |
-| the approval is not on the forge's record | read-back | 5 | approval posted; nothing merged; the change is told |
-| the record is of another commit, a comment, another login, or another id | read-back | 5 | same |
+| the reviews cannot be read before the approval | `approve.sh approve`, three tries | 1 | nothing posted; nothing merged; the change is told |
+| the forge does not accept the approval | `approve.sh approve` | 5 | what was stacked is moved and on record; nothing approved or merged |
+| the approval is not on the forge's record after three reads | read-back | 5 | approval posted; nothing merged; the change is told |
+| the record is of another commit, a comment, another login, or dismissed | read-back | 5 | same |
 | the reviews cannot be read once the approval is posted | read-back, three tries | 1 | approval posted and unconfirmed; nothing merged; the change is told |
+| the forge accepts the approval and its answer is lost | read-back | 0 | the approval is found on record; the change lands |
+| the approval of this commit already stands | first read | 0 | nothing is posted again; the change lands |
+| asked twice about a change that cannot be approved | `unaffected.sh` | 5, twice | the change is told once |
 
 Exit 5 is new and means only this: the approval did not operate, or cannot.
 It is not a refusal of the change (3) and not the gates (4). A release run
@@ -103,6 +114,10 @@ it does for the other codes.
   `release:skip`. Before, it merged with no review (#135).
 - `change/unaffected.sh --check` now also answers "can it be approved", so
   "would be merged" keeps meaning what it says.
+- The host's scheduler calls `change/unaffected.sh` every twenty seconds
+  while `release:skip` is on a change. A refusal for want of the approval is
+  said on the change once, not at every call: the last comment is read
+  first. The refusals that were there before this change are not altered.
 - The host path through `change/driver.sh` is unchanged. It was already
   closed: its approval is followed by guard 4, which fails without a review
   or a proxy record on the head.
@@ -118,9 +133,17 @@ it does for the other codes.
   with the two accounts' own tokens and returned `login` and `type` as
   used. It was not run with a fine-grained token. If it does not answer,
   the landing stops at the first check and says so.
-- That the read-back survives a forge that is slow to show a new review.
-  Three reads, two seconds apart, then exit 1 with the approval left posted.
-  A second attempt posts a second approval; that is harmless and visible.
+- That the read-back survives a forge that takes longer than three reads,
+  two seconds apart, to show a new review. The landing then stops with the
+  approval left posted, and the next attempt finds it standing.
+- That the record is read by anyone but the second identity. Under
+  `release:skip` in Actions the script that approves runs as the second
+  identity, and reads the reviews back with the same token. What it reads
+  is still the forge's record.
+- That the merges outside this path ask for the approval. `change/settle.sh`
+  and `change/release.sh` also merge, and do not call `change/approve.sh`.
+  `change/driver.sh` runs guard 4 before it settles; what stands before the
+  other callers of those two was not examined here.
 
 ## The same defect, elsewhere
 
