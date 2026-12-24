@@ -1,0 +1,13 @@
+Timeline
+- 2026-12-24: built as agent/approver-fails-closed (reviewed head 9ce4fce); an independent read-only review, its findings fixed in 9d5b4fb; 254/254 cases; the self-test fails every row; 20 of 20 mutations caught. Notes on 4055997, 9d5b4fb and 4931e1c hold the detail.
+- 2026-12-24: the owner put the second identity's token in the approver environment (set 21:48:57Z; the environment may run from main only; the empty repository secret deleted), and decided to land this change alone (hq 20261224-115131-15874, A). The first attempt at the token step set nothing: the clipboard did not hold the token when the block ran. It was then stored in the owner's password store and set from there.
+- 2026-12-24 21:52:38Z release:skip; release run 51673479197, land run 51673536418; approved by aygp-dr (review 6501407171, of 9ce4fce) at 21:53:34Z and merged by aygp-dr at 21:53:38Z as 0fa98ca. First landing since 2026-12-15 with an approval on record.
+- main-moved (51673614280) and trunk-audit (51673614274) started by the push, both success: their first runs since 2026-12-15, and the first run of the steps #165 changed in them.
+- change/retarget.sh's first real move: #168 and #169 pointed at main before the branch was deleted; both stayed open.
+
+Reproduction
+- git diff --quiet 9ce4fce 0fa98ca -> exit 0
+- gh api repos/aygp-dr/standard-change/pulls/167/reviews -> aygp-dr APPROVED 9ce4fce id 6501407171
+- gh pr view 167 --json mergedBy -> aygp-dr
+- gh run list --workflow trunk-audit.yml --limit 1 -> 51673614274 push success 0fa98ca
+- Not run on GitHub yet: change/approve.sh (this landing ran main's earlier copy of the scripts); GET /user with a fine-grained token.
