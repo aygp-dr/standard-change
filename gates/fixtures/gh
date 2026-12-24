@@ -128,7 +128,8 @@ case "${1:-}" in
     # cannot find on the default branch.
     printf '%s [as:%s]\n' "$*" "${GH_TOKEN:-none}" >> "${GUARD4_WRITES:-/dev/null}"
     if [ -f "$FIX/dispatch-refused" ]; then echo "gh stub: HTTP 404" >&2; exit 1; fi
-    # trunk-audit.yml and main-moved.yml, started for a commit (-f after=C):
+    # trunk-audit.yml and main-moved.yml, started for a commit (-f after=C,
+    # and nothing else: where an audit starts is not an input):
     # the forge then has a run of that workflow on main named "<workflow> C",
     # started by workflow_dispatch by whoever the token is, and the next read
     # of the workflow's runs shows it. A fixture's file `dispatched` says how
@@ -146,17 +147,26 @@ case "${1:-}" in
         : >> "$FIX/runs-made-$w"
         k=$(($(wc -l < "$FIX/runs-made-$w") + 1))
         who=$(jq -r --arg t "${GH_TOKEN:-}" '.[$t].login // "nobody"' "$FIX/tokens.json" 2>/dev/null || echo nobody)
+        # A run started before the merge is older than the run the push
+        # starts for the merge commit, and one started after it is newer.
+        hour=11
+        if grep -q '^pr merge ' "${GUARD4_WRITES:-/dev/null}" 2>/dev/null; then hour=13; fi
         case "$how" in
           never) ;;
-          running) jq -c -n --arg w "$w" --arg c "$after" --arg who "$who" --argjson k "$k" \
+          # running: it never finishes. slow: it is queued when first
+          # listed, running at the next reading, and has succeeded at the
+          # one after (the readings are counted in slow-<workflow>).
+          running|slow)
+                   jq -c -n --arg w "$w" --arg c "$after" --arg who "$who" --argjson k "$k" --arg h "$hour" --arg how "$how" \
                      '{display_title: "\($w) \($c)", event: "workflow_dispatch", head_branch: "main",
-                       path: ".github/workflows/\($w).yml", status: "in_progress", conclusion: null,
-                       triggering_actor: {login: $who}, created_at: "2026-12-01T11:0\($k):00Z",
+                       path: ".github/workflows/\($w).yml", status: (if $how == "slow" then "queued" else "in_progress" end),
+                       conclusion: null, slow: ($how == "slow"),
+                       triggering_actor: {login: $who}, created_at: "2026-12-01T\($h):0\($k):00Z",
                        html_url: "started-\($w)-\($k)"}' >> "$FIX/runs-made-$w" ;;
-          *)       jq -c -n --arg w "$w" --arg c "$after" --arg who "$who" --argjson k "$k" --arg how "$how" \
+          *)       jq -c -n --arg w "$w" --arg c "$after" --arg who "$who" --argjson k "$k" --arg h "$hour" --arg how "$how" \
                      '{display_title: "\($w) \($c)", event: "workflow_dispatch", head_branch: "main",
                        path: ".github/workflows/\($w).yml", status: "completed", conclusion: $how,
-                       triggering_actor: {login: $who}, created_at: "2026-12-01T11:0\($k):00Z",
+                       triggering_actor: {login: $who}, created_at: "2026-12-01T\($h):0\($k):00Z",
                        html_url: "started-\($w)-\($k)"}' >> "$FIX/runs-made-$w" ;;
         esac ;;
     esac ;;
@@ -212,6 +222,9 @@ case "${1:-}" in
                w=${2#*/actions/workflows/}; w=${w%%.yml*}
                if [ -f "$FIX/runs-unreadable-$w" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
                had="$FIX/audit-runs.json"
+               # audit-runs-then.json: what the forge has for the audit once
+               # main has moved (see commits/main), if the fixture says.
+               if [ -f "$FIX/main-has-moved" ] && [ -f "$FIX/audit-runs-then.json" ]; then had="$FIX/audit-runs-then.json"; fi
                [ "$w" = trunk-audit ] || had="$FIX/moved-runs.json"
                [ -f "$had" ] || had=/dev/null
                made="$FIX/runs-made-$w"
@@ -222,16 +235,33 @@ case "${1:-}" in
                  pushed=$(jq -c -n --arg w "$w" --arg c "$MERGED" \
                    '[{display_title: "\($w) \($c)", event: "push", head_sha: $c, head_branch: "main",
                       path: ".github/workflows/\($w).yml", status: "completed", conclusion: "success",
-                      triggering_actor: {login: "second-identity"}, created_at: "2026-12-01T10:30:00Z",
+                      triggering_actor: {login: "second-identity"}, created_at: "2026-12-01T12:30:00Z",
                       html_url: "pushed-\($w)"}]')
                fi
+               # A slow run moves on one step at each reading after the one
+               # that first lists it: queued, in_progress, then success.
+               : >> "$FIX/slow-$w"
+               echo x >> "$FIX/slow-$w"
+               seen=$(wc -l < "$FIX/slow-$w" | tr -d ' ')
                { if [ "$had" = /dev/null ]; then echo '[]'; else cat "$had"; fi; echo "$pushed"; jq -s '.' "$made"; } \
-                 | jq -s '{workflow_runs: (.[0] + .[1] + .[2])}' | jq -r "$filter" ;;
+                 | jq -s --argjson seen "$seen" '{workflow_runs: (.[0] + .[1] + (.[2] | map(
+                     if .slow == true and $seen >= 3 then .status = "completed" | .conclusion = "success"
+                     elif .slow == true and $seen == 2 then .status = "in_progress" else . end)))}' | jq -r "$filter" ;;
       */actions/workflows/*/runs*) answer land-runs ;;
       # main's head, from main.json ({sha}); main-unreadable refuses the read.
       repos/*/*/commits/main)
                if [ -f "$FIX/main-unreadable" ] || [ ! -f "$FIX/main.json" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
-               jq -r "$filter" "$FIX/main.json" ;;
+               # main-then.json: what main's head is from its second reading
+               # on, for a main that moved while a landing waited.
+               # main-then-unreadable: that second reading is refused.
+               if [ -f "$FIX/main-was-read" ] && [ -f "$FIX/main-then-unreadable" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
+               if [ -f "$FIX/main-was-read" ] && [ -f "$FIX/main-then.json" ]; then
+                 : > "$FIX/main-has-moved"
+                 jq -r "$filter" "$FIX/main-then.json"
+               else
+                 : > "$FIX/main-was-read"
+                 jq -r "$filter" "$FIX/main.json"
+               fi ;;
       # WHAT change/trunk-audit.sh READS. compare.json maps "base...head" to
       # what the forge says of the two ({status, total_commits, commits});
       # commits.json maps a commit to {pulls: [...], files: [...]}. A pair or
@@ -264,7 +294,11 @@ case "${1:-}" in
                c=${2#repos/*/*/commits/}
                [ -f "$FIX/commits.json" ] && jq -e --arg c "$c" 'has($c) and (.[$c] | has("files"))' "$FIX/commits.json" >/dev/null || {
                  echo "gh stub: HTTP 502" >&2; exit 1; }
-               jq --arg c "$c" '{files: [.[$c].files[] | {filename: .}]}' "$FIX/commits.json" | jq -r "$filter" ;;
+               # A file is a name, or {filename, previous_filename} for one
+               # that moved; `by` is the login of whoever made the commit.
+               jq --arg c "$c" '{author: {login: (.[$c].by // "a-pusher")},
+                                 files: [.[$c].files[] | if type == "string" then {filename: .} else . end]}' "$FIX/commits.json" \
+                 | jq -r "$filter" ;;
       # A fixture without reviews.json is a fixture that cannot ANSWER, which is
       # a different fact from "there are no reviews" -- exit 1 so the guard takes
       # its unreachable branch, exactly as it would against a real forge that

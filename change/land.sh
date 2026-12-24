@@ -93,11 +93,13 @@
 # still follows a look at the run that is one step old, not two.
 #
 # WHAT REACHES MAIN IS AUDITED, AND THE AUDIT IS LOOKED FOR (ADR 0009).
-# Before anything is moved, main's head must have a successful trunk-audit
-# on main's record; one that is missing is started here once, and if that
-# does not produce it nothing lands (exit 5). After the merge the same is
-# asked for the merge commit, for trunk-audit and for main-moved, and what
-# was found is printed and said on the change (change/audited.sh).
+# Before anything is moved, main's head must be audited: the latest
+# successful trunk-audit on main's record must be of it. One that is
+# missing is started here once, and if that does not produce it nothing
+# lands (exit 5). It is asked again of main's head, as it is by then, just
+# before the approval; that time none is started. After the merge the same
+# is asked for the merge commit, for trunk-audit and for main-moved, and
+# what was found is printed and said on the change (change/audited.sh).
 #
 # Exit: 0 landed; 3 refused; 4 gates not green, or not reported in time;
 #       5 a control did not operate, or cannot: the second identity's
@@ -201,9 +203,9 @@ after_merge() {
       rc=1
       got="could not read the merge commit of #$PR from the forge"
     elif [ "$w" = trunk-audit ]; then
-      got=$(./change/audited.sh ensure trunk-audit "$merged" "$main_head" 2>&1) || rc=$?
+      got=$(AUDIT_WAIT_TRIES="${AUDIT_AFTER_TRIES:-12}" ./change/audited.sh ensure trunk-audit "$merged" 2>&1) || rc=$?
     else
-      got=$(./change/audited.sh ensure main-moved "$merged" 2>&1) || rc=$?
+      got=$(AUDIT_WAIT_TRIES="${AUDIT_AFTER_TRIES:-12}" ./change/audited.sh ensure main-moved "$merged" 2>&1) || rc=$?
     fi
     got=$(printf '%s\n' "$got" | tail -1)
     if [ "$rc" = 0 ]; then
@@ -380,12 +382,14 @@ able=$(./change/approve.sh check "$PR" 2>&1) || rc=$?
 [ "$rc" = 0 ] || idle_approval "$rc" "$able" "Nothing was moved, approved or merged."
 
 # --- has what is on main been audited? ----------------------------------------
-# main's head, as it is now, must have a successful trunk-audit on main's
-# record. If it has none, one is started here, once, and waited for; if that
-# does not produce one, nothing lands (change/audited.sh; ADR 0009). The
+# main's head, as it is now, must be what the latest successful trunk-audit
+# on main's record is of. If it is not, one is started here, once, and
+# waited for; if that does not produce it, nothing lands (change/audited.sh;
+# ADR 0009). Where that audit starts is not this script's to say. The
 # landing does not vouch for itself by this: the audit is another workflow,
 # and what it finds goes to the estate issue.
-main_head=$(gh api "repos/$R/commits/main" --jq .sha) || unreadable "main's head"
+main_head=$(gh api "repos/$R/commits/main" --jq .sha 2>/dev/null) ||
+  idle audit 1 "could not read main's head from the forge" "Nothing was moved, approved or merged."
 rc=0
 audit=$(AUDIT_APPEAR_TRIES=1 ./change/audited.sh ensure trunk-audit "$main_head" 2>&1) || rc=$?
 [ "$rc" = 0 ] || idle audit "$rc" "$audit" "Nothing was moved, approved or merged."
@@ -398,6 +402,22 @@ case "$audit" in
     ;;
   *) control audit "main's head $main_short has one on record (${audit%% *}): ${audit#* }" ;;
 esac
+# MAIN'S HEAD AGAIN, JUST BEFORE ACTING. The audit above was asked for before
+# the gates were waited for, which for release:skip can be half an hour,
+# and another landing may have merged since, or main may have been moved
+# some other way. So it is asked again just before the approval, of main's
+# head as it is then. If main has moved, the push that moved it should have
+# started the audit: this waits a little for that one and starts none.
+audited_still() { # audited_still <what was done so far>
+  now=$(gh api "repos/$R/commits/main" --jq .sha 2>/dev/null) ||
+    idle audit 1 "could not read main's head from the forge, just before acting" "$1"
+  rc=0
+  again=$(AUDIT_HEAL=never ./change/audited.sh ensure trunk-audit "$now" 2>&1) || rc=$?
+  [ "$rc" = 0 ] || idle audit "$rc" "$again" "$1"
+  [ "$now" = "$main_head" ] ||
+    control audit "main moved to $(printf '%s' "$now" | cut -c1-7) while this landing waited, and that is on record too: $(printf '%s\n' "$again" | tail -1 | cut -d' ' -f2-)"
+  main_head="$now"
+}
 
 # --- what the change touches ----------------------------------------------------
 # The files endpoint stops at 3000. A list that is not the whole change
@@ -442,6 +462,7 @@ if [ "$VERB" = start ]; then
   live
   control gates "$green of 4 green on $short, as GitHub Actions reported them"
   control estates "claim, staging and production succeeded in run $RUN attempt $ATTEMPT"
+  audited_still "What is stacked on the change was moved; nothing was approved or merged."
   # Only the second identity approves, and it approves THIS commit. Its
   # approval is read back from the forge before anything is merged.
   rc=0
@@ -543,5 +564,6 @@ still_asked
 # The move is made. unaffected.sh is told so, and the second identity neither
 # lists nor moves anything.
 export LAND_MOVED_STACKED=1
+audited_still "What is stacked on the change was moved; nothing was approved or merged."
 as_second ./change/unaffected.sh "$PR" "$HEAD"
 after_merge

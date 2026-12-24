@@ -1,43 +1,61 @@
 #!/bin/sh
-# trunk-audit.sh <before> <after> [forced] -- what reached main between two of
-# its commits, audited.
+# trunk-audit.sh <after> [forced] -- what reached main since the last audit,
+# up to <after>, audited.
 #
-# Run by trunk-audit.yml: on a push to main, with the push's own before and
-# after; and when started by hand or by a landing, with the two commits the
-# caller names (ADR 0009). What the caller names is not believed:
+# Run by trunk-audit.yml: on a push to main, with the commit pushed; and
+# when started by hand or by a landing, with the commit the caller names
+# (ADR 0009). WHERE IT STARTS IS NOT THE CALLER'S TO SAY. It starts at the
+# commit the latest successful audit names (change/audited.sh last), so the
+# audits join up: a commit that reached main while nothing ran for it is in
+# the next audit's range, and no audit can be of nothing in particular.
+# Before the first audit in this form, it starts at the anchor that script
+# keeps. And of what the caller does name:
 #
 #   after is on main       it is main's head or an ancestor of it. An audit of
 #                          a commit that is not on main says nothing of main.
-#   history was rewritten  the push says it was forced, or before is not an
-#                          ancestor of after. That is a force push, however
-#                          it is learned of.
-#   a deployable change    a commit in the range that touches apps/ and has
-#   with no pull request   no pull request behind it reached the artifact
+#   history was rewritten  the push says it was forced, or the commit the
+#                          last audit names is not an ancestor of after:
+#                          main was rewritten, or went back. That is a force
+#                          push, however it is learned of.
+#   a deployable change    a commit in the range that touches apps/ (a file
+#   with no pull request   in it now, or one moved out of it) and has no
+#                          pull request behind it reached the artifact
 #                          without a window, a berth or an observation. A
 #                          control-plane commit landing directly is the
 #                          expected case here, not an incident.
 #
 # Each finding is a comment on the estate issue. THE RUN'S CONCLUSION SAYS
 # THAT THE AUDIT OPERATED, NOT THAT IT FOUND NOTHING: it succeeds with
-# findings, and fails only when it could not do its work. A read that fails
-# used to be counted as "no pull request" or "no files" and passed; now it
-# fails the run, and a landing that finds no successful audit of main's head
-# on record refuses (change/audited.sh).
+# findings, and fails only when it could not do its work. A read that fails,
+# or answers with something that is not what was asked for, fails the run;
+# and a landing that does not find main's head audited refuses
+# (change/audited.sh).
 #
-# Exit: 0 audited; 3 what was named is not auditable (not commits, or after
-#       is not on main); 1 the forge could not be read or told; 2 usage.
+# TRUNK_AUDIT_DRY=1 prints findings and writes nothing. Only then may
+# TRUNK_AUDIT_FROM name the start: for reading, by hand, what an audit of a
+# range would say. A dry run is not a workflow's run and is no record.
+#
+# Exit: 0 audited; 3 what was named is not auditable (after is not on main,
+#       or main was deleted); 1 the forge could not be read or told; 2 usage.
 set -eu
-BEFORE="${1:-}"
-AFTER="${2:-}"
-FORCED="${3:-false}"
+AFTER="${1:-}"
+FORCED="${2:-false}"
 R="${GH_REPO:-${GITHUB_REPOSITORY:-aygp-dr/standard-change}}"
 ISSUE="${ESTATE_ISSUE:-1}"
 ZERO=0000000000000000000000000000000000000000
-commit() { printf '%s' "$1" | grep -Eq '^[0-9a-f]{40}$'; }
-if ! commit "$BEFORE" || ! commit "$AFTER"; then
-  echo "usage: trunk-audit.sh <before> <after> [forced], each commit all 40 characters" >&2
+is_commit() {
+  case "$1" in '' | *[!0-9a-f]*) return 1 ;; esac
+  [ "${#1}" = 40 ]
+}
+usage() {
+  echo "usage: trunk-audit.sh <after> [forced], the commit all 40 characters" >&2
+  echo "       TRUNK_AUDIT_FROM=<commit> names the start, and only with TRUNK_AUDIT_DRY=1" >&2
   exit 2
-fi
+}
+[ "$#" -ge 1 ] && [ "$#" -le 2 ] || usage
+is_commit "$AFTER" || usage
+case "$FORCED" in true | false) ;; *) usage ;; esac
+cd "$(dirname "$0")/.."
 short() { printf '%s' "$1" | cut -c1-7; }
 unreadable() {
   echo "::error::could not read $1 from the forge; nothing is audited"
@@ -69,40 +87,65 @@ case "$on_main" in
     ;;
 esac
 
+# Where this audit starts: where the last one ended.
+if [ -n "${TRUNK_AUDIT_FROM:-}" ]; then
+  [ "${TRUNK_AUDIT_DRY:-}" = 1 ] || usage
+  is_commit "$TRUNK_AUDIT_FROM" || usage
+  BEFORE="$TRUNK_AUDIT_FROM"
+  from="named by hand, for a dry run"
+else
+  last=$(./change/audited.sh last trunk-audit) || unreadable "which commit the last audit names"
+  BEFORE="${last%% *}"
+  is_commit "$BEFORE" || unreadable "which commit the last audit names (it answered '$last')"
+  case "${last#* }" in
+    record) from="the commit the latest successful audit names" ;;
+    *) from="the anchor: no successful audit in this form is on record yet" ;;
+  esac
+fi
+echo "auditing from $(short "$BEFORE") ($from) to $(short "$AFTER")"
+
 findings=0
 rewritten=0
-if [ "$BEFORE" = "$ZERO" ]; then
-  # The branch was created by this push: there is no earlier history to have
-  # been rewritten, and the one commit named is what is audited.
-  commits="$AFTER"
-  total=1
-else
-  range=$(gh api "repos/$R/compare/$BEFORE...$AFTER?per_page=100" --paginate \
-    --jq '{status, total_commits, shas: [.commits[].sha]}') || unreadable "the commits from $(short "$BEFORE") to $(short "$AFTER")"
-  status=$(printf '%s\n' "$range" | jq -s -r '.[0].status')
-  total=$(printf '%s\n' "$range" | jq -s -r '.[0].total_commits')
-  commits=$(printf '%s\n' "$range" | jq -s -r '[.[].shas[]] | unique | .[]')
-  case "$status" in identical | ahead) ;; *) rewritten=1 ;; esac
-fi
+range=$(gh api "repos/$R/compare/$BEFORE...$AFTER?per_page=100" --paginate \
+  --jq '{status, total_commits, shas: [.commits[].sha]}') || unreadable "the commits from $(short "$BEFORE") to $(short "$AFTER")"
+status=$(printf '%s\n' "$range" | jq -s -r '.[0].status')
+total=$(printf '%s\n' "$range" | jq -s -r '.[0].total_commits')
+commits=$(printf '%s\n' "$range" | jq -s -r '[.[].shas[]] | unique | .[]')
+case "$total" in '' | *[!0-9]*) unreadable "how many commits there are from $(short "$BEFORE") to $(short "$AFTER") (it answered '$total')" ;; esac
+case "$status" in identical | ahead) ;; *) rewritten=1 ;; esac
 [ "$FORCED" != true ] || rewritten=1
-if [ "$rewritten" = 1 ]; then
-  findings=$((findings + 1))
-  finding "FORCE PUSH to main, found at $(date -u +%FT%TZ)${GITHUB_ACTOR:+ in a run started by $GITHUB_ACTOR}: before=$BEFORE after=$AFTER. \`$(short "$BEFORE")\` is not an ancestor of \`$(short "$AFTER")\`, or the push said it was forced. A ruleset would have blocked this; on this plan it can only be recorded, and the overwritten objects may already be unreachable."
-  echo "::error::force push to main detected: $(short "$BEFORE") is not an ancestor of $(short "$AFTER")"
-fi
-# A list that is not the whole range proves nothing about the range.
+# A list that is not the whole range proves nothing about the range. Asked
+# before anything is written: a run that cannot finish says nothing twice.
 listed=$(printf '%s\n' "$commits" | grep -c . || true)
 [ "$listed" = "$total" ] ||
   unreadable "all $total commits from $(short "$BEFORE") to $(short "$AFTER") ($listed were listed)"
+if [ "$rewritten" = 1 ]; then
+  findings=$((findings + 1))
+  finding "FORCE PUSH to main, found at $(date -u +%FT%TZ)${GITHUB_ACTOR:+ in a run started by $GITHUB_ACTOR}: the last audit was of \`$BEFORE\` and main is now at \`$AFTER\`. \`$(short "$BEFORE")\` is not an ancestor of \`$(short "$AFTER")\` ($status), or the push said it was forced: main was rewritten, or went back. A ruleset would have blocked this; on this plan it can only be recorded, and the overwritten objects may already be unreachable."
+  echo "::error::force push to main detected: $(short "$BEFORE") is not an ancestor of $(short "$AFTER")"
+fi
 
 for sha in $commits; do
-  behind=$(gh api "repos/$R/commits/$sha/pulls" --jq 'length') || unreadable "the pull requests behind $(short "$sha")"
+  behind=$(gh api "repos/$R/commits/$sha/pulls" --jq 'if type == "array" then length else error("not a list") end' 2>/dev/null) || unreadable "the pull requests behind $(short "$sha")"
+  case "$behind" in '' | *[!0-9]*) unreadable "the pull requests behind $(short "$sha") (it answered '$behind')" ;; esac
   [ "$behind" = 0 ] || continue
-  touched=$(gh api "repos/$R/commits/$sha" --jq '[.files[].filename | select(startswith("apps/"))] | length') ||
+  # Every page of the commit's files, and both names of a file that moved:
+  # one taken out of apps/ changed the artifact as much as one put in.
+  seen=$(gh api "repos/$R/commits/$sha" --paginate \
+    --jq '{by: (.author.login // .commit.author.name // "unknown"), names: [.files[]? | .filename, (.previous_filename // empty)]}') ||
     unreadable "the files of $(short "$sha")"
+  by=$(printf '%s\n' "$seen" | jq -s -r '.[0].by // empty') || unreadable "the files of $(short "$sha")"
+  files=$(printf '%s\n' "$seen" | jq -s -r '[.[].names[]] | length') || unreadable "the files of $(short "$sha")"
+  touched=$(printf '%s\n' "$seen" | jq -s -r '[.[].names[] | select(startswith("apps/"))] | unique | length') ||
+    unreadable "the files of $(short "$sha")"
+  case "$touched" in '' | *[!0-9]*) unreadable "the files of $(short "$sha") (it answered '$touched')" ;; esac
+  # The forge lists at most 3000 files of a commit. One that large is not
+  # known to be clear of apps/ by the part of it that was listed.
+  [ "$files" -lt 3000 ] || [ "$touched" -gt 0 ] ||
+    unreadable "all the files of $(short "$sha"): $files were listed, which is as many as the forge will list"
   [ "$touched" -gt 0 ] || continue
   findings=$((findings + 1))
-  finding "DIRECT PUSH of a DEPLOYABLE change: \`$sha\` touches $touched file(s) under \`apps/\` with no pull request behind it. That is an artifact change reaching \`main\` without a window, a berth, or an observation."
+  finding "DIRECT PUSH of a DEPLOYABLE change: \`$sha\`, by ${by:-unknown}, touches $touched file(s) under \`apps/\` with no pull request behind it. That is an artifact change reaching \`main\` without a window, a berth, or an observation."
   echo "::warning::$sha changed apps/ and reached main without a pull request"
 done
 echo "audited $total commit(s), $(short "$BEFORE")..$(short "$AFTER"): $findings finding(s)"

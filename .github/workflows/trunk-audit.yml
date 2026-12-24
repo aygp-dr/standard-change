@@ -3,22 +3,20 @@ name: trunk-audit
 #
 # Started by a push to main. A merge made with a workflow's own token is a
 # push that starts no workflow, so this can also be started by hand or by a
-# landing, for two commits of main that the caller names. Nothing the caller
-# names is believed: change/trunk-audit.sh refuses a commit that is not on
-# main, and reads the range between the two from the forge.
+# landing, for a commit of main that the caller names. The caller names
+# where the audit ends and never where it starts: change/trunk-audit.sh
+# starts at the commit the latest successful audit names, so the audits
+# join up, and it refuses a commit that is not on main.
 #
-# The run's name carries the commit it audited. change/audited.sh looks for
-# a successful run of this file, on main, with that name, and change/land.sh
-# refuses a landing when main's head has none.
+# The run's name carries the commit it audited up to. change/audited.sh
+# looks for a successful run of this file, on main, with that name, and
+# change/land.sh refuses a landing unless the latest one is of main's head.
 run-name: "trunk-audit ${{ inputs.after || github.sha }}"
 on:
   push:
     branches: [main]
   workflow_dispatch:
     inputs:
-      before:
-        description: "the last commit of main that was audited, all 40 characters"
-        required: true
       after:
         description: "the commit of main to audit up to, all 40 characters"
         required: true
@@ -26,12 +24,13 @@ permissions: {contents: read}
 jobs:
   audit:
     runs-on: ubuntu-latest
-    # issues: write is the comment on the estate issue.
-    permissions: {contents: read, issues: write}
+    # issues: write is the comment on the estate issue. actions: read is the
+    # list of this workflow's own runs, which is where the audit starts
+    # from. pull-requests: read is the pull requests behind a commit.
+    permissions: {contents: read, issues: write, actions: read, pull-requests: read}
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      BEFORE: ${{ inputs.before || github.event.before }}
       AFTER: ${{ inputs.after || github.event.after }}
       FORCED: ${{ github.event.forced || 'false' }}
     steps:
@@ -50,4 +49,4 @@ jobs:
       # behind it: a change reaching the artifact without a window, a berth,
       # or an observation.
       - name: audit what reached main (change/trunk-audit.sh)
-        run: ./change/trunk-audit.sh "$BEFORE" "$AFTER" "$FORCED"
+        run: ./change/trunk-audit.sh "$AFTER" "$FORCED"

@@ -64,8 +64,9 @@ jobs:
       # Who that token must turn out to be. change/approve.sh asks the forge
       # and refuses the landing if the answer is anyone else (ADR 0008).
       APPROVER_LOGIN: aygp-dr
-      # main's head with no audit on record: `once` starts one here and
-      # waits for it; `never` refuses and says what to run (ADR 0009).
+      # main's head not audited: `once` starts an audit here and waits for
+      # it; `never` refuses and says what to run. Any other value is refused
+      # (ADR 0009).
       AUDIT_HEAL: once
       VERB: ${{ inputs.verb }}
       PR: ${{ inputs.pr }}
