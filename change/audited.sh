@@ -3,6 +3,9 @@
 # audited.sh ensure <workflow> <sha>   the same; if not, start one run, once, and wait for it.
 # audited.sh last   trunk-audit        the commit the latest successful audit names: where the
 #                                      next audit starts from.
+# audited.sh starts trunk-audit        that commit, then the commits earlier successful audits
+#                                      name, newest first, then the anchor: where an audit may
+#                                      start when it cannot start from the first.
 #
 # <workflow> is trunk-audit or main-moved: the two that listen for a push to
 # main. A CONTROL THAT IS CONFIGURED IS NOT THEREBY OPERATING (ADR 0009). A
@@ -60,14 +63,16 @@
 #
 # Out, one line. check and ensure: "<push|dispatch|started-here|covered>
 # <run url>"; covered is the latest audit's run, for a commit inside it.
-# last: "<sha> <record|anchor>".
+# last: "<sha> <record|anchor>". starts: such lines, the anchor's last.
 #
 # Exit: 0 on record; 5 not on record, with one line on stderr beginning
 #       "<workflow> not on record:" and the command a person can run;
-#       1 the forge could not be read; 2 usage.
+#       1 the forge could not be read, or answered in a shape this does not
+#       know (a run with no time or no name, a comparison with no status):
+#       an answer that cannot be made sense of is not an answer; 2 usage.
 set -eu
 usage() {
-  echo "usage: audited.sh check|ensure trunk-audit|main-moved <sha>, all 40 characters | last trunk-audit" >&2
+  echo "usage: audited.sh check|ensure trunk-audit|main-moved <sha>, all 40 characters | last|starts trunk-audit" >&2
   echo "       AUDIT_HEAL is once or never" >&2
   exit 2
 }
@@ -84,7 +89,7 @@ case "$MODE" in
     [ "$#" = 3 ] || usage
     is_commit "$SHA" || usage
     ;;
-  last) [ "$#" = 2 ] && [ "$W" = trunk-audit ] || usage ;;
+  last | starts) [ "$#" = 2 ] && [ "$W" = trunk-audit ] || usage ;;
   *) usage ;;
 esac
 R="${GH_REPO:-${GITHUB_REPOSITORY:-aygp-dr/standard-change}}"
@@ -107,6 +112,15 @@ absent() {
 }
 by_hand() { echo "gh workflow run $W.yml --repo $R --ref main -f after=$SHA"; }
 
+# jq ends with 5 when its program fails on what it was given, and 5 is this
+# script's word for "not on record". What the forge sent could not be made
+# sense of: that is "could not ask".
+sense() {
+  jq "$@" || {
+    echo "could not make sense of what the forge answered about $W" >&2
+    exit 1
+  }
+}
 # Every run of the workflow on main that could be a record, newest first.
 # A read that fails is tried again; "could not ask" is never "none".
 read_runs() {
@@ -116,31 +130,41 @@ read_runs() {
     if listed=$(gh api "repos/$R/actions/workflows/$W.yml/runs?branch=main&per_page=100" \
       --jq '.workflow_runs[]' 2>/dev/null) &&
       runs=$(printf '%s\n' "$listed" | jq -s -c --arg p ".github/workflows/$W.yml" '
-        [.[] | select(.head_branch == "main" and .path == $p
-                      and (.event == "push" or .event == "workflow_dispatch"))]
-        | sort_by(.created_at, .id) | reverse' 2>/dev/null); then
+        if all(.[]; (.id | type) == "number" and (.created_at | type) == "string"
+                    and (.display_title | type) == "string" and (.status | type) == "string"
+                    and (.event | type) == "string" and (.head_sha | type) == "string")
+        then [.[] | select(.head_branch == "main" and .path == $p
+                           and (.event == "push" or .event == "workflow_dispatch"))]
+             | sort_by(.created_at, .id) | reverse
+        else error("a run is not in the shape expected") end' 2>/dev/null); then
       return 0
     fi
     [ "$k" -lt "$UNREAD" ] || {
-      echo "could not read the runs of $W on main, $k times" >&2
+      echo "could not read the runs of $W on main, $k times${listed:+ (the last answer was not in the shape expected)}" >&2
       exit 1
     }
     sleep "$APPEAR_NAP"
   done
 }
-# The commit the latest successful record names, or nothing. A run's name
-# is trusted for its commit only as far as the forge can vouch for it: a
-# run started by a push must be of the commit it names.
+# The commits successful records name, the latest first, each once. A run's
+# name is trusted for its commit only as far as the forge can vouch for it:
+# a run started by a push must be of the commit it names.
+records() {
+  printf '%s' "$runs" | sense -r --arg w "$W" '
+    reduce (.[] | select(.conclusion == "success")
+                | select(.display_title | test("^" + $w + " [0-9a-f]{40}$"))
+                | (.display_title | sub("^" + $w + " "; "")) as $c
+                | select(.event != "push" or .head_sha == $c) | $c) as $c
+      ([]; if index($c) then . else . + [$c] end) | .[]'
+}
+# The commit the latest successful record names, or nothing.
 latest() {
-  printf '%s' "$runs" | jq -r --arg w "$W" '
-    [.[] | select(.conclusion == "success")
-         | select(.display_title | test("^" + $w + " [0-9a-f]{40}$"))
-         | (.display_title | sub("^" + $w + " "; "")) as $c
-         | select(.event != "push" or .head_sha == $c) | $c] | first // empty'
+  named=$(records) || exit 1
+  printf '%s\n' "$named" | head -1
 }
 # Of the runs, the ones for this commit.
 mine() {
-  printf '%s' "$runs" | jq -c --arg t "$W $SHA" --arg s "$SHA" \
+  printf '%s' "$runs" | sense -c --arg t "$W $SHA" --arg s "$SHA" \
     '[.[] | select(.display_title == $t and (.event != "push" or .head_sha == $s))]'
 }
 # How the second of two commits stands to the first, as the forge compares
@@ -152,10 +176,14 @@ relation() { # relation <base> <head>
   while :; do
     k=$((k + 1))
     if rel=$(gh api "repos/$R/compare/$1...$2" --jq .status 2>"$said"); then
-      echo "$rel"
-      return 0
-    fi
-    if grep -q 'HTTP 404' "$said"; then
+      # Only the four words the forge has for it are an answer.
+      case "$rel" in
+        identical | ahead | behind | diverged)
+          echo "$rel"
+          return 0
+          ;;
+      esac
+    elif grep -q 'HTTP 404' "$said"; then
       echo gone
       return 0
     fi
@@ -172,15 +200,17 @@ relation() { # relation <base> <head>
 state() {
   newest=$(latest)
   if [ "$W" != trunk-audit ] || [ "$newest" = "$SHA" ]; then
-    printf '%s' "$1" | jq -r '
+    printf '%s' "$1" | sense -r '
       if any(.[]; .conclusion == "success") then "success"
       elif any(.[]; .status != "completed") then "running"
       elif length > 0 then "failed" else "none" end'
     return
   fi
-  own=$(printf '%s' "$1" | jq -r '
-    if any(.[]; .status != "completed") then "running"
-    elif any(.[]; .conclusion == "success") then "success"
+  # A commit with a successful record of its own is not waiting for a
+  # second run of it that happens to be queued.
+  own=$(printf '%s' "$1" | sense -r '
+    if any(.[]; .conclusion == "success") then "success"
+    elif any(.[]; .status != "completed") then "running"
     elif length > 0 then "failed" else "none" end')
   if [ "$own" = running ] || [ -z "$newest" ]; then
     echo "$own"
@@ -201,12 +231,13 @@ state() {
     *) echo elsewhere ;;
   esac
 }
-found() { # "<push|dispatch> <url>" of the newest successful one
-  printf '%s' "$1" | jq -r '[.[] | select(.conclusion == "success")] | first
+found() { # "<push|dispatch> <url>": the push's successful run if it has one, else the newest
+  printf '%s' "$1" | sense -r '[.[] | select(.conclusion == "success")]
+    | ((map(select(.event == "push")) | first) // first)
     | (if .event == "push" then "push" else "dispatch" end) + " " + .html_url'
 }
 covering() { # "covered <url>": the latest successful audit's run
-  printf '%s' "$runs" | jq -r --arg t "$W $(latest)" \
+  printf '%s' "$runs" | sense -r --arg t "$W $(latest)" \
     '[.[] | select(.conclusion == "success" and .display_title == $t)] | first | "covered " + .html_url'
 }
 why() { # what the record lacks, in words, for the state given
@@ -224,13 +255,12 @@ trap 'rm -f "$said" 2>/dev/null' EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 read_runs
-if [ "$MODE" = last ]; then
-  from=$(latest)
-  if [ -n "$from" ]; then
-    echo "$from record"
-  else
+if [ "$MODE" = last ] || [ "$MODE" = starts ]; then
+  from=$(records)
+  {
+    [ -z "$from" ] || printf '%s\n' "$from" | sed 's/$/ record/'
     echo "$ANCHOR anchor"
-  fi
+  } | if [ "$MODE" = last ]; then head -1; else cat; fi
   exit 0
 fi
 have=$(mine)
@@ -261,11 +291,11 @@ fi
 started=0
 # How many runs for this commit there were before one is started here: one
 # that had already finished is not the answer of the one started now.
-earlier=$(printf '%s' "$have" | jq 'length')
+earlier=$(printf '%s' "$have" | sense 'length')
 if [ "$st" != running ]; then
   [ "$HEAL" != never ] ||
-    absent "$(why "$st"), and this landing starts none (AUDIT_HEAL=never). A person can start one: $(by_hand)"
-  streak=$(printf '%s' "$runs" | jq --arg bot "$BOT" --argjson n "$HEALS_MAX" '
+    absent "$(why "$st"), and none is started at this look (AUDIT_HEAL=never). A person can start one: $(by_hand)"
+  streak=$(printf '%s' "$runs" | sense --arg bot "$BOT" --argjson n "$HEALS_MAX" '
     [.[] | select(.status == "completed")] | .[:$n]
     | length == $n and all(.[]; .event == "workflow_dispatch" and .triggering_actor.login == $bot)')
   [ "$streak" != true ] ||
@@ -282,10 +312,10 @@ while :; do
   read_runs
   have=$(mine)
   st=$(state "$have")
-  count=$(printf '%s' "$have" | jq 'length')
+  count=$(printf '%s' "$have" | sense 'length')
   # How the newest run for this commit ended, if it has: the one started
   # here, when there are more of them than there were.
-  ended=$(printf '%s' "$have" | jq -r 'first | if . == null or .status != "completed" then "" else .conclusion end')
+  ended=$(printf '%s' "$have" | sense -r 'first | if . == null or .status != "completed" then "" else .conclusion end')
   case "$st" in
     success | covered)
       if [ "$started" = 1 ] && [ "$st" = success ]; then
@@ -299,7 +329,7 @@ while :; do
       if [ "$started" = 0 ] || { [ "$count" -gt "$earlier" ] && [ -n "$ended" ]; }; then
         [ "$ended" != success ] ||
           absent "$(why elsewhere). A person can start one: $(by_hand)"
-        absent "the run of $W for $short failed: $(printf '%s' "$have" | jq -r 'first | .html_url'). A person can start another: $(by_hand)"
+        absent "the run of $W for $short failed: $(printf '%s' "$have" | sense -r 'first | .html_url'). A person can start another: $(by_hand)"
       fi
       ;;
   esac

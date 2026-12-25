@@ -142,7 +142,12 @@ NAP="${LAND_WAIT_SLEEP:-20}"
 number() { case "$1" in '' | *[!0-9]*) return 1 ;; esac }
 case "$VERB" in skip | start) ;; *) usage ;; esac
 number "$PR" || usage
-printf '%s' "$HEAD" | grep -Eq '^[0-9a-f]{40}$' || usage
+# Forty hexadecimal characters and nothing else, not a line of them among others.
+is_commit() {
+  case "$1" in '' | *[!0-9a-f]*) return 1 ;; esac
+  [ "${#1}" = 40 ]
+}
+is_commit "$HEAD" || usage
 number "$RUN" || usage
 number "$ATTEMPT" || usage
 short=$(printf '%s' "$HEAD" | cut -c1-7)
@@ -203,7 +208,7 @@ after_merge() {
   usual=1
   for w in trunk-audit main-moved; do
     rc=0
-    if ! printf '%s' "$merged" | grep -Eq '^[0-9a-f]{40}$'; then
+    if ! is_commit "$merged"; then
       rc=1
       got="could not read the merge commit of #$PR from the forge"
     elif [ "$w" = trunk-audit ]; then
@@ -396,6 +401,9 @@ able=$(./change/approve.sh check "$PR" 2>&1) || rc=$?
 # and what it finds goes to the estate issue.
 main_head=$(gh api "repos/$R/commits/main" --jq .sha 2>/dev/null) ||
   idle audit 1 "could not read main's head from the forge" "Nothing was moved, approved or merged."
+# An answer that is not a commit is not an answer.
+is_commit "$main_head" ||
+  idle audit 1 "could not read main's head from the forge (it answered '$(printf '%s' "$main_head" | head -1 | cut -c1-60)')" "Nothing was moved, approved or merged."
 rc=0
 audit=$(AUDIT_APPEAR_TRIES=1 ./change/audited.sh ensure trunk-audit "$main_head" 2>&1) || rc=$?
 [ "$rc" = 0 ] || idle audit "$rc" "$audit" "Nothing was moved, approved or merged."
@@ -404,7 +412,7 @@ main_short=$(printf '%s' "$main_head" | cut -c1-7)
 case "$audit" in
   started-here\ *)
     control audit "main's head $main_short had no audit on record; one was started by this landing and succeeded: ${audit#* }"
-    tell "\`main\`'s head \`$main_short\` had no audit on record. This landing started one and it succeeded: ${audit#* }. A push to \`main\` should have started it."
+    tell "\`main\`'s head \`$main_short\` had no audit on record. This landing started one and it succeeded: ${audit#* }. None was listed for it when this landing looked; if the push that made it started one too, that run is on record beside this one."
     ;;
   *) control audit "main's head $main_short has one on record (${audit%% *}): ${audit#* }" ;;
 esac
@@ -419,6 +427,8 @@ esac
 audited_still() { # audited_still <what was done so far>
   now=$(gh api "repos/$R/commits/main" --jq .sha 2>/dev/null) ||
     idle audit 1 "could not read main's head from the forge, after the gates" "$1"
+  is_commit "$now" ||
+    idle audit 1 "could not read main's head from the forge, after the gates (it answered '$(printf '%s' "$now" | head -1 | cut -c1-60)')" "$1"
   rc=0
   again=$(AUDIT_HEAL=never ./change/audited.sh ensure trunk-audit "$now" 2>&1) || rc=$?
   [ "$rc" = 0 ] || idle audit "$rc" "$again" "$1"

@@ -162,6 +162,10 @@ case "${1:-}" in
         # starts for the merge commit, and one started after it is newer.
         hour=11
         if grep -q '^pr merge ' "${GUARD4_WRITES:-/dev/null}" 2>/dev/null; then hour=13; fi
+        # Every run the forge lists has a number, and the commit its ref
+        # was at when it was started.
+        at=$(jq -r '.sha // empty' "$FIX/main.json" 2>/dev/null || true)
+        [ -n "$at" ] || at=ffffffffffffffffffffffffffffffffffffffff
         case "$how" in
           never) ;;
           # running: it never finishes. slow: it is queued when first
@@ -170,15 +174,17 @@ case "${1:-}" in
           # the run's own start).
           running|slow)
                    jq -c -n --arg w "$w" --arg c "$after" --arg who "$who" --argjson k "$k" --arg h "$hour" --arg how "$how" \
-                     --arg ref "$ref" --argjson born "$born" \
-                     '{display_title: "\($w) \($c)", event: "workflow_dispatch", head_branch: $ref, born: $born,
+                     --arg ref "$ref" --argjson born "$born" --arg at "$at" \
+                     '{id: (9000 + $k), head_sha: $at,
+                       display_title: "\($w) \($c)", event: "workflow_dispatch", head_branch: $ref, born: $born,
                        path: ".github/workflows/\($w).yml", status: (if $how == "slow" then "queued" else "in_progress" end),
                        conclusion: null, slow: ($how == "slow"),
                        triggering_actor: {login: $who}, created_at: "2026-12-01T\($h):0\($k):00Z",
                        html_url: "started-\($w)-\($k)"}' >> "$FIX/runs-made-$w" ;;
           *)       jq -c -n --arg w "$w" --arg c "$after" --arg who "$who" --argjson k "$k" --arg h "$hour" --arg how "$how" \
-                     --arg ref "$ref" --argjson born "$born" \
-                     '{display_title: "\($w) \($c)", event: "workflow_dispatch", head_branch: $ref, born: $born,
+                     --arg ref "$ref" --argjson born "$born" --arg at "$at" \
+                     '{id: (9000 + $k), head_sha: $at,
+                       display_title: "\($w) \($c)", event: "workflow_dispatch", head_branch: $ref, born: $born,
                        path: ".github/workflows/\($w).yml", status: "completed", conclusion: $how,
                        triggering_actor: {login: $who}, created_at: "2026-12-01T\($h):0\($k):00Z",
                        html_url: "started-\($w)-\($k)"}' >> "$FIX/runs-made-$w" ;;
@@ -244,6 +250,9 @@ case "${1:-}" in
                # audit-runs-then.json: what the forge has for the audit once
                # main has moved (see commits/main), if the fixture says.
                if [ -f "$FIX/main-has-moved" ] && [ -f "$FIX/audit-runs-then.json" ]; then had="$FIX/audit-runs-then.json"; fi
+               # audit-runs-merged.json: the audit's runs once the change is
+               # merged, if the fixture says (a later push audited by then).
+               if grep -q '^pr merge ' "${GUARD4_WRITES:-/dev/null}" 2>/dev/null && [ -f "$FIX/audit-runs-merged.json" ]; then had="$FIX/audit-runs-merged.json"; fi
                [ "$w" = trunk-audit ] || had="$FIX/moved-runs.json"
                [ -f "$had" ] || had=/dev/null
                made="$FIX/runs-made-$w"
@@ -252,7 +261,7 @@ case "${1:-}" in
                if grep -q '^pr merge ' "${GUARD4_WRITES:-/dev/null}" 2>/dev/null &&
                   grep -qw "$w" "$FIX/push-starts" 2>/dev/null; then
                  pushed=$(jq -c -n --arg w "$w" --arg c "$MERGED" \
-                   '[{display_title: "\($w) \($c)", event: "push", head_sha: $c, head_branch: "main",
+                   '[{id: 8000, display_title: "\($w) \($c)", event: "push", head_sha: $c, head_branch: "main",
                       path: ".github/workflows/\($w).yml", status: "completed", conclusion: "success",
                       triggering_actor: {login: "second-identity"}, created_at: "2026-12-01T12:30:00Z",
                       html_url: "pushed-\($w)"}]')
@@ -294,6 +303,13 @@ case "${1:-}" in
                # A pair named in the fixture's file compare-unreadable is
                # refused as a server would refuse it; a pair the fixture
                # does not have is one the forge does not know (404).
+               # A pair named in compare-once is refused the first time it
+               # is asked for and answered after that: one bad moment.
+               if [ -f "$FIX/compare-once" ] && grep -qxF "$pair" "$FIX/compare-once"; then
+                 grep -vxF "$pair" "$FIX/compare-once" > "$FIX/compare-once.left" || true
+                 mv "$FIX/compare-once.left" "$FIX/compare-once"
+                 echo "gh stub: HTTP 502" >&2; exit 1
+               fi
                if [ -f "$FIX/compare-unreadable" ] && grep -qxF "$pair" "$FIX/compare-unreadable"; then
                  echo "gh stub: HTTP 502" >&2; exit 1
                fi
@@ -417,7 +433,10 @@ case "${1:-}" in
                     # there, made to try the merge, which is on no branch:
                     # merged is what says whether it is the merge commit.
                     merged='{"merged": false, "merge_commit_sha": "9999999999999999999999999999999999999999"}'
-                    if grep -q '^pr merge ' "${GUARD4_WRITES:-/dev/null}" 2>/dev/null; then merged="{\"merged\": true, \"merge_commit_sha\": \"$MERGED\"}"; fi
+                    # merged-lags: the merge was made and the forge does not
+                    # say so yet; the commit it names is still the one it
+                    # made to try the merge.
+                    if grep -q '^pr merge ' "${GUARD4_WRITES:-/dev/null}" 2>/dev/null && [ ! -f "$FIX/merged-lags" ]; then merged="{\"merged\": true, \"merge_commit_sha\": \"$MERGED\"}"; fi
                     jq --argjson m "$merged" '{user: {login: (.author.login // "an-author")}, head: {sha: .headRefOid}} + $m' "$FIX/pr.json" \
                       | jq -r "$filter" ;;
       repos/*/*/*)  echo "gh stub: unhandled api path '$2'" >&2; exit 1 ;;

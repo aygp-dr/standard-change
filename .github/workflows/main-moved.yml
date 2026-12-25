@@ -18,6 +18,9 @@ permissions: {contents: read}
 jobs:
   invalidate:
     runs-on: ubuntu-latest
+    # Long enough for a range of some hundreds of commits; a run that hangs
+    # ends as a failure, which a landing reads as "not on record".
+    timeout-minutes: 15
     # pull-requests: write withdraws the labels and leaves the comment.
     permissions: {contents: read, pull-requests: write}
     env:
@@ -27,10 +30,12 @@ jobs:
     steps:
       - name: expire staging verdicts that main has outrun
         run: |
-          printf '%s' "$AFTER" | grep -Eq '^[0-9a-f]{40}$' || {
-            echo "::error::'$AFTER' is not a commit id"
+          # Forty hexadecimal characters and nothing else.
+          case "$AFTER" in '' | *[!0-9a-f]*) bad=1 ;; *) bad=0 ;; esac
+          if [ "$bad" = 1 ] || [ "${#AFTER}" != 40 ]; then
+            echo "::error::what was named is not a commit id"
             exit 2
-          }
+          fi
           # The commit named is on main, or this says nothing of main.
           on_main=$(gh api "repos/$GH_REPO/compare/$AFTER...main" --jq .status)
           case "$on_main" in

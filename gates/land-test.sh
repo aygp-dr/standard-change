@@ -254,10 +254,10 @@ skip~touches an app, and a reader said labeler:skip~refused~touches the deployab
 start~main's head has no audit, and an earlier one names a commit~landed~~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.expect = "pre"
 skip~main's head has no audit, and an earlier one names a commit~landed~~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.expect = "pre"
 start~main's head has no audit, with something stacked on the change~landed~~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.expect = "pre"
-start~main's head has no audit, and this landing may start none~refused~this landing starts none (AUDIT_HEAL=never)~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.heal = "never"
+start~main's head has no audit, and this landing may start none~refused~none is started at this look (AUDIT_HEAL=never)~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.heal = "never"
 skip~main's head has no audit, and this landing may start none~refused~gh workflow run trunk-audit.yml --repo o/r --ref main -f after=$MAIN~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.heal = "never"
-start~main's head has no audit, none may be started, and something is stacked on the change: it is not moved~refused~this landing starts none (AUDIT_HEAL=never)~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.heal = "never"
-skip~main's head has no audit, none may be started, and something is stacked on the change: it is not moved~refused~this landing starts none (AUDIT_HEAL=never)~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.heal = "never"
+start~main's head has no audit, none may be started, and something is stacked on the change: it is not moved~refused~none is started at this look (AUDIT_HEAL=never)~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.heal = "never"
+skip~main's head has no audit, none may be started, and something is stacked on the change: it is not moved~refused~none is started at this look (AUDIT_HEAL=never)~.stacked = [{number: 43, baseRefName: "feat/thing"}] | .audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.heal = "never"
 start~main's head has no audit, and no run of it is on record at all~landed~~.audits = [] | .env.expect = "pre"
 start~main's head has no audit, and the earlier ones carry no commit in their names~landed~~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08") | .display_title = "docs: a commit message"] | .env.expect = "pre"
 start~main went back to a commit audited earlier, and an audit is started~landed~~.audits = [run("trunk-audit"; "$OTHER"; "push"; "success"; "a-person"; "09"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "08")] | .compare["$OTHER...main"].status = "behind" | .env.expect = "pre"
@@ -298,6 +298,10 @@ start~the push starts neither workflow for the merge~landed~~.env.push = "" | .e
 skip~the push starts neither workflow for the merge~landed~~.env.push = "" | .env.expect = "post"
 start~the push starts the audit and not main-moved~landed~~.env.push = "trunk-audit" | .env.expect = "post-moved"
 start~the push starts neither, and this landing may start none~landed~~.env.push = "" | .env.heal = "never" | .env.expect = "post-missing"
+start~by the time the landing looks, a later push has been audited and the merge commit is inside it~landed~~.env.push = "main-moved" | .merged_audits = [run("trunk-audit"; "$NEWER"; "push"; "success"; "a-person"; "14"), run("trunk-audit"; "$MAIN"; "push"; "success"; "a-person"; "09")] | .compare["$MERGED...$NEWER"].status = "ahead" | .env.expect = "post-covered"
+start~the change is merged and the forge does not say so yet: no run is started for the commit it names~landed~~.env.merged = "lags" | .env.expect = "post-lag"
+start~main's head is answered with no commit~refused~could not read main's head from the forge (it answered 'null')~.main.sha = null | .env.expect = "unwaited"
+start~main's head is answered with no commit after the gates~refused~could not read main's head from the forge, after the gates (it answered 'null')~.env.then = "null"
 skip~the push starts neither, and neither can be started~landed~~.env.push = "" | .env.dispatch = "refused" | .env.expect = "post-missing"
 start~the push starts neither, and the ones started fail~landed~~.env.push = "" | .env.dispatched = "failure" | .env.expect = "post-missing"
 start~the merge commit cannot be read~landed~~.env.merge = "unreadable" | .env.expect = "post-missing"
@@ -366,7 +370,7 @@ build() {
     --slurpfile files "$BASE/$files" --slurpfile checks "$BASE/check-runs.json" \
     --slurpfile collaborators "$BASE/collaborators.json" \
     "def run(\$w; \$c; \$event; \$how; \$who; \$at):
-       {display_title: \"\\(\$w) \\(\$c)\", event: \$event, head_sha: \$c, head_branch: \"main\",
+       {id: (\$at | tonumber), display_title: \"\\(\$w) \\(\$c)\", event: \$event, head_sha: \$c, head_branch: \"main\",
         path: \".github/workflows/\\(\$w).yml\",
         status: (if \$how == \"running\" then \"in_progress\" else \"completed\" end),
         conclusion: (if \$how == \"running\" then null else \$how end),
@@ -381,6 +385,7 @@ build() {
       main: {sha: \$main},
       audits: [run(\"trunk-audit\"; \$main; \"push\"; \"success\"; \"a-person\"; \"09\")],
       then_audits: [],
+      merged_audits: [],
       compare: ([\$line[] | {key: \"\\(.)...main\", value: {status: \"ahead\"}}]
                 + [range(0; \$line | length) as \$i | range(0; \$line | length) as \$j | select(\$i != \$j)
                    | {key: \"\\(\$line[\$i])...\\(\$line[\$j])\", value: {status: (if \$i < \$j then \"ahead\" else \"behind\" end)}}]
@@ -390,7 +395,7 @@ build() {
       env: {ref: \"refs/heads/main\", token: \"second-token\", retarget: \"\", repo: \"\",
             limit: \"\", rounds: \"\", approval: \"\", reviews: \"\", author: \"\",
             push: \"trunk-audit main-moved\", dispatched: \"\", dispatch: \"\", heal: \"once\",
-            audits: \"\", main: \"\", then: \"\", merge: \"\", expect: \"\"}} | ($3)" >"$1/all.json"
+            audits: \"\", main: \"\", then: \"\", merge: \"\", merged: \"\", expect: \"\"}} | ($3)" >"$1/all.json"
   for pair in pr:pr events:events run:run jobs:jobs files:files checks:check-runs collaborators:collaborators stacked:stacked repo:repo tokens:tokens reviews:reviews comments:comments main:main audits:audit-runs moved:moved-runs compare:compare; do
     jq ".${pair%%:*}" "$1/all.json" >"$1/${pair#*:}.json"
   done
@@ -410,6 +415,8 @@ build() {
     *) jq '{sha: .env.then}' "$1/all.json" >"$1/main-then.json" ;;
   esac
   [ "$(jq '.then_audits | length' "$1/all.json")" = 0 ] || jq .then_audits "$1/all.json" >"$1/audit-runs-then.json"
+  [ "$(jq '.merged_audits | length' "$1/all.json")" = 0 ] || jq .merged_audits "$1/all.json" >"$1/audit-runs-merged.json"
+  [ "$(jq -r .env.merged "$1/all.json")" != lags ] || : >"$1/merged-lags"
   jq -r '.unreadable[]' "$1/all.json" >"$1/compare-unreadable"
   [ "$(jq -r .env.merge "$1/all.json")" != unreadable ] || : >"$1/merge-unreadable"
   [ "$(jq -r .env.retarget "$1/all.json")" != unlisted ] || : >"$1/stacked-unreadable"
@@ -792,6 +799,34 @@ $after_moved"
       done <"$1/wanted"
       grep -q '^pr comment 42 .*## After the merge' "$w" && grep -q 'on record, but the push did not start it (started-here)' "$w" || {
         echo "a workflow was started by the landing after the merge, and the change was not told"
+        return
+      }
+      ;;
+    post-covered)
+      [ "$count" = 0 ] || {
+        echo "the landing started $count run(s) of the workflows that answer a push, and none was due"
+        return
+      }
+      printf '%s' "$3" | grep -q '^control trunk-audit: operated: 3333333: covered, ' || {
+        echo "the merge commit is inside a later audit, and the log does not say so"
+        return
+      }
+      ! grep -q '^pr comment 42 .*After the merge' "$w" || {
+        echo "the merge commit is inside a later audit, and the change was told something was amiss"
+        return
+      }
+      ;;
+    post-lag)
+      [ "$2" = 0 ] && [ -n "$merge_at" ] || {
+        echo "the change is merged by then, and the landing did not exit 0 (exit $2)"
+        return
+      }
+      [ "$count" = 0 ] || {
+        echo "the forge did not yet say the change was merged, and $count run(s) were started for a commit that is not the merge commit"
+        return
+      }
+      [ "$(grep -c 'NOT ON RECORD: could not read the merge commit of #42' "$w")" = 2 ] || {
+        echo "the merge commit could not be learned, and the change was not told so of both workflows"
         return
       }
       ;;
@@ -1307,22 +1342,27 @@ taudit() { # taudit <name> <exit wanted> <phrase it must print> <findings writte
      commits: {(\$b): {pulls: [{number: 7}], files: [\"apps/plp/src/server.js\"]},
                (\$c): {pulls: [], files: [\"gates/smoke.sh\"]}},
      audits: (if \$last == \"-\" then [] else [run(\$last; \"09\")] end),
-     unreadable: [], refuse: \"\"} | ($change)" >"$fx/all.json"
+     unreadable: [], once: [], refuse: \"\"} | ($change)" >"$fx/all.json"
   jq .compare "$fx/all.json" >"$fx/compare.json"
   jq .commits "$fx/all.json" >"$fx/commits.json"
   jq .audits "$fx/all.json" >"$fx/audit-runs.json"
   jq -r '.unreadable[]' "$fx/all.json" >"$fx/compare-unreadable"
+  jq -r '.once[]' "$fx/all.json" >"$fx/compare-once"
   [ "$(jq -r .refuse "$fx/all.json")" != issue ] || : >"$fx/issue-refused"
   [ "$(jq -r .refuse "$fx/all.json")" != runs ] || : >"$fx/runs-unreadable-trunk-audit"
   : >"$fx/writes"
   rc=0
   out=$(FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GH_TOKEN=workflow-token GITHUB_ACTOR=a-person \
-    AUDIT_ANCHOR="$N" AUDIT_APPEAR_SLEEP=0 GUARD4_WRITES="$fx/writes" "$@" 2>&1) || rc=$?
+    AUDIT_ANCHOR="$N" AUDIT_APPEAR_SLEEP=0 TRUNK_AUDIT_SLEEP=0 GUARD4_WRITES="$fx/writes" "$@" 2>&1) || rc=$?
   why=ok
   [ "$rc" = "$want" ] || why="exit $rc, not $want"
   printf '%s' "$out" | grep -qF -- "$phrase" || why="${why#ok}; did not say '$phrase'"
-  got=$(grep -c '^issue comment 1 ' "$fx/writes" || true)
+  # The findings of one audit are one comment, a line each.
+  got=$(grep -c -e '^- FORCE PUSH ' -e '^- DIRECT PUSH ' -e '^- TOO LARGE ' -e '^- AND [0-9]* MORE ' "$fx/writes" || true)
   [ "$got" = "$written" ] || why="${why#ok}; $got finding(s) written to the issue, not $written"
+  comments=$(grep -c '^issue comment 1 ' "$fx/writes" || true)
+  [ "$comments" -le 1 ] || why="${why#ok}; $comments comments written to the issue for one audit"
+  [ "$written" = 0 ] || [ "$comments" = 1 ] || why="${why#ok}; findings were due and $comments comment(s) were written"
   # Told apart as the landings are: 0 is "landed", anything else "refused".
   wanted=refused
   [ "$want" != 0 ] || wanted=landed
@@ -1350,12 +1390,33 @@ taudit "a file moved within the control plane with no pull request" 0 "0 finding
 taudit "history was rewritten since the last audit" 0 "force push to main detected" 1 ".compare[\"$A...$C\"].status = \"diverged\"" "$A" $T "$C"
 taudit "the push says it was forced" 0 "force push to main detected" 1 . "$A" $T "$C" true
 taudit "the commit named is not on main" 3 "is not on main (diverged)" 0 . "$A" $T "$X"
-taudit "an audit asked for a commit behind the last audited one, which is still on main" 0 "it is already inside an audit" 0 . "$C" $T "$B"
+taudit "an audit asked for a commit behind the last audited one, which is still on main, reads nothing and is no record" 4 \
+  "bbbbbbb is behind ccccccc, which the latest audit names and which is still on main: it is already inside an audit. Nothing was read, and this run is not a record" 0 . "$C" $T "$B"
+taudit "an audit asked for a commit behind the anchor, with none on record, is no record either" 4 "where audits in this form begin and which is still on main" 0 \
+  ".compare[\"$N...$A\"] = {status: \"behind\", total_commits: 0, commits: []} | .compare[\"$N...main\"] = {status: \"ahead\"}" - $T "$A"
 taudit "main went back behind what was last audited" 0 "main went back" 1 \
   ".compare[\"$C...main\"].status = \"behind\" | .compare[\"$B...main\"].status = \"identical\"" "$C" $T "$B"
 taudit "main went back, and whether the last audited commit is still on main cannot be read" 1 "could not read whether ccccccc is still on main" 0 \
   ".compare[\"$B...main\"].status = \"identical\" | .unreadable = [\"$C...main\"]" "$C" $T "$B"
-taudit "the commit the last audit names is gone from the forge" 0 "IS NOT AUDITED" 1 "del(.compare[\"$A...$C\"])" "$A" $T "$C"
+taudit "the commit the last audit names is gone from the forge: the audit starts at the anchor and reads everything since" 0 \
+  "audited 2 commit(s), eeeeeee..ccccccc: 1 finding(s)" 1 "del(.compare[\"$A...$C\"])" "$A" $T "$C"
+taudit "gone, and it says where it started instead" 0 "This audit starts instead at \`eeeeeee\`, the latest audited commit main still follows" 1 \
+  "del(.compare[\"$A...$C\"])" "$A" $T "$C"
+taudit "gone, and an earlier audit names a commit main still follows: it starts there, and what it finds is in the one comment" 0 \
+  "audited 1 commit(s), bbbbbbb..ccccccc: 2 finding(s)" 2 \
+  ".audits = [run(\"$X\"; \"10\"), run(\"$B\"; \"09\")] | del(.compare[\"$X...$C\"]) | .commits[\"$C\"].files = [\"apps/pdp/x.js\"]" - $T "$C"
+taudit "gone, and the earlier audit names a commit main does not follow: it is passed over for the anchor" 0 \
+  "audited 2 commit(s), eeeeeee..ccccccc: 1 finding(s)" 1 \
+  ".audits = [run(\"$A\"; \"10\"), run(\"$X\"; \"09\")] | del(.compare[\"$A...$C\"]) | .compare[\"$X...$C\"] = {status: \"diverged\", total_commits: 1, commits: [{sha: \"$C\"}]}" - $T "$C"
+taudit "gone, and neither an earlier audit nor the anchor is a commit main follows: said, and nothing can be listed" 0 "IS NOT AUDITED" 1 \
+  "del(.compare[\"$A...$C\"]) | del(.compare[\"$N...$C\"])" "$A" $T "$C"
+taudit "gone, and the range from the anchor cannot be read" 1 "could not read the commits from eeeeeee to ccccccc" 0 \
+  "del(.compare[\"$A...$C\"]) | .unreadable = [\"$N...$C\"]" "$A" $T "$C"
+taudit "the range is refused once and answered the next time it is asked" 0 "audited 2 commit(s), aaaaaaa..ccccccc: 0 finding(s)" 0 ".once = [\"$A...$C\"]" "$A" $T "$C"
+taudit "whether the commit is on main is answered with no word for it" 1 "whether ccccccc is on main (it answered 'null')" 0 \
+  ".compare[\"$C...main\"].status = null" "$A" $T "$C"
+taudit "the range is answered with no word for how the two stand" 1 "how ccccccc stands to aaaaaaa (it answered 'null')" 0 \
+  ".compare[\"$A...$C\"] |= del(.status)" "$A" $T "$C"
 taudit "whether it is on main cannot be read" 1 "could not read whether ccccccc is on main" 0 ".unreadable = [\"$C...main\"]" "$A" $T "$C"
 taudit "the commit named is one the forge does not know" 3 "is not on main (unknown to the forge)" 0 "del(.compare[\"$C...main\"])" "$A" $T "$C"
 taudit "the range cannot be read" 1 "could not read the commits from aaaaaaa to ccccccc" 0 ".unreadable = [\"$A...$C\"]" "$A" $T "$C"
@@ -1379,8 +1440,14 @@ taudit "a finding cannot be written" 1 "a finding could not be written to issue 
 taudit "the finding says who made the commit" 0 "1 finding(s)" 1 ".commits[\"$B\"].pulls = [] | .commits[\"$B\"].by = \"someone-else\"" "$A" $T "$C"
 n=$((n + 1))
 got=landed
-grep -q '^issue comment 1 .*authored by someone-else, touches 1 file' "$fx/writes" || got=refused
+grep -q '^- DIRECT PUSH .*authored by someone-else, touches 1 file' "$fx/writes" || got=refused
 report audit "the finding on the issue names who made the commit" landed "$got" ok "$(cut -c1-200 "$fx/writes")"
+taudit "two findings, and room in a comment for one: the other is counted in its last line" 0 "2 finding(s)" 2 \
+  ".commits[\"$B\"].pulls = [] | .commits[\"$C\"].files = [\"apps/pdp/x.js\"]" "$A" env TRUNK_AUDIT_COMMENT_MAX=450 $T "$C"
+n=$((n + 1))
+got=landed
+grep -q '^- AND 1 MORE finding(s) that do not fit in one comment' "$fx/writes" && [ "$(grep -c '^- DIRECT PUSH ' "$fx/writes")" = 1 ] || got=refused
+report audit "the comment says one more finding did not fit" landed "$got" ok "$(cut -c1-200 "$fx/writes")"
 taudit "main was deleted" 3 "main was deleted" 0 . "$A" $T "$ZERO"
 taudit "a commit named by seven characters" 2 "usage: trunk-audit.sh" 0 . "$A" $T ccccccc
 taudit "a commit named with a second line after it" 2 "usage: trunk-audit.sh" 0 . "$A" $T "$C
@@ -1405,6 +1472,28 @@ taudit "not audited: the latest audit is of a commit the forge no longer knows" 
   ".audits += [run(\"$N\"; \"10\")]" "$C" ./change/audited.sh check trunk-audit "$C"
 taudit "whether main still includes the commit the latest audit names cannot be read" 1 "could not read how" 0 \
   ".audits += [run(\"$B\"; \"10\")] | .unreadable = [\"$B...main\"]" "$C" ./change/audited.sh check trunk-audit "$C"
+taudit "not audited: the commit has an audit of its own and does not share a line with the one the latest audit names" 5 \
+  "main went back, or was rewritten, since that audit" 0 \
+  ".audits = [run(\"$B\"; \"10\"), run(\"$C\"; \"09\")] | .compare[\"$C...$B\"].status = \"diverged\"" - ./change/audited.sh check trunk-audit "$C"
+taudit "audited: the commit has a successful audit of its own, and a second run of it is queued" 0 "push audit-cccc" 0 \
+  ".audits = [run(\"$C\"; \"11\") + {status: \"queued\", conclusion: null, event: \"workflow_dispatch\", html_url: \"queued\"}, run(\"$B\"; \"10\"), run(\"$C\"; \"09\")]" - \
+  ./change/audited.sh check trunk-audit "$C"
+taudit "audited by a push and by a run started later: the answer names the push" 0 "push audit-cccc" 0 \
+  ".audits = [run(\"$C\"; \"10\") + {event: \"workflow_dispatch\", html_url: \"started-later\"}, run(\"$C\"; \"09\")]" - ./change/audited.sh check trunk-audit "$C"
+taudit "a run on the list has no name: that is not an answer, and it is not 'not on record'" 1 "not in the shape expected" 0 \
+  ".audits += [run(\"$B\"; \"08\") + {display_title: null}]" "$C" ./change/audited.sh check trunk-audit "$C"
+taudit "last: a run on the list has no time" 1 "not in the shape expected" 0 \
+  ".audits += [run(\"$B\"; \"08\") | del(.created_at)]" "$C" ./change/audited.sh last trunk-audit
+taudit "how the latest audited commit stands to main is answered with no word for it" 1 "could not read how" 0 \
+  ".audits += [run(\"$B\"; \"10\")] | .compare[\"$B...main\"] |= del(.status)" "$C" ./change/audited.sh check trunk-audit "$C"
+taudit "starts: the latest, then the earlier ones each once, then the anchor" 0 "$A record" 0 \
+  ".audits = [run(\"$B\"; \"11\"), run(\"$A\"; \"10\"), run(\"$B\"; \"09\")]" - ./change/audited.sh starts trunk-audit
+n=$((n + 1))
+got=landed
+[ "$out" = "$B record
+$A record
+$N anchor" ] || got=refused
+report audit "starts prints three lines in that order" landed "$got" ok "$out"
 taudit "last: of two runs made in the same second, the one the forge numbered later" 0 "$B record" 0 \
   ".audits = [run(\"$B\"; \"09\") + {id: 2}, run(\"$A\"; \"09\") + {id: 1}]" - ./change/audited.sh last trunk-audit
 taudit "last: the commit the latest successful audit names" 0 "$B record" 0 ".audits += [run(\"$B\"; \"10\")]" "$A" ./change/audited.sh last trunk-audit
@@ -1435,10 +1524,11 @@ $again"
 
 # THE WORKFLOWS THEMSELVES. land.sh is only as good as the file that calls
 # it, and the token is only out of a branch's reach if land.yml is the one
-# workflow that names a secret. Five rules, read off the files; then the same
+# workflow that names a secret. Six rules, read off the files; then the same
 # rules against copies with one line changed, each of which must be refused
-# for its own rule. The fifth is about every workflow, not only land.yml: no
-# script has an expression written into it.
+# for its own rule. The fifth is about the two workflows a push starts and
+# what change/audited.sh takes for their record. The sixth is about every
+# workflow, not only land.yml: no script has an expression written into it.
 # shellcheck disable=SC2016  # ${{ }} is the workflow's syntax, matched as text
 workflow_rules() { # workflow_rules <dir>; prints one line per finding
   dir="$1"
@@ -1460,6 +1550,32 @@ workflow_rules() { # workflow_rules <dir>; prints one line per finding
     grep -Evq '^(run-name: |  group: land-\$\{\{ inputs\.pr \}\}$|      [A-Z_]+: \$\{\{ inputs\.[a-z]+ \}\}$)'; then
     echo "land-input-in-script: something the caller controls reaches land.yml as text, not as an environment variable"
   fi
+  # THE TWO WORKFLOWS A PUSH STARTS ARE KNOWN BY THEIR FILES. What
+  # change/audited.sh takes for a record is a run of <workflow>.yml named
+  # "<workflow> <commit>", and what it starts is that file with the one
+  # input `after`. A file that names its runs otherwise, or takes another
+  # input, or is no longer started by a push to main, would leave every
+  # landing refused, or none looked at, with every case above still green.
+  for w in trunk-audit main-moved; do
+    f="$dir/$w.yml"
+    [ -f "$f" ] || {
+      echo "push-record: $w.yml is not there, and a record is a run of that file"
+      continue
+    }
+    grep -qxF "run-name: \"$w \${{ inputs.after || github.sha }}\"" "$f" ||
+      echo "push-record: $w.yml does not name its run '$w <commit>', which is how a record is known"
+    heads=$(awk '/^on:/ {on = 1; next} /^[^ #]/ {on = 0} on' "$f")
+    printf '%s\n' "$heads" | grep -qx '  push:' && printf '%s\n' "$heads" | grep -qx '    branches: \[main\]' ||
+      echo "push-record: $w.yml is not started by a push to main and nothing else"
+    printf '%s\n' "$heads" | grep -qx '  workflow_dispatch:' && printf '%s\n' "$heads" | grep -qx '      after:' ||
+      echo "push-record: $w.yml cannot be started for a commit named in the input after"
+    [ "$(printf '%s\n' "$heads" | grep -c '^      [a-z_]*:$')" = 1 ] ||
+      echo "push-record: $w.yml declares an input other than after"
+  done
+  grep -qxF '        with: {ref: main, persist-credentials: false}' "$dir/trunk-audit.yml" 2>/dev/null ||
+    echo "push-record: trunk-audit.yml does not run the script that is on main"
+  grep -qxF '        run: ./change/trunk-audit.sh "$AFTER" "$FORCED"' "$dir/trunk-audit.yml" 2>/dev/null ||
+    echo "push-record: trunk-audit.yml does not run change/trunk-audit.sh with the commit and whether the push was forced"
   # No workflow writes an expression into a script. A value written into a
   # run: body is part of the script before the shell reads it, so a branch
   # name, a title or a variable's value can be read as commands. It belongs
@@ -1534,6 +1650,24 @@ cr=$(printf '\r')
 # shellcheck disable=SC2016  # as above: the sed expressions carry ${{ }} as text
 {
   rule_case "the workflows as they are" none "" ""
+  rule_case "the audit names its runs otherwise" push-record trunk-audit.yml \
+    's|^run-name: "trunk-audit |run-name: "audit of |'
+  rule_case "main-moved names its runs by the push alone" push-record main-moved.yml \
+    's|^run-name: "main-moved \${{ inputs.after \|\| github.sha }}"$|run-name: "main-moved ${{ github.sha }}"|'
+  rule_case "the audit takes its commit in an input of another name" push-record trunk-audit.yml \
+    's|^      after:$|      commit:|'
+  rule_case "the audit gains a second input" push-record trunk-audit.yml \
+    's|^      after:$|      before:\
+        required: false\
+      after:|'
+  rule_case "the audit is no longer started by a push" push-record trunk-audit.yml \
+    's|^  push:$|  schedule:|'
+  rule_case "main-moved listens on every branch" push-record main-moved.yml \
+    's|^    branches: \[main\]$|    branches: ["**"]|'
+  rule_case "the audit runs the script of the commit named, not main's" push-record trunk-audit.yml \
+    's|with: {ref: main, persist-credentials: false}|with: {ref: "${{ inputs.after }}", persist-credentials: false}|'
+  rule_case "the audit is run without being told whether the push was forced" push-record trunk-audit.yml \
+    's|run: ./change/trunk-audit.sh "\$AFTER" "\$FORCED"|run: ./change/trunk-audit.sh "$AFTER"|'
   rule_case "release.yml names the token again" secret-outside-land release.yml \
     's|^      GH_TOKEN: \${{ github.token }}$|      GH_TOKEN: ${{ secrets.APPROVER_TOKEN }}|'
   rule_case "a workflow started by a push names it" secret-outside-land main-moved.yml \

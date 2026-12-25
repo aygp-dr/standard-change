@@ -24,6 +24,9 @@ permissions: {contents: read}
 jobs:
   audit:
     runs-on: ubuntu-latest
+    # Long enough for a range of some hundreds of commits; a run that hangs
+    # ends as a failure, which a landing reads as "not on record".
+    timeout-minutes: 15
     # issues: write is the comment on the estate issue. actions: read is the
     # list of this workflow's own runs, which is where the audit starts
     # from. pull-requests: read is the pull requests behind a commit.

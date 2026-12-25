@@ -24,24 +24,41 @@
 #                          control-plane commit landing directly is the
 #                          expected case here, not an incident.
 #
-# Each finding is a comment on the estate issue. THE RUN'S CONCLUSION SAYS
-# THAT THE AUDIT OPERATED, NOT THAT IT FOUND NOTHING: it succeeds with
-# findings, and fails only when it could not do its work. A read that fails,
-# or answers with something that is not what was asked for, fails the run;
-# and a landing that does not find main's head audited refuses
-# (change/audited.sh).
+#   after is already       after is behind the commit the last audit names,
+#   inside an audit        and that commit is still on main. Nothing is read,
+#                          and the run ends as a failure (exit 4): A RUN THAT
+#                          READ NOTHING IS NOT A RECORD, or the next audit
+#                          would start from wherever someone last asked.
+#   the last audited       the forge cannot compare it with main any more.
+#   commit is gone         That is said, and the audit starts at the latest
+#                          commit an earlier audit names that main still
+#                          follows, or at the anchor.
+#
+# The findings of one audit are one comment on the estate issue. THE RUN'S
+# CONCLUSION SAYS THAT THE AUDIT OPERATED, NOT THAT IT FOUND NOTHING: it
+# succeeds with findings, and fails only when it could not do its work or
+# had none to do. A read that fails is asked again (TRUNK_AUDIT_TRIES); one
+# that still fails, or answers with something that is not what was asked
+# for, fails the run; and a landing that does not find main's head audited
+# refuses (change/audited.sh).
 #
 # TRUNK_AUDIT_DRY=1 prints findings and writes nothing. Only then may
 # TRUNK_AUDIT_FROM name the start: for reading, by hand, what an audit of a
 # range would say. A dry run is not a workflow's run and is no record.
 #
 # Exit: 0 audited; 3 what was named is not auditable (after is not on main,
-#       or main was deleted); 1 the forge could not be read or told; 2 usage.
+#       or main was deleted); 4 nothing to audit: after is already inside an
+#       audit, and this run is no record; 1 the forge could not be read or
+#       told; 2 usage.
 set -eu
 AFTER="${1:-}"
 FORCED="${2:-false}"
 R="${GH_REPO:-${GITHUB_REPOSITORY:-aygp-dr/standard-change}}"
 ISSUE="${ESTATE_ISSUE:-1}"
+TRIES="${TRUNK_AUDIT_TRIES:-3}"
+NAP="${TRUNK_AUDIT_SLEEP:-5}"
+BACK="${TRUNK_AUDIT_BACK:-10}"
+COMMENT_MAX="${TRUNK_AUDIT_COMMENT_MAX:-60000}"
 ZERO=0000000000000000000000000000000000000000
 is_commit() {
   case "$1" in '' | *[!0-9a-f]*) return 1 ;; esac
@@ -61,13 +78,7 @@ unreadable() {
   echo "::error::could not read $1 from the forge; nothing is audited"
   exit 1
 }
-# TRUNK_AUDIT_DRY=1 prints a finding and writes nothing: for reading what an
-# audit of a range would say, by hand, without saying it on the issue.
 finding() {
-  if [ "${TRUNK_AUDIT_DRY:-}" = 1 ]; then
-    echo "finding (not written): $1"
-    return
-  fi
   gh issue comment "$ISSUE" --repo "$R" --body "$1" >/dev/null || {
     echo "::error::a finding could not be written to issue #$ISSUE"
     exit 1
@@ -78,8 +89,9 @@ finding() {
   exit 3
 }
 
-# Findings are kept until the whole range has been read, and written then: a
-# run that cannot finish has said nothing, and its retry says nothing twice.
+# Findings are kept until the whole range has been read, and written then,
+# in one comment: a run that cannot finish has said nothing, and its retry
+# says nothing twice.
 notes=$(mktemp) && said=$(mktemp) || {
   echo "::error::no file could be made to keep findings in; nothing is audited"
   exit 1
@@ -93,60 +105,143 @@ note() {
   findings=$((findings + 1))
 }
 
-# A commit the forge does not know (404) is not on main. Any other failure
-# is "could not ask".
-rc=0
-on_main=$(gh api "repos/$R/compare/$AFTER...main" --jq .status 2>"$said") || rc=$?
-if [ "$rc" != 0 ]; then
-  grep -q 'HTTP 404' "$said" || unreadable "whether $(short "$AFTER") is on main"
-  on_main="unknown to the forge"
-fi
+# A read of the forge that fails is asked again before it fails the audit:
+# one refusal from a server is not the end of an audit, and not the end of
+# the landing that waits on it. Out: what was read. Return: 0; 4 when the
+# last answer was that the forge does not know it (404); 1 otherwise.
+asked() {
+  k=0
+  while :; do
+    k=$((k + 1))
+    if got=$("$@" 2>"$said"); then
+      printf '%s\n' "$got"
+      return 0
+    fi
+    [ "$k" -lt "$TRIES" ] || break
+    sleep "$NAP"
+  done
+  if grep -q 'HTTP 404' "$said"; then return 4; fi
+  return 1
+}
+# How one commit stands to another is one of four words, or the forge does
+# not know one of them. Anything else is not an answer.
+stands() { # stands <base> <head> <what is being asked, for the error>: sets word
+  rc=0
+  word=$(asked gh api "repos/$R/compare/$1...$2" --jq .status) || rc=$?
+  case "$rc" in
+    0) ;;
+    4) word=gone ;;
+    *) unreadable "$3" ;;
+  esac
+  case "$word" in
+    identical | ahead | behind | diverged | gone) ;;
+    *) unreadable "$3 (it answered '$word')" ;;
+  esac
+}
+
+# A commit the forge does not know is not on main.
+stands "$AFTER" main "whether $(short "$AFTER") is on main"
+on_main="$word"
 case "$on_main" in
   identical | ahead) ;;
   *)
+    [ "$on_main" != gone ] || on_main="unknown to the forge"
     echo "::error::$(short "$AFTER") is not on main ($on_main): an audit of it says nothing of main"
     exit 3
     ;;
 esac
 
-# Where this audit starts: where the last one ended.
+# Where this audit starts: where the last one ended. And, should the forge
+# no longer be able to compare that commit with main, where the ones before
+# it ended, and last the anchor.
 if [ -n "${TRUNK_AUDIT_FROM:-}" ]; then
   [ "${TRUNK_AUDIT_DRY:-}" = 1 ] || usage
   is_commit "$TRUNK_AUDIT_FROM" || usage
-  BEFORE="$TRUNK_AUDIT_FROM"
-  from="named by hand, for a dry run"
+  starts="$TRUNK_AUDIT_FROM hand"
 else
-  last=$(./change/audited.sh last trunk-audit) || unreadable "which commit the last audit names"
-  BEFORE="${last%% *}"
-  is_commit "$BEFORE" || unreadable "which commit the last audit names (it answered '$last')"
-  case "${last#* }" in
-    record) from="the commit the latest successful audit names" ;;
-    *) from="the anchor: no successful audit in this form is on record yet" ;;
-  esac
+  starts=$(./change/audited.sh starts trunk-audit) || unreadable "which commit the last audit names"
 fi
+last=$(printf '%s\n' "$starts" | head -1)
+BEFORE="${last%% *}"
+is_commit "$BEFORE" || unreadable "which commit the last audit names (it answered '$last')"
+case "${last#* }" in
+  record)
+    from="the commit the latest successful audit names"
+    whose="which the latest audit names"
+    ;;
+  hand)
+    from="named by hand, for a dry run"
+    whose="which was named by hand"
+    ;;
+  *)
+    from="the anchor: no successful audit in this form is on record yet"
+    whose="where audits in this form begin"
+    ;;
+esac
 echo "auditing from $(short "$BEFORE") ($from) to $(short "$AFTER")"
+
+# The commits from a start to AFTER, every page of them. Return 4 when the
+# forge cannot compare the two.
+range_from() { # range_from <start>: sets status, total, commits
+  rc=0
+  range=$(asked gh api "repos/$R/compare/$1...$AFTER?per_page=100" --paginate \
+    --jq '{status, total_commits, shas: [.commits[].sha]}') || rc=$?
+  case "$rc" in
+    0) ;;
+    4) return 4 ;;
+    *) unreadable "the commits from $(short "$1") to $(short "$AFTER")" ;;
+  esac
+  status=$(printf '%s\n' "$range" | jq -s -r '.[0].status') || unreadable "the commits from $(short "$1") to $(short "$AFTER")"
+  total=$(printf '%s\n' "$range" | jq -s -r '.[0].total_commits') || unreadable "the commits from $(short "$1") to $(short "$AFTER")"
+  commits=$(printf '%s\n' "$range" | jq -s -r '[.[].shas[]] | unique | .[]') || unreadable "the commits from $(short "$1") to $(short "$AFTER")"
+  case "$total" in '' | *[!0-9]*) unreadable "how many commits there are from $(short "$1") to $(short "$AFTER") (it answered '$total')" ;; esac
+  case "$status" in
+    identical | ahead | behind | diverged) ;;
+    *) unreadable "how $(short "$AFTER") stands to $(short "$1") (it answered '$status')" ;;
+  esac
+}
 
 rewritten=0
 how=''
 rc=0
-range=$(gh api "repos/$R/compare/$BEFORE...$AFTER?per_page=100" --paginate \
-  --jq '{status, total_commits, shas: [.commits[].sha]}' 2>"$said") || rc=$?
-if [ "$rc" != 0 ]; then
-  # The forge knows AFTER: it has just compared it with main. A 404 here is
-  # the commit the last audit names, gone from the forge or sharing nothing
-  # with main. That is rewritten history, and it must not stop every audit
-  # from now on: it is said, and the next audit starts at AFTER.
-  grep -q 'HTTP 404' "$said" || unreadable "the commits from $(short "$BEFORE") to $(short "$AFTER")"
-  status=gone
-  total=0
-  commits=''
+range_from "$BEFORE" || rc=$?
+if [ "$rc" = 4 ]; then
+  # The forge knows AFTER: it has just compared it with main. So it is the
+  # commit the last audit names that is gone from the forge, or shares
+  # nothing with main: history was rewritten. THAT IS SAID, AND IT IS NOT A
+  # REASON TO READ NOTHING: the audit starts instead at the latest commit an
+  # earlier audit names that main still follows, or at the anchor, and reads
+  # everything since. What lies between that start and the lost commit is
+  # read a second time.
+  lost="$BEFORE"
+  BEFORE=''
+  for start in $(printf '%s\n' "$starts" | sed 1d | grep ' record$' | head -n "$BACK" | cut -d' ' -f1) \
+    $(printf '%s\n' "$starts" | sed 1d | grep ' anchor$' | cut -d' ' -f1); do
+    rc=0
+    range_from "$start" || rc=$?
+    [ "$rc" = 0 ] || continue
+    case "$status" in
+      identical | ahead)
+        BEFORE="$start"
+        break
+        ;;
+    esac
+  done
   rewritten=1
-  how="the forge can no longer compare \`$(short "$BEFORE")\` with main, so what reached main since that audit cannot be listed and IS NOT AUDITED; the next audit starts at \`$(short "$AFTER")\`"
+  if [ -n "$BEFORE" ]; then
+    how="the forge can no longer compare \`$(short "$lost")\`, the commit the last audit names, with main: it is gone, or shares nothing with main. This audit starts instead at \`$(short "$BEFORE")\`, the latest audited commit main still follows, and reads everything since"
+    echo "auditing instead from $(short "$BEFORE"): the forge can no longer compare $(short "$lost") with main"
+  else
+    # Not even the anchor is a commit main follows: all of main's history
+    # was replaced. There is no start to list from. It is said, and the
+    # next audit starts at AFTER (ADR 0009, "What this does not establish").
+    BEFORE="$lost"
+    status=gone
+    total=0
+    commits=''
+    how="the forge can no longer compare \`$(short "$lost")\`, the commit the last audit names, with main, and no commit an earlier audit names, nor the anchor, is one main still follows: what reached main since that audit cannot be listed and IS NOT AUDITED; the next audit starts at \`$(short "$AFTER")\`"
+  fi
 else
-  status=$(printf '%s\n' "$range" | jq -s -r '.[0].status')
-  total=$(printf '%s\n' "$range" | jq -s -r '.[0].total_commits')
-  commits=$(printf '%s\n' "$range" | jq -s -r '[.[].shas[]] | unique | .[]')
-  case "$total" in '' | *[!0-9]*) unreadable "how many commits there are from $(short "$BEFORE") to $(short "$AFTER") (it answered '$total')" ;; esac
   case "$status" in
     identical | ahead) ;;
     behind)
@@ -154,16 +249,19 @@ else
       # still on main, main has not gone back: someone asked for an audit of
       # a commit that is already inside one (an old run tried again, two
       # runs that finished out of order, a merge commit once a later push
-      # was audited). There is nothing new to read and nothing to report.
-      rc=0
-      kept=$(gh api "repos/$R/compare/$BEFORE...main" --jq .status 2>"$said") || rc=$?
-      if [ "$rc" != 0 ]; then
-        grep -q 'HTTP 404' "$said" || unreadable "whether $(short "$BEFORE") is still on main"
-        kept=gone
-      fi
+      # was audited). There is nothing to read. AND A RUN THAT READ NOTHING
+      # MUST NOT BE A RECORD: were it one, it would be the latest, the next
+      # audit would start from this earlier commit, and a main that later
+      # went back to it would read audited. So it ends as a failure, and
+      # says that nothing needs doing.
+      stands "$BEFORE" main "whether $(short "$BEFORE") is still on main"
+      kept="$word"
       case "$kept" in
         identical | ahead)
-          echo "$(short "$AFTER") is behind $(short "$BEFORE"), which the latest audit names and which is still on main: it is already inside an audit"
+          if [ "$FORCED" != true ]; then
+            echo "::notice::$(short "$AFTER") is behind $(short "$BEFORE"), $whose and which is still on main: it is already inside an audit. Nothing was read, and this run is not a record: it ends as a failure so that it is not taken for one. Nothing needs doing."
+            exit 4
+          fi
           ;;
         *)
           rewritten=1
@@ -186,22 +284,23 @@ listed=$(printf '%s\n' "$commits" | grep -c . || true)
 [ "$listed" = "$total" ] ||
   unreadable "all $total commits from $(short "$BEFORE") to $(short "$AFTER") ($listed were listed)"
 if [ "$rewritten" = 1 ]; then
-  note "FORCE PUSH to main, found at $(date -u +%FT%TZ)${GITHUB_ACTOR:+ in a run started by $GITHUB_ACTOR}: the last audit was of \`$BEFORE\` and this one is of \`$AFTER\`. $how. A ruleset would have blocked this; on this plan it can only be recorded, and the overwritten objects may already be unreachable."
+  note "FORCE PUSH to main, found at $(date -u +%FT%TZ)${GITHUB_ACTOR:+ in a run started by $GITHUB_ACTOR}: the last audit was of \`${lost:-$BEFORE}\` and this one is of \`$AFTER\`. $how. A ruleset would have blocked this; on this plan it can only be recorded, and the overwritten objects may already be unreachable."
   echo "::error::force push to main detected: $how"
 fi
 
 for sha in $commits; do
-  behind=$(gh api "repos/$R/commits/$sha/pulls" --jq 'if type == "array" then length else error("not a list") end' 2>/dev/null) || unreadable "the pull requests behind $(short "$sha")"
+  behind=$(asked gh api "repos/$R/commits/$sha/pulls" --jq 'if type == "array" then length else error("not a list") end') ||
+    unreadable "the pull requests behind $(short "$sha")"
   case "$behind" in '' | *[!0-9]*) unreadable "the pull requests behind $(short "$sha") (it answered '$behind')" ;; esac
   [ "$behind" = 0 ] || continue
   # Every page of the commit's files, and both names of a file that moved:
   # one taken out of apps/ changed the artifact as much as one put in. An
   # answer with no list of files is not "touches nothing".
-  seen=$(gh api "repos/$R/commits/$sha" --paginate --jq '
+  seen=$(asked gh api "repos/$R/commits/$sha" --paginate --jq '
     if (.files | type) == "array"
     then {by: (.author.login // .commit.author.name // "unknown"), files: (.files | length),
           names: [.files[] | .filename, (.previous_filename // empty)]}
-    else error("no list of files") end' 2>/dev/null) || unreadable "the files of $(short "$sha")"
+    else error("no list of files") end') || unreadable "the files of $(short "$sha")"
   by=$(printf '%s\n' "$seen" | jq -s -r '.[0].by // empty') || unreadable "the files of $(short "$sha")"
   files=$(printf '%s\n' "$seen" | jq -s -r '[.[].files] | add') || unreadable "the files of $(short "$sha")"
   touched=$(printf '%s\n' "$seen" | jq -s -r '[.[].names[] | select(startswith("apps/"))] | unique | length') ||
@@ -220,11 +319,22 @@ for sha in $commits; do
     echo "::warning::$sha is too large to read whole and reached main without a pull request"
   fi
 done
-# The whole range has been read. Now the findings are written.
-if [ -s "$notes" ]; then
-  while IFS= read -r line; do
-    finding "$line"
-  done <"$notes"
+# The whole range has been read. Now the findings are written, ALL OF THEM
+# IN ONE COMMENT: one write is made or it is not, so a run that fails here
+# has written nothing and its retry writes nothing twice. A comment has a
+# largest size; findings past it are counted in its last line, and a dry
+# run of the same range lists them.
+# TRUNK_AUDIT_DRY=1 prints each finding and writes nothing: for reading
+# what an audit of a range would say, by hand, without saying it on the
+# issue.
+if [ "${TRUNK_AUDIT_DRY:-}" = 1 ]; then
+  sed 's/^/finding (not written): /' "$notes"
+elif [ -s "$notes" ]; then
+  body=$(awk -v max="$COMMENT_MAX" -v head="trunk-audit, \`$(short "$BEFORE")..$(short "$AFTER")\`: $findings finding(s)." '
+    BEGIN { print head; print ""; used = length(head) + 1 }
+    { if (used + length($0) + 3 <= max) { print "- " $0; used += length($0) + 3 } else left++ }
+    END { if (left) print "- AND " left " MORE finding(s) that do not fit in one comment. A dry run of this range lists them." }' "$notes")
+  finding "$body"
 fi
 echo "audited $total commit(s), $(short "$BEFORE")..$(short "$AFTER"): $findings finding(s)"
 [ -z "${GITHUB_STEP_SUMMARY:-}" ] ||
