@@ -1,0 +1,11 @@
+Timeline
+- 2026-12-24: a fourth independent read of 728437f found: the "already inside an audit" end (exit 4, no record) was reached only on the plain road, not when the start had been replaced by an earlier record or the anchor, and not when the push said it was forced; the rule over the two push-started workflows did not pin their triggers or the lines that pass the commit; a failed read did not say what the forge said; one 404 on a comparison was taken as "gone" at once; a rewind with a new audit of the commit running read "elsewhere"; a run that names no starter did not count toward the streak; two audits that overlap can leave the earlier commit as the latest record.
+- All but the last are closed here. The last is stated as a limit in ADR 0009.
+- What failed on the way: a helper that echoed its result inside $(...) swallowed the error text of the failure it was meant to report, so it now sets a variable; the landing table could only look at what land.sh printed, and what a refusal tells the change is written, not printed, so a row can now ask for "told: <words>".
+- 18 mutations of these lines: 17 caught, 1 survived (the check that a run's conclusion is a string or null failed no case). The case is in the next commit.
+
+Reproduction
+- sh gates/land-test.sh, on a clean copy of cdb4ece -> land-test: 416/416 cases, 0 failure(s)
+- 37 mutations of the audit scripts carried over from the third round, against 059875d -> 37 caught
+- gates/shellcheck.sh -> 58 scripts, 6 finding(s), the same six as on main, none in these files
+- shfmt -i 2 -ci -d on the three scripts and gates/land-test.sh -> no difference
