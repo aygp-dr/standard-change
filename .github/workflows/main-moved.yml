@@ -18,8 +18,8 @@ permissions: {contents: read}
 jobs:
   invalidate:
     runs-on: ubuntu-latest
-    # Long enough for a range of some hundreds of commits; a run that hangs
-    # ends as a failure, which a landing reads as "not on record".
+    # A run that hangs ends as a failure, which a landing reads as "not on
+    # record".
     timeout-minutes: 15
     # pull-requests: write withdraws the labels and leaves the comment.
     permissions: {contents: read, pull-requests: write}

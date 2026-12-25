@@ -181,7 +181,11 @@ idle() { # idle <approval|audit> <exit code> <the script's words> <what was done
     approval) what="the second identity's approval" ;;
     *) what="the audit of what reaches \`main\`" ;;
   esac
-  tell "Not landed: $what is a control on this path, and it did not operate. $4
+  # 1 is "could not ask": whether it operated was not learned. That is a
+  # refusal all the same, and it is not called a control that did not run.
+  did="it did not operate"
+  [ "$2" != 1 ] || did="whether it operated could not be learned from the forge"
+  tell "Not landed: $what is a control on this path, and $did. $4
 
 - $why
 
@@ -399,7 +403,18 @@ able=$(./change/approve.sh check "$PR" 2>&1) || rc=$?
 # audit starts is not this script's to say. The
 # landing does not vouch for itself by this: the audit is another workflow,
 # and what it finds goes to the estate issue.
-main_head=$(gh api "repos/$R/commits/main" --jq .sha 2>/dev/null) ||
+# Asked up to three times: one bad moment at the forge, the second time
+# after half an hour of gates, is not a reason to refuse a landing.
+head_of_main() { # prints main's head; fails when it could not be read
+  k=0
+  while :; do
+    k=$((k + 1))
+    if gh api "repos/$R/commits/main" --jq .sha 2>/dev/null; then return 0; fi
+    [ "$k" -lt "${AUDIT_UNREAD_TRIES:-3}" ] || return 1
+    sleep "${AUDIT_APPEAR_SLEEP:-6}"
+  done
+}
+main_head=$(head_of_main) ||
   idle audit 1 "could not read main's head from the forge" "Nothing was moved, approved or merged."
 # An answer that is not a commit is not an answer.
 is_commit "$main_head" ||
@@ -425,7 +440,7 @@ esac
 # approval. If main has moved, the push that moved it should have started
 # the audit: this waits a little for that one and starts none.
 audited_still() { # audited_still <what was done so far>
-  now=$(gh api "repos/$R/commits/main" --jq .sha 2>/dev/null) ||
+  now=$(head_of_main) ||
     idle audit 1 "could not read main's head from the forge, after the gates" "$1"
   is_commit "$now" ||
     idle audit 1 "could not read main's head from the forge, after the gates (it answered '$(printf '%s' "$now" | head -1 | cut -c1-60)')" "$1"

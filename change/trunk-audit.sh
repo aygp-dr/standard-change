@@ -74,8 +74,12 @@ is_commit "$AFTER" || usage
 case "$FORCED" in true | false) ;; *) usage ;; esac
 cd "$(dirname "$0")/.."
 short() { printf '%s' "$1" | cut -c1-7; }
+# What the forge said goes with it: a refusal for want of permission and a
+# server's bad moment are not the same thing to whoever reads the run.
 unreadable() {
-  echo "::error::could not read $1 from the forge; nothing is audited"
+  heard=''
+  [ -z "${said:-}" ] || heard=$(grep -v -e '^hint:' -e '^  ' "$said" 2>/dev/null | tail -1 | cut -c1-200)
+  echo "::error::could not read $1 from the forge${heard:+ (it said: $heard)}; nothing is audited"
   exit 1
 }
 finding() {
@@ -168,14 +172,17 @@ case "${last#* }" in
   record)
     from="the commit the latest successful audit names"
     whose="which the latest audit names"
+    named="the commit the last audit names"
     ;;
   hand)
     from="named by hand, for a dry run"
     whose="which was named by hand"
+    named="the commit named by hand"
     ;;
   *)
     from="the anchor: no successful audit in this form is on record yet"
     whose="where audits in this form begin"
+    named="the anchor, where audits in this form begin"
     ;;
 esac
 echo "auditing from $(short "$BEFORE") ($from) to $(short "$AFTER")"
@@ -199,6 +206,45 @@ range_from() { # range_from <start>: sets status, total, commits
     identical | ahead | behind | diverged) ;;
     *) unreadable "how $(short "$AFTER") stands to $(short "$1") (it answered '$status')" ;;
   esac
+}
+
+# The findings are written, ALL OF THEM IN ONE COMMENT: one write is made or
+# it is not, so a run that fails here has written nothing and its retry
+# writes nothing twice. A comment has a largest size; findings past it are
+# counted in its last line, and a dry run of the same range lists them.
+# TRUNK_AUDIT_DRY=1 prints each finding and writes nothing: for reading
+# what an audit of a range would say, by hand, without saying it on the
+# issue.
+publish() { # publish <the start> : what is in notes, to the issue
+  if [ "${TRUNK_AUDIT_DRY:-}" = 1 ]; then
+    sed 's/^/finding (not written): /' "$notes"
+  elif [ -s "$notes" ]; then
+    body=$(awk -v max="$COMMENT_MAX" -v head="trunk-audit, \`$(short "$1")..$(short "$AFTER")\`: $findings finding(s)." '
+      BEGIN { print head; print ""; used = length(head) + 1 }
+      { if (used + length($0) + 3 <= max) { print "- " $0; used += length($0) + 3 } else left++ }
+      END { if (left) print "- AND " left " MORE finding(s) that do not fit in one comment. A dry run of this range lists them." }' "$notes")
+    finding "$body"
+  fi
+}
+# AFTER IS ALREADY INSIDE AN AUDIT: it is behind a commit an audit names,
+# and that commit is still on main. Main has not gone back: someone asked
+# for an audit of a commit that is already covered (an old run tried again,
+# two runs that finished out of order, a merge commit once a later push was
+# audited). There is nothing to read. AND A RUN THAT READ NOTHING MUST NOT
+# BE A RECORD: were it one, it would be the latest, the next audit would
+# start from this earlier commit, and a main that later went back to it
+# would read audited. So the run ends as a failure, and says that nothing
+# needs doing. If the push said it was forced, that is said on the issue
+# first, and the run is still no record; it is the one failure that has
+# written something, and running it again says it again.
+inside() { # inside <the commit AFTER is behind> <what that commit is, in words>
+  if [ "$FORCED" = true ]; then
+    note "FORCE PUSH to main, found at $(date -u +%FT%TZ)${GITHUB_ACTOR:+ in a run started by $GITHUB_ACTOR}: the push said it was forced. It left main at \`$AFTER\`, which is behind \`$1\`, $2 and which is on main again by now, so there was nothing for this audit to read. A ruleset would have blocked this; on this plan it can only be recorded."
+    echo "::error::force push to main detected: the push said it was forced"
+    publish "$1"
+  fi
+  echo "::notice::$(short "$AFTER") is behind $(short "$1"), $2 and which is still on main: it is already inside an audit. Nothing was read, and this run is not a record: it ends as a failure so that it is not taken for one. Nothing needs doing."
+  exit 4
 }
 
 rewritten=0
@@ -225,11 +271,24 @@ if [ "$rc" = 4 ]; then
         BEFORE="$start"
         break
         ;;
+      behind)
+        # AFTER is behind this earlier start. If the start is on main,
+        # AFTER is inside the audit that named it, lost commit or no.
+        stands "$start" main "whether $(short "$start") is still on main"
+        case "$word" in
+          identical | ahead)
+            if printf '%s\n' "$starts" | grep -qx "$start anchor"; then
+              inside "$start" "where audits in this form begin"
+            fi
+            inside "$start" "which an earlier audit names"
+            ;;
+        esac
+        ;;
     esac
   done
   rewritten=1
   if [ -n "$BEFORE" ]; then
-    how="the forge can no longer compare \`$(short "$lost")\`, the commit the last audit names, with main: it is gone, or shares nothing with main. This audit starts instead at \`$(short "$BEFORE")\`, the latest audited commit main still follows, and reads everything since"
+    how="the forge can no longer compare \`$(short "$lost")\`, $named, with main: it is gone, or shares nothing with main. This audit starts instead at \`$(short "$BEFORE")\`, the latest audited commit main still follows, and reads everything since"
     echo "auditing instead from $(short "$BEFORE"): the forge can no longer compare $(short "$lost") with main"
   else
     # Not even the anchor is a commit main follows: all of main's history
@@ -239,30 +298,18 @@ if [ "$rc" = 4 ]; then
     status=gone
     total=0
     commits=''
-    how="the forge can no longer compare \`$(short "$lost")\`, the commit the last audit names, with main, and no commit an earlier audit names, nor the anchor, is one main still follows: what reached main since that audit cannot be listed and IS NOT AUDITED; the next audit starts at \`$(short "$AFTER")\`"
+    how="the forge can no longer compare \`$(short "$lost")\`, $named, with main, and no commit an earlier audit names, nor the anchor, is one main still follows: what reached main since that audit cannot be listed and IS NOT AUDITED; the next audit starts at \`$(short "$AFTER")\`"
   fi
 else
   case "$status" in
     identical | ahead) ;;
     behind)
-      # AFTER is behind the commit the last audit names. If that commit is
-      # still on main, main has not gone back: someone asked for an audit of
-      # a commit that is already inside one (an old run tried again, two
-      # runs that finished out of order, a merge commit once a later push
-      # was audited). There is nothing to read. AND A RUN THAT READ NOTHING
-      # MUST NOT BE A RECORD: were it one, it would be the latest, the next
-      # audit would start from this earlier commit, and a main that later
-      # went back to it would read audited. So it ends as a failure, and
-      # says that nothing needs doing.
+      # AFTER is behind where this audit starts. If the start is still on
+      # main, AFTER is inside an audit already (see inside, above).
       stands "$BEFORE" main "whether $(short "$BEFORE") is still on main"
       kept="$word"
       case "$kept" in
-        identical | ahead)
-          if [ "$FORCED" != true ]; then
-            echo "::notice::$(short "$AFTER") is behind $(short "$BEFORE"), $whose and which is still on main: it is already inside an audit. Nothing was read, and this run is not a record: it ends as a failure so that it is not taken for one. Nothing needs doing."
-            exit 4
-          fi
-          ;;
+        identical | ahead) inside "$BEFORE" "$whose" ;;
         *)
           rewritten=1
           how="\`$(short "$BEFORE")\` is no longer on main ($kept): main went back"
@@ -284,7 +331,7 @@ listed=$(printf '%s\n' "$commits" | grep -c . || true)
 [ "$listed" = "$total" ] ||
   unreadable "all $total commits from $(short "$BEFORE") to $(short "$AFTER") ($listed were listed)"
 if [ "$rewritten" = 1 ]; then
-  note "FORCE PUSH to main, found at $(date -u +%FT%TZ)${GITHUB_ACTOR:+ in a run started by $GITHUB_ACTOR}: the last audit was of \`${lost:-$BEFORE}\` and this one is of \`$AFTER\`. $how. A ruleset would have blocked this; on this plan it can only be recorded, and the overwritten objects may already be unreachable."
+  note "FORCE PUSH to main, found at $(date -u +%FT%TZ)${GITHUB_ACTOR:+ in a run started by $GITHUB_ACTOR}: this audit was to start at \`${lost:-$BEFORE}\` ($named) and is of \`$AFTER\`. $how. A ruleset would have blocked this; on this plan it can only be recorded, and the overwritten objects may already be unreachable."
   echo "::error::force push to main detected: $how"
 fi
 
@@ -302,40 +349,28 @@ for sha in $commits; do
           names: [.files[] | .filename, (.previous_filename // empty)]}
     else error("no list of files") end') || unreadable "the files of $(short "$sha")"
   by=$(printf '%s\n' "$seen" | jq -s -r '.[0].by // empty') || unreadable "the files of $(short "$sha")"
+  # The author's name is the pusher's to choose. It is written as code, so
+  # that it mentions nobody and links nowhere.
+  by=$(printf '%s' "${by:-unknown}" | tr -d '`\n\r' | cut -c1-80)
   files=$(printf '%s\n' "$seen" | jq -s -r '[.[].files] | add') || unreadable "the files of $(short "$sha")"
   touched=$(printf '%s\n' "$seen" | jq -s -r '[.[].names[] | select(startswith("apps/"))] | unique | length') ||
     unreadable "the files of $(short "$sha")"
   case "$files" in '' | *[!0-9]*) unreadable "the files of $(short "$sha") (it answered '$files')" ;; esac
   case "$touched" in '' | *[!0-9]*) unreadable "the files of $(short "$sha") (it answered '$touched')" ;; esac
   if [ "$touched" -gt 0 ]; then
-    note "DIRECT PUSH of a DEPLOYABLE change: \`$sha\`, authored by ${by:-unknown}, touches $touched file(s) under \`apps/\` with no pull request behind it. That is an artifact change reaching \`main\` without a window, a berth, or an observation."
+    note "DIRECT PUSH of a DEPLOYABLE change: \`$sha\`, authored by \`${by:-unknown}\`, touches $touched file(s) under \`apps/\` with no pull request behind it. That is an artifact change reaching \`main\` without a window, a berth, or an observation."
     echo "::warning::$sha changed apps/ and reached main without a pull request"
   elif [ "$files" -ge 3000 ]; then
     # The forge lists at most 3000 files of a commit. One that large is not
     # known to be clear of apps/ by the part of it that was listed. It is
     # said, and the audit goes on: a commit nobody can read whole must not
     # be the end of every audit after it.
-    note "TOO LARGE TO READ: \`$sha\`, authored by ${by:-unknown}, has no pull request behind it and changes $files files or more, which is as many as the forge will list. It is NOT KNOWN to be clear of \`apps/\`."
+    note "TOO LARGE TO READ: \`$sha\`, authored by \`${by:-unknown}\`, has no pull request behind it and changes $files files or more, which is as many as the forge will list. It is NOT KNOWN to be clear of \`apps/\`."
     echo "::warning::$sha is too large to read whole and reached main without a pull request"
   fi
 done
-# The whole range has been read. Now the findings are written, ALL OF THEM
-# IN ONE COMMENT: one write is made or it is not, so a run that fails here
-# has written nothing and its retry writes nothing twice. A comment has a
-# largest size; findings past it are counted in its last line, and a dry
-# run of the same range lists them.
-# TRUNK_AUDIT_DRY=1 prints each finding and writes nothing: for reading
-# what an audit of a range would say, by hand, without saying it on the
-# issue.
-if [ "${TRUNK_AUDIT_DRY:-}" = 1 ]; then
-  sed 's/^/finding (not written): /' "$notes"
-elif [ -s "$notes" ]; then
-  body=$(awk -v max="$COMMENT_MAX" -v head="trunk-audit, \`$(short "$BEFORE")..$(short "$AFTER")\`: $findings finding(s)." '
-    BEGIN { print head; print ""; used = length(head) + 1 }
-    { if (used + length($0) + 3 <= max) { print "- " $0; used += length($0) + 3 } else left++ }
-    END { if (left) print "- AND " left " MORE finding(s) that do not fit in one comment. A dry run of this range lists them." }' "$notes")
-  finding "$body"
-fi
+# The whole range has been read. Now the findings are written.
+publish "$BEFORE"
 echo "audited $total commit(s), $(short "$BEFORE")..$(short "$AFTER"): $findings finding(s)"
 [ -z "${GITHUB_STEP_SUMMARY:-}" ] ||
   echo "trunk-audit: $total commit(s), \`$(short "$BEFORE")..$(short "$AFTER")\`, $findings finding(s)" >>"$GITHUB_STEP_SUMMARY"

@@ -95,7 +95,8 @@
 # the stub ends (success, failure, running, never, or slow: queued, then
 # running, then done); env.dispatch = "refused" refuses to start one;
 # env.heal is AUDIT_HEAL; env.audits, env.main and env.merge = "unreadable"
-# refuse those reads. env.then is main's head once the gates have been
+# refuse those reads (env.main = "once": the first read only). env.then is
+# main's head once the gates have been
 # read (or "unreadable"), and then_audits the audits the forge has once
 # main has moved there. `compare` is how the forge says two commits stand
 # ("base...head" -> {status}): in the base the commits lie on one line,
@@ -289,6 +290,9 @@ start~two of the last three were started by a landing and one by a person~landed
 start~two were started by a landing, and a third is still running~landed~~.audits = [run("trunk-audit"; "$EARLIER"; "workflow_dispatch"; "success"; "$BOT"; "08"), run("trunk-audit"; "$OTHER"; "workflow_dispatch"; "success"; "$BOT"; "07"), run("trunk-audit"; "$HEAD"; "workflow_dispatch"; "running"; "$BOT"; "09")] | .env.expect = "pre"
 start~the audits of main cannot be read~refused~could not read the runs of trunk-audit on main~.env.audits = "unreadable" | .env.expect = "unwaited"
 start~main's head cannot be read~refused~not landed: could not read main's head from the forge~.env.main = "unreadable" | .env.expect = "unwaited"
+start~main's head cannot be read once, and can be the next time~landed~~.env.main = "once"
+start~the audits of main cannot be read, and the change is told that was not learned~refused~told: and whether it operated could not be learned from the forge~.env.audits = "unreadable" | .env.expect = "unwaited"
+start~main's head has no audit and none may be started, and the change is told the control did not operate~refused~told: is a control on this path, and it did not operate~.audits = [run("trunk-audit"; "$EARLIER"; "push"; "success"; "a-person"; "08")] | .env.heal = "never"
 start~the audit of main's head ran on another branch~refused~no successful run of trunk-audit for 4444444 on main~.audits[0].head_branch = "feat/thing" | .env.heal = "never" | .env.expect = "unwaited"
 start~a run of another workflow carries the audit's name~refused~no successful run of trunk-audit for 4444444 on main~.audits[0].path = ".github/workflows/gate.yml" | .env.heal = "never" | .env.expect = "unwaited"
 start~a run started by a push carries the name and is of another commit~refused~no successful run of trunk-audit for 4444444 on main~.audits[0].head_sha = "$OTHER" | .env.heal = "never" | .env.expect = "unwaited"
@@ -409,6 +413,7 @@ build() {
   [ "$(jq -r .env.dispatch "$1/all.json")" != refused ] || : >"$1/dispatch-refused"
   [ "$(jq -r .env.audits "$1/all.json")" != unreadable ] || : >"$1/runs-unreadable-trunk-audit"
   [ "$(jq -r .env.main "$1/all.json")" != unreadable ] || : >"$1/main-unreadable"
+  [ "$(jq -r .env.main "$1/all.json")" != once ] || : >"$1/main-unreadable-once"
   case "$(jq -r .env.then "$1/all.json")" in
     '') ;;
     unreadable) : >"$1/main-then-unreadable" ;;
@@ -889,7 +894,13 @@ while IFS='~' read -r verb name want reason change <&3; do
   why=ok
   case "$got" in
     refused | unmerged)
-      [ -z "$reason" ] || printf '%s' "$out" | grep -qF -- "$reason" || why="$got, but not for '$reason'"
+      # A reason that begins "told: " is looked for in what was written to
+      # the change, not in what the script printed.
+      case "$reason" in
+        '') ;;
+        "told: "*) grep -qF -- "${reason#told: }" "$fx/writes" || why="$got, but the change was not told '${reason#told: }'" ;;
+        *) printf '%s' "$out" | grep -qF -- "$reason" || why="$got, but not for '$reason'" ;;
+      esac
       ;;
   esac
   if [ "$why" = ok ]; then
@@ -1342,18 +1353,19 @@ taudit() { # taudit <name> <exit wanted> <phrase it must print> <findings writte
      commits: {(\$b): {pulls: [{number: 7}], files: [\"apps/plp/src/server.js\"]},
                (\$c): {pulls: [], files: [\"gates/smoke.sh\"]}},
      audits: (if \$last == \"-\" then [] else [run(\$last; \"09\")] end),
-     unreadable: [], once: [], refuse: \"\"} | ($change)" >"$fx/all.json"
+     unreadable: [], once: [], gone_once: [], refuse: \"\"} | ($change)" >"$fx/all.json"
   jq .compare "$fx/all.json" >"$fx/compare.json"
   jq .commits "$fx/all.json" >"$fx/commits.json"
   jq .audits "$fx/all.json" >"$fx/audit-runs.json"
   jq -r '.unreadable[]' "$fx/all.json" >"$fx/compare-unreadable"
   jq -r '.once[]' "$fx/all.json" >"$fx/compare-once"
+  jq -r '.gone_once[]' "$fx/all.json" >"$fx/compare-gone-once"
   [ "$(jq -r .refuse "$fx/all.json")" != issue ] || : >"$fx/issue-refused"
   [ "$(jq -r .refuse "$fx/all.json")" != runs ] || : >"$fx/runs-unreadable-trunk-audit"
   : >"$fx/writes"
   rc=0
   out=$(FIXTURE="$fx" PATH="$STUB:$PATH" GH_REPO=o/r GH_TOKEN=workflow-token GITHUB_ACTOR=a-person \
-    AUDIT_ANCHOR="$N" AUDIT_APPEAR_SLEEP=0 TRUNK_AUDIT_SLEEP=0 GUARD4_WRITES="$fx/writes" "$@" 2>&1) || rc=$?
+    AUDIT_ANCHOR="$N" AUDIT_APPEAR_SLEEP=0 AUDIT_WAIT_SLEEP=0 TRUNK_AUDIT_SLEEP=0 GUARD4_WRITES="$fx/writes" "$@" 2>&1) || rc=$?
   why=ok
   [ "$rc" = "$want" ] || why="exit $rc, not $want"
   printf '%s' "$out" | grep -qF -- "$phrase" || why="${why#ok}; did not say '$phrase'"
@@ -1412,6 +1424,19 @@ taudit "gone, and neither an earlier audit nor the anchor is a commit main follo
   "del(.compare[\"$A...$C\"]) | del(.compare[\"$N...$C\"])" "$A" $T "$C"
 taudit "gone, and the range from the anchor cannot be read" 1 "could not read the commits from eeeeeee to ccccccc" 0 \
   "del(.compare[\"$A...$C\"]) | .unreadable = [\"$N...$C\"]" "$A" $T "$C"
+taudit "gone, and the commit named is behind one an earlier audit names, which is still on main: no record" 4 \
+  "bbbbbbb is behind ccccccc, which an earlier audit names and which is still on main: it is already inside an audit. Nothing was read, and this run is not a record" 0 \
+  ".audits = [run(\"$X\"; \"10\"), run(\"$C\"; \"09\"), run(\"$A\"; \"08\")]" - $T "$B"
+taudit "gone, and the commit named is behind the anchor, which is still on main: no record" 4 \
+  "aaaaaaa is behind eeeeeee, where audits in this form begin and which is still on main" 0 \
+  ".audits = [run(\"$X\"; \"10\")] | .compare[\"$N...$A\"] = {status: \"behind\", total_commits: 0, commits: []} | .compare[\"$N...main\"] = {status: \"ahead\"}" - $T "$A"
+taudit "a push that says it was forced, of a commit behind the last audited one, which is on main again: said, and no record" 4 \
+  "this run is not a record" 1 . "$C" $T "$B" true
+n=$((n + 1))
+got=landed
+grep -q '^- FORCE PUSH to main, .*the push said it was forced. It left main at `bbbbbbb' "$fx/writes" || got=refused
+report audit "the comment says the push was forced and where it left main" landed "$got" ok "$(cut -c1-200 "$fx/writes")"
+taudit "a range that cannot be read says what the forge said" 1 "(it said: gh stub: HTTP 502)" 0 ".unreadable = [\"$A...$C\"]" "$A" $T "$C"
 taudit "the range is refused once and answered the next time it is asked" 0 "audited 2 commit(s), aaaaaaa..ccccccc: 0 finding(s)" 0 ".once = [\"$A...$C\"]" "$A" $T "$C"
 taudit "whether the commit is on main is answered with no word for it" 1 "whether ccccccc is on main (it answered 'null')" 0 \
   ".compare[\"$C...main\"].status = null" "$A" $T "$C"
@@ -1440,7 +1465,7 @@ taudit "a finding cannot be written" 1 "a finding could not be written to issue 
 taudit "the finding says who made the commit" 0 "1 finding(s)" 1 ".commits[\"$B\"].pulls = [] | .commits[\"$B\"].by = \"someone-else\"" "$A" $T "$C"
 n=$((n + 1))
 got=landed
-grep -q '^- DIRECT PUSH .*authored by someone-else, touches 1 file' "$fx/writes" || got=refused
+grep -q '^- DIRECT PUSH .*authored by `someone-else`, touches 1 file' "$fx/writes" || got=refused
 report audit "the finding on the issue names who made the commit" landed "$got" ok "$(cut -c1-200 "$fx/writes")"
 taudit "two findings, and room in a comment for one: the other is counted in its last line" 0 "2 finding(s)" 2 \
   ".commits[\"$B\"].pulls = [] | .commits[\"$C\"].files = [\"apps/pdp/x.js\"]" "$A" env TRUNK_AUDIT_COMMENT_MAX=450 $T "$C"
@@ -1494,6 +1519,19 @@ got=landed
 $A record
 $N anchor" ] || got=refused
 report audit "starts prints three lines in that order" landed "$got" ok "$out"
+taudit "main went back to a commit audited earlier, and a new audit of it is running: that one is waited for" 5 \
+  "no successful run of trunk-audit for bbbbbbb on main (running)" 0 \
+  ".audits = [run(\"$B\"; \"11\") + {status: \"in_progress\", conclusion: null}, run(\"$C\"; \"10\"), run(\"$B\"; \"09\")] | .compare[\"$C...main\"].status = \"behind\"" - \
+  ./change/audited.sh check trunk-audit "$B"
+taudit "the forge does not know the latest audited commit once, and does the next time it is asked" 0 "push audit-cccc" 0 \
+  ".audits += [run(\"$B\"; \"10\")] | .gone_once = [\"$B...main\"]" "$C" ./change/audited.sh check trunk-audit "$C"
+taudit "the runs cannot be read, and it says what the forge said" 1 "the forge refused (gh stub: HTTP 502)" 0 '.refuse = "runs"' "$C" \
+  ./change/audited.sh check trunk-audit "$C"
+taudit "the last three were started by a workflow and do not say who started them: no fourth is started" 5 "it does not start itself" 0 \
+  ".audits = [run(\"$A\"; \"09\"), run(\"$A\"; \"08\"), run(\"$A\"; \"07\")] | .audits |= map(.event = \"workflow_dispatch\" | del(.triggering_actor))" - \
+  env AUDIT_APPEAR_TRIES=1 ./change/audited.sh ensure trunk-audit "$C"
+taudit "an audit started here for a commit that has an older one: the answer is the run started here" 0 "started-here started-trunk-audit-1" 0 \
+  ".audits = [run(\"$X\"; \"10\"), run(\"$C\"; \"09\")]" - env AUDIT_APPEAR_TRIES=1 AUDIT_WAIT_TRIES=5 ./change/audited.sh ensure trunk-audit "$C"
 taudit "last: of two runs made in the same second, the one the forge numbered later" 0 "$B record" 0 \
   ".audits = [run(\"$B\"; \"09\") + {id: 2}, run(\"$A\"; \"09\") + {id: 1}]" - ./change/audited.sh last trunk-audit
 taudit "last: the commit the latest successful audit names" 0 "$B record" 0 ".audits += [run(\"$B\"; \"10\")]" "$A" ./change/audited.sh last trunk-audit
@@ -1564,18 +1602,37 @@ workflow_rules() { # workflow_rules <dir>; prints one line per finding
     }
     grep -qxF "run-name: \"$w \${{ inputs.after || github.sha }}\"" "$f" ||
       echo "push-record: $w.yml does not name its run '$w <commit>', which is how a record is known"
-    heads=$(awk '/^on:/ {on = 1; next} /^[^ #]/ {on = 0} on' "$f")
-    printf '%s\n' "$heads" | grep -qx '  push:' && printf '%s\n' "$heads" | grep -qx '    branches: \[main\]' ||
-      echo "push-record: $w.yml is not started by a push to main and nothing else"
-    printf '%s\n' "$heads" | grep -qx '  workflow_dispatch:' && printf '%s\n' "$heads" | grep -qx '      after:' ||
-      echo "push-record: $w.yml cannot be started for a commit named in the input after"
-    [ "$(printf '%s\n' "$heads" | grep -c '^      [a-z_]*:$')" = 1 ] ||
-      echo "push-record: $w.yml declares an input other than after"
+    # What starts it is these lines and no others: a push to main, any
+    # path, and a start for a commit named in the one input.
+    heads=$(awk '/^on:/ {on = 1; next} /^[^ #]/ {on = 0} on' "$f" | grep -v '^ *#' | sed 's/^        description: .*/        description: X/')
+    [ "$heads" = '  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      after:
+        description: X
+        required: true' ] ||
+      echo "push-record: $w.yml is not started by a push to main and for a commit named in the one input after, and by nothing else"
+    # A step that may fail without failing the run, or a job that may be
+    # skipped, makes a success of a run that did not do the work.
+    ! grep -Eq '^ *(- +)?(continue-on-error|if) *:' "$f" ||
+      echo "push-record: $w.yml has a step or job that may be skipped or may fail without failing the run"
+    # A run that hangs must end, and end as a failure.
+    grep -Eq '^    timeout-minutes: [0-9]+$' "$f" ||
+      echo "push-record: $w.yml's job has no time after which it ends"
   done
-  grep -qxF '        with: {ref: main, persist-credentials: false}' "$dir/trunk-audit.yml" 2>/dev/null ||
-    echo "push-record: trunk-audit.yml does not run the script that is on main"
-  grep -qxF '        run: ./change/trunk-audit.sh "$AFTER" "$FORCED"' "$dir/trunk-audit.yml" 2>/dev/null ||
-    echo "push-record: trunk-audit.yml does not run change/trunk-audit.sh with the commit and whether the push was forced"
+  # And the audit is run as the cases above run it: main's script, the
+  # commit the push or the caller named, whether the push was forced, and
+  # no setting of the script's given in the file (a dry run, another anchor).
+  for line in '      AFTER: ${{ inputs.after || github.event.after }}' \
+    "      FORCED: \${{ github.event.forced || 'false' }}" \
+    '        with: {ref: main, persist-credentials: false}' \
+    '        run: ./change/trunk-audit.sh "$AFTER" "$FORCED"'; do
+    grep -qxF -- "$line" "$dir/trunk-audit.yml" 2>/dev/null ||
+      echo "push-record: trunk-audit.yml does not have the line '$(printf '%s' "$line" | sed 's/^ *//')'"
+  done
+  ! grep -Eq '(TRUNK_AUDIT_|AUDIT_|ESTATE_)[A-Z_]* *:' "$dir/trunk-audit.yml" 2>/dev/null ||
+    echo "push-record: trunk-audit.yml gives the audit script a setting of its own"
   # No workflow writes an expression into a script. A value written into a
   # run: body is part of the script before the shell reads it, so a branch
   # name, a title or a variable's value can be read as commands. It belongs
@@ -1668,6 +1725,31 @@ cr=$(printf '\r')
     's|with: {ref: main, persist-credentials: false}|with: {ref: "${{ inputs.after }}", persist-credentials: false}|'
   rule_case "the audit is run without being told whether the push was forced" push-record trunk-audit.yml \
     's|run: ./change/trunk-audit.sh "\$AFTER" "\$FORCED"|run: ./change/trunk-audit.sh "$AFTER"|'
+  rule_case "the audit is of the commit before the one pushed" push-record trunk-audit.yml \
+    's|github.event.after }}$|github.event.before }}|'
+  rule_case "the audit is always told the push was not forced" push-record trunk-audit.yml \
+    's|^      FORCED: .*$|      FORCED: false|'
+  rule_case "the audit step may fail without failing the run" push-record trunk-audit.yml \
+    's|^      - name: audit what reached main (change/trunk-audit.sh)$|      - name: audit what reached main (change/trunk-audit.sh)\
+        continue-on-error: true|'
+  rule_case "the audit job runs only when a condition holds" push-record trunk-audit.yml \
+    's|^    runs-on: ubuntu-latest$|    runs-on: ubuntu-latest\
+    if: github.actor != '"'"'someone'"'"'|'
+  rule_case "the audit is made a dry run in the file" push-record trunk-audit.yml \
+    's|^      GH_REPO: \(.*\)$|      GH_REPO: \1\
+      TRUNK_AUDIT_DRY: 1|'
+  rule_case "the audit is given another anchor in the file" push-record trunk-audit.yml \
+    's|^      GH_REPO: \(.*\)$|      GH_REPO: \1\
+      AUDIT_ANCHOR: ${{ github.sha }}|'
+  rule_case "the audit is started only by pushes that touch the apps" push-record trunk-audit.yml \
+    's|^    branches: \[main\]$|    branches: [main]\
+    paths: ["apps/**"]|'
+  rule_case "the audit is also started on a schedule" push-record trunk-audit.yml \
+    's|^  workflow_dispatch:$|  schedule:\
+    - cron: "0 0 * * *"\
+  workflow_dispatch:|'
+  rule_case "main-moved has no time after which it ends" push-record main-moved.yml \
+    's|^    timeout-minutes: 15$|    # no limit|'
   rule_case "release.yml names the token again" secret-outside-land release.yml \
     's|^      GH_TOKEN: \${{ github.token }}$|      GH_TOKEN: ${{ secrets.APPROVER_TOKEN }}|'
   rule_case "a workflow started by a push names it" secret-outside-land main-moved.yml \

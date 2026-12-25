@@ -127,20 +127,25 @@ read_runs() {
   k=0
   while :; do
     k=$((k + 1))
+    wrong="the forge refused"
     if listed=$(gh api "repos/$R/actions/workflows/$W.yml/runs?branch=main&per_page=100" \
-      --jq '.workflow_runs[]' 2>/dev/null) &&
-      runs=$(printf '%s\n' "$listed" | jq -s -c --arg p ".github/workflows/$W.yml" '
+      --jq '.workflow_runs[]' 2>"$said"); then
+      wrong="the answer was not in the shape expected"
+      if runs=$(printf '%s\n' "$listed" | jq -s -c --arg p ".github/workflows/$W.yml" '
         if all(.[]; (.id | type) == "number" and (.created_at | type) == "string"
                     and (.display_title | type) == "string" and (.status | type) == "string"
-                    and (.event | type) == "string" and (.head_sha | type) == "string")
+                    and (.event | type) == "string" and (.head_sha | type) == "string"
+                    and ((.conclusion | type) == "string" or .conclusion == null))
         then [.[] | select(.head_branch == "main" and .path == $p
                            and (.event == "push" or .event == "workflow_dispatch"))]
              | sort_by(.created_at, .id) | reverse
         else error("a run is not in the shape expected") end' 2>/dev/null); then
-      return 0
+        return 0
+      fi
     fi
     [ "$k" -lt "$UNREAD" ] || {
-      echo "could not read the runs of $W on main, $k times${listed:+ (the last answer was not in the shape expected)}" >&2
+      heard=$(grep -v -e '^hint:' -e '^  ' "$said" 2>/dev/null | tail -1 | cut -c1-200)
+      echo "could not read the runs of $W on main, $k times: $wrong${heard:+ ($heard)}" >&2
       exit 1
     }
     sleep "$APPEAR_NAP"
@@ -169,8 +174,8 @@ mine() {
 }
 # How the second of two commits stands to the first, as the forge compares
 # them: identical, ahead, behind or diverged; or gone, when the forge does
-# not know one of them (404). A read that fails any other way is tried
-# again, and then it is "could not ask".
+# not know one of them (404). A read that fails, that way or any other, is
+# tried again: a 404 that stays is "gone", anything else "could not ask".
 relation() { # relation <base> <head>
   k=0
   while :; do
@@ -183,16 +188,19 @@ relation() { # relation <base> <head>
           return 0
           ;;
       esac
-    elif grep -q 'HTTP 404' "$said"; then
-      echo gone
-      return 0
+      : >"$said"
     fi
-    [ "$k" -lt "$UNREAD" ] || {
-      echo "could not read how $(printf '%s' "$2" | cut -c1-7) stands to $(printf '%s' "$1" | cut -c1-7), $k times" >&2
-      return 1
-    }
+    [ "$k" -lt "$UNREAD" ] || break
     sleep "$APPEAR_NAP"
   done
+  # Asked as often as anything else is, and still not known to the forge.
+  if grep -q 'HTTP 404' "$said"; then
+    echo gone
+    return 0
+  fi
+  heard=$(grep -v -e '^hint:' -e '^  ' "$said" 2>/dev/null | tail -1 | cut -c1-200)
+  echo "could not read how $(printf '%s' "$2" | cut -c1-7) stands to $(printf '%s' "$1" | cut -c1-7), $k times${heard:+ ($heard)}" >&2
+  return 1
 }
 # success, covered, running, failed, none; and elsewhere: the latest
 # successful audit is of a commit main no longer includes, or one this
@@ -216,11 +224,16 @@ state() {
     echo "$own"
     return
   fi
+  # Main has left the line of the latest audit, and a run for this commit
+  # is under way: that run is the one that will say so, and it is waited
+  # for, whatever older record the commit has.
+  away=elsewhere
+  [ "$(printf '%s' "$1" | sense -r 'any(.[]; .status != "completed")')" != true ] || away=running
   kept=$(relation "$newest" main) || return 1
   case "$kept" in
     identical | ahead) ;;
     *)
-      echo elsewhere
+      echo "$away"
       return
       ;;
   esac
@@ -228,8 +241,11 @@ state() {
   case "$stands" in
     identical | ahead) echo covered ;;
     behind) echo "$own" ;;
-    *) echo elsewhere ;;
+    *) echo "$away" ;;
   esac
+}
+newest_ok() { # the address of the newest successful run for this commit: the one started here, when one was
+  printf '%s' "$1" | sense -r '[.[] | select(.conclusion == "success")] | first | .html_url'
 }
 found() { # "<push|dispatch> <url>": the push's successful run if it has one, else the newest
   printf '%s' "$1" | sense -r '[.[] | select(.conclusion == "success")]
@@ -297,7 +313,7 @@ if [ "$st" != running ]; then
     absent "$(why "$st"), and none is started at this look (AUDIT_HEAL=never). A person can start one: $(by_hand)"
   streak=$(printf '%s' "$runs" | sense --arg bot "$BOT" --argjson n "$HEALS_MAX" '
     [.[] | select(.status == "completed")] | .[:$n]
-    | length == $n and all(.[]; .event == "workflow_dispatch" and .triggering_actor.login == $bot)')
+    | length == $n and all(.[]; .event == "workflow_dispatch" and (.triggering_actor.login // $bot) == $bot)')
   [ "$streak" != true ] ||
     absent "the last $HEALS_MAX runs of $W on main were all started by a landing, not by a push: it does not start itself, and no further one is started here. A person can start one: $(by_hand)"
   err=$(gh workflow run "$W.yml" --repo "$R" --ref main -f after="$SHA" 2>&1 >/dev/null) ||
@@ -319,7 +335,7 @@ while :; do
   case "$st" in
     success | covered)
       if [ "$started" = 1 ] && [ "$st" = success ]; then
-        echo "started-here $(found "$have" | cut -d' ' -f2-)"
+        echo "started-here $(newest_ok "$have")"
       else
         answer
       fi

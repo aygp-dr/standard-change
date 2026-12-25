@@ -283,6 +283,8 @@ case "${1:-}" in
       # main's head, from main.json ({sha}); main-unreadable refuses the read.
       repos/*/*/commits/main)
                if [ -f "$FIX/main-unreadable" ] || [ ! -f "$FIX/main.json" ]; then echo "gh stub: HTTP 502" >&2; exit 1; fi
+               # main-unreadable-once: the first read is refused, the next answered.
+               if [ -f "$FIX/main-unreadable-once" ]; then rm -f "$FIX/main-unreadable-once"; echo "gh stub: HTTP 502" >&2; exit 1; fi
                # main-then.json: what main's head is once the gates have been
                # read, for a main that moved while a landing waited for
                # them. main-then-unreadable: that later reading is refused.
@@ -309,6 +311,13 @@ case "${1:-}" in
                  grep -vxF "$pair" "$FIX/compare-once" > "$FIX/compare-once.left" || true
                  mv "$FIX/compare-once.left" "$FIX/compare-once"
                  echo "gh stub: HTTP 502" >&2; exit 1
+               fi
+               # A pair named in compare-gone-once is unknown to the forge
+               # the first time it is asked for, and known after that.
+               if [ -f "$FIX/compare-gone-once" ] && grep -qxF "$pair" "$FIX/compare-gone-once"; then
+                 grep -vxF "$pair" "$FIX/compare-gone-once" > "$FIX/compare-gone-once.left" || true
+                 mv "$FIX/compare-gone-once.left" "$FIX/compare-gone-once"
+                 echo "gh: Not Found (HTTP 404)" >&2; exit 1
                fi
                if [ -f "$FIX/compare-unreadable" ] && grep -qxF "$pair" "$FIX/compare-unreadable"; then
                  echo "gh stub: HTTP 502" >&2; exit 1
