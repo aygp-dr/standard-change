@@ -1,0 +1,7 @@
+Timeline
+- 2026-12-24: of 18 mutations planted in 42503d0's lines, one survived: with the check that a run's conclusion is a string or null taken out of change/audited.sh, the 87 audit cases and the 64 landing rows about the audit all passed. This case gives a run a conclusion of 7 and requires exit 1, "not in the shape expected".
+
+Reproduction
+- the surviving mutation against this commit -> audit cases 87/88, the new case failing: "want refused, got landed; exit 0, not 1"
+- sh gates/land-test.sh, on a clean copy of this commit -> land-test: 417/417 cases, 0 failure(s)
+- sh gates/land-test.sh --selftest -> asked for another outcome on all 417 rows, and all 417 failed
