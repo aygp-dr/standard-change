@@ -1,0 +1,11 @@
+Timeline
+- 2026-12-24: a third independent read of 5c3ec36 found: an audit that read nothing (a commit behind the last audited one) succeeded and became the latest record, so a later rewind to that commit read audited and anyone could move the next audit's start back; one 404 on the range moved the record forward with nothing read; jq's own failure status, 5, got out as "not on record"; findings written one comment each were duplicated when a write failed part-way; five cases passed with their guarded line broken; nothing tied the workflow files to what change/audited.sh matches.
+- The no-op audit now exits 4 and is no record. A lost start is replaced by an earlier audited commit main still follows, or the anchor. Runs and comparisons are checked for shape; findings are one comment; reads are asked three times.
+- What failed on the way: the recorded forge's started runs had no id and no head commit, which the new shape check refused (the real forge gives every run both); a rule that read main-moved.yml died on the case that renames it to .yaml.
+- Read-only against the repository, main at 0fa98ca: starts -> the anchor; a dry audit of the root commit -> exit 4, "this run is not a record"; a dry audit to 0fa98ca -> audited 10 commit(s), 0 finding(s).
+
+Reproduction
+- sh gates/land-test.sh, on a clean copy of this commit -> land-test: 394/394 cases, 0 failure(s)
+- sh gates/land-test.sh --selftest -> asked for another outcome on all 394 rows, and all 394 failed
+- 19 mutations of this round's lines -> 19 caught (15 by the audit-script cases, 4 by landing rows)
+- gates/shellcheck.sh -> 6 finding(s), the same six as on main, none in these files
