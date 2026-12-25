@@ -1509,6 +1509,8 @@ taudit "a run on the list has no name: that is not an answer, and it is not 'not
   ".audits += [run(\"$B\"; \"08\") + {display_title: null}]" "$C" ./change/audited.sh check trunk-audit "$C"
 taudit "last: a run on the list has no time" 1 "not in the shape expected" 0 \
   ".audits += [run(\"$B\"; \"08\") | del(.created_at)]" "$C" ./change/audited.sh last trunk-audit
+taudit "a run on the list ends in something that is not a word: that is not an answer either" 1 "not in the shape expected" 0 \
+  ".audits += [run(\"$B\"; \"08\") | .conclusion = 7]" "$C" ./change/audited.sh check trunk-audit "$C"
 taudit "how the latest audited commit stands to main is answered with no word for it" 1 "could not read how" 0 \
   ".audits += [run(\"$B\"; \"10\")] | .compare[\"$B...main\"] |= del(.status)" "$C" ./change/audited.sh check trunk-audit "$C"
 taudit "starts: the latest, then the earlier ones each once, then the anchor" 0 "$A record" 0 \
