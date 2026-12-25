@@ -55,7 +55,8 @@ jobs:
     timeout-minutes: 45
     # The merge and branch delete; the approval, labels and comments; the
     # label events; the check runs; the release run and its jobs.
-    permissions: {contents: write, pull-requests: write, issues: read, checks: read, actions: read}
+    # actions: write starts trunk-audit and main-moved when the push did not.
+    permissions: {contents: write, pull-requests: write, issues: read, checks: read, actions: write}
     env:
       GH_REPO: ${{ github.repository }}
       GH_TOKEN: ${{ github.token }}
@@ -63,6 +64,10 @@ jobs:
       # Who that token must turn out to be. change/approve.sh asks the forge
       # and refuses the landing if the answer is anyone else (ADR 0008).
       APPROVER_LOGIN: aygp-dr
+      # main's head not audited: `once` starts an audit here and waits for
+      # it; `never` refuses and says what to run. Any other value is refused
+      # (ADR 0009).
+      AUDIT_HEAL: once
       VERB: ${{ inputs.verb }}
       PR: ${{ inputs.pr }}
       HEAD: ${{ inputs.head }}

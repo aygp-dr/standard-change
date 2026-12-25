@@ -92,8 +92,20 @@
 # or not the landing then succeeds. The run is then read again: the approval
 # still follows a look at the run that is one step old, not two.
 #
+# WHAT REACHES MAIN IS AUDITED, AND THE AUDIT IS LOOKED FOR (ADR 0009).
+# Before anything is moved, main's head must be audited: it must lie
+# within what the audits on main's record have covered, with main not gone
+# back or rewritten since the latest of them. An audit that is missing is
+# started here once, and if that does not produce it nothing lands (exit
+# 5). It is asked again of main's head, as it is by then, once the gates
+# are in and still before anything is moved; that time none is started.
+# After the merge the same
+# is asked for the merge commit, for trunk-audit and for main-moved, and
+# what was found is printed and said on the change (change/audited.sh).
+#
 # Exit: 0 landed; 3 refused; 4 gates not green, or not reported in time;
-#       5 the second identity's approval did not operate, or cannot;
+#       5 a control did not operate, or cannot: the second identity's
+#       approval, or the audit of main's head;
 #       1 the forge could not be read, a pull request of this repository
 #       stacked on the change could not be pointed at main, or the merge
 #       failed; 2 usage. For skip, change/unaffected.sh's own codes pass
@@ -130,7 +142,12 @@ NAP="${LAND_WAIT_SLEEP:-20}"
 number() { case "$1" in '' | *[!0-9]*) return 1 ;; esac }
 case "$VERB" in skip | start) ;; *) usage ;; esac
 number "$PR" || usage
-printf '%s' "$HEAD" | grep -Eq '^[0-9a-f]{40}$' || usage
+# Forty hexadecimal characters and nothing else, not a line of them among others.
+is_commit() {
+  case "$1" in '' | *[!0-9a-f]*) return 1 ;; esac
+  [ "${#1}" = 40 ]
+}
+is_commit "$HEAD" || usage
 number "$RUN" || usage
 number "$ATTEMPT" || usage
 short=$(printf '%s' "$HEAD" | cut -c1-7)
@@ -155,18 +172,84 @@ control() {
   echo "control $1: operated: $2"
   [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- **$1**: $2" >>"$GITHUB_STEP_SUMMARY"
 }
-# The approval did not operate, or cannot: the change is told, nothing is
-# merged, and the code is approve.sh's (5, or 1 if its record is unreadable).
-idle_approval() { # idle_approval <exit code> <approve.sh's words> <what was done so far>
-  why=$(printf '%s\n' "$2" | tail -1)
-  tell "Not landed: the second identity's approval is a control on this path, and it did not operate. $3
+# A control did not operate, or cannot: the change is told, nothing is
+# merged, and the code is the asked script's (5, or 1 if the forge could not
+# be read).
+idle() { # idle <approval|audit> <exit code> <the script's words> <what was done so far>
+  why=$(printf '%s\n' "$3" | tail -1)
+  case "$1" in
+    approval) what="the second identity's approval" ;;
+    *) what="the audit of what reaches \`main\`" ;;
+  esac
+  # 1 is "could not ask": whether it operated was not learned. That is a
+  # refusal all the same, and it is not called a control that did not run.
+  did="it did not operate"
+  [ "$2" != 1 ] || did="whether it operated could not be learned from the forge"
+  tell "Not landed: $what is a control on this path, and $did. $4
 
 - $why
 
-The approval is required for \`release:$VERB\`; it is not waived by the gates or by the release run."
+It is required for \`release:$VERB\`; it is not waived by the gates or by the release run."
   echo "not landed: $why" >&2
-  [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- **approval**: NOT OPERATING: $why" >>"$GITHUB_STEP_SUMMARY"
-  exit "$1"
+  [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- **$1**: NOT OPERATING: $why" >>"$GITHUB_STEP_SUMMARY"
+  exit "$2"
+}
+idle_approval() { idle approval "$@"; }
+# AFTER THE MERGE: main has moved, and two workflows listen for that
+# (trunk-audit, main-moved). A merge made with a token that starts no
+# workflow would leave both silent, so each is looked for on main's record
+# for the merge commit and, if it is not there, started once and waited for
+# (change/audited.sh). The change is merged by now and stays merged: what
+# was found is printed, and said on the change unless both were started by
+# the push as they should be. If the audit is not on record, the next
+# landing finds main's head unaudited and deals with it before it does
+# anything else.
+after_merge() {
+  # Only a merged change has a merge commit: before the merge that field
+  # holds a commit the forge made to try the merge, which is on no branch.
+  merged=$(gh api "repos/$R/pulls/$PR" --jq 'if .merged == true then .merge_commit_sha // empty else empty end' 2>/dev/null) || merged=''
+  rows=''
+  usual=1
+  for w in trunk-audit main-moved; do
+    rc=0
+    if ! is_commit "$merged"; then
+      rc=1
+      got="could not read the merge commit of #$PR from the forge"
+    elif [ "$w" = trunk-audit ]; then
+      got=$(AUDIT_WAIT_TRIES="${AUDIT_AFTER_TRIES:-12}" ./change/audited.sh ensure trunk-audit "$merged" 2>&1) || rc=$?
+    else
+      got=$(AUDIT_WAIT_TRIES="${AUDIT_AFTER_TRIES:-12}" ./change/audited.sh ensure main-moved "$merged" 2>&1) || rc=$?
+    fi
+    got=$(printf '%s\n' "$got" | tail -1)
+    if [ "$rc" = 0 ]; then
+      control "$w" "$(printf '%s' "$merged" | cut -c1-7): ${got%% *}, ${got#* }"
+      case "$got" in
+        push\ *) rows="$rows
+| \`$w\` | on record, started by the push: ${got#* } |" ;;
+        covered\ *) rows="$rows
+| \`$w\` | on record, inside a later audit of \`main\`: ${got#* } |" ;;
+        *)
+          usual=0
+          rows="$rows
+| \`$w\` | on record, but the push did not start it (${got%% *}): ${got#* } |"
+          ;;
+      esac
+    else
+      usual=0
+      echo "::error::after the merge: $got"
+      [ -z "${GITHUB_STEP_SUMMARY:-}" ] || echo "- **$w**: NOT ON RECORD: $got" >>"$GITHUB_STEP_SUMMARY"
+      rows="$rows
+| \`$w\` | NOT ON RECORD: $got |"
+    fi
+  done
+  [ "$usual" = 1 ] || tell "## After the merge
+
+\`main\` moved to \`$(printf '%s' "${merged:-unknown}" | cut -c1-7)\`. Two workflows answer that, and a push should start both.
+
+| | |
+|---|---|$rows
+
+A landing does not go ahead while \`main\`'s head has no audit on record."
 }
 # What is stacked on the change, pointed at main: the workflow's own act, not
 # the second identity's. Said on the change whatever happens next. If the
@@ -313,6 +396,62 @@ rc=0
 able=$(./change/approve.sh check "$PR" 2>&1) || rc=$?
 [ "$rc" = 0 ] || idle_approval "$rc" "$able" "Nothing was moved, approved or merged."
 
+# --- has what is on main been audited? ----------------------------------------
+# main's head, as it is now, must be audited (change/audited.sh says what
+# that means). If it is not, an audit is started here, once, and waited
+# for; if that does not produce it, nothing lands (ADR 0009). Where that
+# audit starts is not this script's to say. The
+# landing does not vouch for itself by this: the audit is another workflow,
+# and what it finds goes to the estate issue.
+# Asked up to three times: one bad moment at the forge, the second time
+# after half an hour of gates, is not a reason to refuse a landing.
+head_of_main() { # prints main's head; fails when it could not be read
+  k=0
+  while :; do
+    k=$((k + 1))
+    if gh api "repos/$R/commits/main" --jq .sha 2>/dev/null; then return 0; fi
+    [ "$k" -lt "${AUDIT_UNREAD_TRIES:-3}" ] || return 1
+    sleep "${AUDIT_APPEAR_SLEEP:-6}"
+  done
+}
+main_head=$(head_of_main) ||
+  idle audit 1 "could not read main's head from the forge" "Nothing was moved, approved or merged."
+# An answer that is not a commit is not an answer.
+is_commit "$main_head" ||
+  idle audit 1 "could not read main's head from the forge (it answered '$(printf '%s' "$main_head" | head -1 | cut -c1-60)')" "Nothing was moved, approved or merged."
+rc=0
+audit=$(AUDIT_APPEAR_TRIES=1 ./change/audited.sh ensure trunk-audit "$main_head" 2>&1) || rc=$?
+[ "$rc" = 0 ] || idle audit "$rc" "$audit" "Nothing was moved, approved or merged."
+audit=$(printf '%s\n' "$audit" | tail -1)
+main_short=$(printf '%s' "$main_head" | cut -c1-7)
+case "$audit" in
+  started-here\ *)
+    control audit "main's head $main_short had no audit on record; one was started by this landing and succeeded: ${audit#* }"
+    tell "\`main\`'s head \`$main_short\` had no audit on record. This landing started one and it succeeded: ${audit#* }. None was listed for it when this landing looked; if the push that made it started one too, that run is on record beside this one."
+    ;;
+  *) control audit "main's head $main_short has one on record (${audit%% *}): ${audit#* }" ;;
+esac
+# MAIN'S HEAD AGAIN, AFTER THE GATES. The audit above was asked for before
+# the gates were waited for, which for release:skip can be half an hour,
+# and another landing may have merged since, or main may have been moved
+# some other way. So it is asked again once the gates are in, of main's
+# head as it is then, before anything is moved and before the last look
+# at the release run: what follows it is a move, that look, and the
+# approval. If main has moved, the push that moved it should have started
+# the audit: this waits a little for that one and starts none.
+audited_still() { # audited_still <what was done so far>
+  now=$(head_of_main) ||
+    idle audit 1 "could not read main's head from the forge, after the gates" "$1"
+  is_commit "$now" ||
+    idle audit 1 "could not read main's head from the forge, after the gates (it answered '$(printf '%s' "$now" | head -1 | cut -c1-60)')" "$1"
+  rc=0
+  again=$(AUDIT_HEAL=never ./change/audited.sh ensure trunk-audit "$now" 2>&1) || rc=$?
+  [ "$rc" = 0 ] || idle audit "$rc" "$again" "$1"
+  [ "$now" = "$main_head" ] ||
+    control audit "main moved to $(printf '%s' "$now" | cut -c1-7) while this landing waited, and that is on record too: $(printf '%s\n' "$again" | tail -1 | cut -d' ' -f2-)"
+  main_head="$now"
+}
+
 # --- what the change touches ----------------------------------------------------
 # The files endpoint stops at 3000. A list that is not the whole change
 # proves nothing about what the change leaves alone.
@@ -351,6 +490,11 @@ if [ "$VERB" = start ]; then
   # The run is read, what is stacked on the change is moved, and the run is
   # read again: a person who cancels while the move is made has taken the
   # word back.
+  # Main's head is asked about again here: after the gates, before
+  # anything is moved, and before the last look at the run. A refusal has
+  # moved nothing, and a wait for an audit that is still running is over
+  # before that last look.
+  audited_still "Nothing was moved, approved or merged."
   live
   move_stacked
   live
@@ -387,6 +531,7 @@ if [ "$VERB" = start ]; then
 
 The estates existed for one job each. They show this build starts, serves and crawls clean; they are not observations of the host estate. The merge is the record." >/dev/null
   echo "merged #$PR ($short), released in run $RUN"
+  after_merge
   exit 0
 fi
 
@@ -451,9 +596,13 @@ still_asked
 # call reads them as the second identity. A read that fails only for the
 # second identity is then "gates not green", after the move.)
 ./change/unaffected.sh "$PR" "$HEAD" --check
+# Main's head is asked about again here, for the reasons given where
+# release:start does it: before the move, and before the last questions.
+audited_still "Nothing was moved, approved or merged."
 move_stacked
 still_asked
 # The move is made. unaffected.sh is told so, and the second identity neither
 # lists nor moves anything.
 export LAND_MOVED_STACKED=1
 as_second ./change/unaffected.sh "$PR" "$HEAD"
+after_merge

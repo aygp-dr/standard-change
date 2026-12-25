@@ -1,27 +1,58 @@
 name: main-moved
+# A STAGING VERDICT DESCRIBES A TREE, AND MAIN MOVING CHANGES THE TREE.
+#
+# Started by a push to main. A merge made with a workflow's own token is a
+# push that starts no workflow, so this can also be started by hand or by a
+# landing, naming the commit main moved to (ADR 0009). The run's name
+# carries that commit, and change/audited.sh looks for it there.
+run-name: "main-moved ${{ inputs.after || github.sha }}"
 on:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      after:
+        description: "the commit main moved to, all 40 characters"
+        required: true
 permissions: {contents: read}
 jobs:
   invalidate:
     runs-on: ubuntu-latest
+    # A run that hangs ends as a failure, which a landing reads as "not on
+    # record".
+    timeout-minutes: 15
     # pull-requests: write withdraws the labels and leaves the comment.
     permissions: {contents: read, pull-requests: write}
-    env: {GH_TOKEN: "${{ github.token }}"}
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      AFTER: ${{ inputs.after || github.sha }}
     steps:
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
-        with: {persist-credentials: false}
       - name: expire staging verdicts that main has outrun
         run: |
-          for pr in $(gh pr list --state open --label staging:passed --json number -q '.[].number'); do
+          # Forty hexadecimal characters and nothing else.
+          case "$AFTER" in '' | *[!0-9a-f]*) bad=1 ;; *) bad=0 ;; esac
+          if [ "$bad" = 1 ] || [ "${#AFTER}" != 40 ]; then
+            echo "::error::what was named is not a commit id"
+            exit 2
+          fi
+          # The commit named is on main, or this says nothing of main.
+          on_main=$(gh api "repos/$GH_REPO/compare/$AFTER...main" --jq .status)
+          case "$on_main" in
+            identical | ahead) ;;
+            *) echo "::error::$AFTER is not on main ($on_main)"; exit 3 ;;
+          esac
+          # Read first: a list that could not be read is not an empty list,
+          # and inside `for ... in $(...)` its failure would go unseen.
+          open=$(gh pr list --state open --label staging:passed --limit 200 --json number -q '.[].number')
+          for pr in $open; do
             state=$(gh pr view "$pr" --json mergeStateStatus -q .mergeStateStatus)
             case "$state" in
               BEHIND|BLOCKED|DIRTY)
                 gh pr edit "$pr" --remove-label staging:passed \
                                  --remove-label deploy:production \
                                  --remove-label deploy:staging
-                gh pr comment "$pr" --body "\`main\` moved ($GITHUB_SHA). Your staging pass described a tree that no longer composes with main, so it has been withdrawn along with the staging claim. Rebase onto \`main\` and re-add \`deploy:staging\`."
+                gh pr comment "$pr" --body "\`main\` moved ($AFTER). Your staging pass described a tree that no longer composes with main, so it has been withdrawn along with the staging claim. Rebase onto \`main\` and re-add \`deploy:staging\`."
                 ;;
             esac
           done
